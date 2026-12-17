@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	lockThreshold   = 5
-	lockDuration    = 15 * time.Minute
-	recoveryCodeQty = 10
+	defaultLockThreshold = 5
+	defaultLockDuration  = 15 * time.Minute
+	recoveryCodeQty      = 10
 )
 
 var (
@@ -29,14 +29,41 @@ var (
 )
 
 type Service struct {
-	repo       *Repository
-	tokens     *TokenIssuer
-	cipher     *crypto.Cipher
-	refreshTTL time.Duration
+	repo          *Repository
+	tokens        *TokenIssuer
+	cipher        *crypto.Cipher
+	refreshTTL    time.Duration
+	lockThreshold int
+	lockDuration  time.Duration
 }
 
 func NewService(repo *Repository, tokens *TokenIssuer, cipher *crypto.Cipher, refreshTTL time.Duration) *Service {
-	return &Service{repo: repo, tokens: tokens, cipher: cipher, refreshTTL: refreshTTL}
+	return &Service{
+		repo:          repo,
+		tokens:        tokens,
+		cipher:        cipher,
+		refreshTTL:    refreshTTL,
+		lockThreshold: defaultLockThreshold,
+		lockDuration:  defaultLockDuration,
+	}
+}
+
+func (s *Service) SetLockPolicy(threshold int, duration time.Duration) {
+	s.lockThreshold = threshold
+	if duration > 0 {
+		s.lockDuration = duration
+	}
+}
+
+func (s *Service) lockEnabled() bool {
+	return s.lockThreshold > 0
+}
+
+func (s *Service) registerFailure(ctx context.Context, userID uuid.UUID) {
+	if !s.lockEnabled() {
+		return
+	}
+	_ = s.repo.RegisterFailedLogin(ctx, userID, s.lockDuration, s.lockThreshold)
 }
 
 type RequestMeta struct {
@@ -54,12 +81,12 @@ func (s *Service) Login(ctx context.Context, email, password string, meta Reques
 		}
 		return nil, err
 	}
-	if user.lockedUntil != nil && user.lockedUntil.After(time.Now()) {
+	if s.lockEnabled() && user.lockedUntil != nil && user.lockedUntil.After(time.Now()) {
 		return nil, ErrAccountLocked
 	}
 	ok, err := crypto.VerifyPassword(password, user.passwordHash)
 	if err != nil || !ok {
-		_ = s.repo.RegisterFailedLogin(ctx, user.ID, lockDuration, lockThreshold)
+		s.registerFailure(ctx, user.ID)
 		_ = s.repo.LogActivity(ctx, &user.ID, "user", "auth.login_failed", "user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 		return nil, ErrInvalidCredentials
 	}
@@ -106,7 +133,7 @@ func (s *Service) VerifyMFA(ctx context.Context, mfaToken, code string, meta Req
 		return nil, err
 	}
 	if !valid {
-		_ = s.repo.RegisterFailedLogin(ctx, user.ID, lockDuration, lockThreshold)
+		s.registerFailure(ctx, user.ID)
 		_ = s.repo.LogActivity(ctx, &user.ID, "user", "auth.mfa_failed", "user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 		return nil, ErrInvalidMFACode
 	}

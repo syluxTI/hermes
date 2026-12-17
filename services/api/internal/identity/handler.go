@@ -78,7 +78,7 @@ func (h *Handler) meta(c *gin.Context) RequestMeta {
 
 func (h *Handler) rateLimit(bucket string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if h.opts.RedisClient == nil {
+		if h.opts.RedisClient == nil || h.opts.LoginLimit <= 0 {
 			c.Next()
 			return
 		}

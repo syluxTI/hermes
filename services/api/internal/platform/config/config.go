@@ -23,6 +23,8 @@ type Config struct {
 	CORSOrigins     []string
 	LoginRateLimit  int
 	LoginRateWindow time.Duration
+	LoginLockLimit  int
+	LoginLockWindow time.Duration
 	TrustedProxies  []string
 	CookieDomain    string
 	CookieSecure    bool
@@ -43,6 +45,8 @@ func Load() (Config, error) {
 		CORSOrigins:     listOr("HERMES_CORS_ORIGINS", []string{"http://localhost:4200"}),
 		LoginRateLimit:  intOr("HERMES_LOGIN_RATE_LIMIT", 10),
 		LoginRateWindow: durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
+		LoginLockLimit:  intOr("HERMES_LOGIN_LOCK_LIMIT", 5),
+		LoginLockWindow: durationOr("HERMES_LOGIN_LOCK_WINDOW", 15*time.Minute),
 		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
 		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
 		CookieSecure:    boolOr("HERMES_COOKIE_SECURE", true),
