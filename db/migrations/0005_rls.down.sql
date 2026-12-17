@@ -1,0 +1,10 @@
+DROP POLICY IF EXISTS tasks_scope ON tasks;
+DROP POLICY IF EXISTS notifications_scope ON notifications;
+DROP POLICY IF EXISTS activity_logs_scope ON activity_logs;
+DROP POLICY IF EXISTS companies_scope ON companies;
+DROP POLICY IF EXISTS clients_scope ON clients;
+ALTER TABLE tasks DISABLE ROW LEVEL SECURITY;
+ALTER TABLE notifications DISABLE ROW LEVEL SECURITY;
+ALTER TABLE activity_logs DISABLE ROW LEVEL SECURITY;
+ALTER TABLE companies DISABLE ROW LEVEL SECURITY;
+ALTER TABLE clients DISABLE ROW LEVEL SECURITY;

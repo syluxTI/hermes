@@ -1,0 +1,28 @@
+@if (isAuthenticated()) {
+  <nav class="shell-nav surface">
+    <a class="brand" routerLink="/visao-geral">
+      <span class="mark">H</span>
+      <span class="eyebrow">Hermes</span>
+    </a>
+    <div class="links">
+      <a routerLink="/visao-geral" routerLinkActive="active">Visão geral</a>
+      @if (principal()?.permissions?.includes('clients.read')) {
+        <a routerLink="/clientes" routerLinkActive="active">Clientes</a>
+      }
+    </div>
+    <div class="actions">
+      <button class="circular" type="button" (click)="toggleTheme()" aria-label="Alternar tema">
+        {{ theme() === 'paper' ? '◐' : '◑' }}
+      </button>
+      <button class="ghost compact" type="button" (click)="logout()">Sair</button>
+    </div>
+  </nav>
+
+  <main class="shell-body">
+    <router-outlet />
+  </main>
+
+  <footer class="shell-footer mono">© 2026 Sylux Technologies · Hermes</footer>
+} @else {
+  <router-outlet />
+}

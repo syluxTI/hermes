@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS activity_logs;

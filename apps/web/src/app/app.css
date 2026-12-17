@@ -1,0 +1,98 @@
+.shell-nav {
+  position: sticky;
+  top: 22px;
+  z-index: 10;
+  margin: 22px var(--gutter) 0;
+  padding: 7px 7px 7px 20px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.links {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.links a {
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--fg-body);
+  text-decoration: none;
+  transition: color 0.35s var(--ease), background 0.35s var(--ease);
+}
+
+.links a:hover {
+  color: var(--fg);
+}
+
+.links a.active {
+  color: var(--fg);
+  background: var(--glass);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+button.circular {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg-body);
+  font-size: 13px;
+}
+
+button.circular:hover {
+  color: var(--fg);
+  border-color: var(--fg);
+  transform: scale(1.08);
+}
+
+button.compact {
+  padding: 9px 18px;
+  font-size: 12.5px;
+}
+
+.shell-body {
+  padding: clamp(40px, 7vw, 80px) var(--gutter) 0;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.shell-footer {
+  padding: clamp(48px, 8vw, 110px) var(--gutter) 32px;
+  color: var(--fg-label);
+  letter-spacing: 0.1em;
+  text-align: center;
+}

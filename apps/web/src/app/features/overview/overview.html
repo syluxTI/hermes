@@ -1,0 +1,29 @@
+<header>
+  <p class="eyebrow">Visão geral</p>
+  <h2>Bem-vindo, <strong>{{ principal()?.full_name }}</strong>.</h2>
+  <p class="lead">{{ scopeLabel() }}</p>
+</header>
+
+<section class="surface panel">
+  <p class="eyebrow">Indicadores financeiros</p>
+  <div class="empty">
+    <p>Nenhum dado financeiro foi ingerido.</p>
+    <p class="mono">Os indicadores aparecem após a Fase 4 — importação e núcleo financeiro.</p>
+  </div>
+  <p class="disclaimer">
+    Nenhum número é exibido antes de existir registro real com origem identificável.
+  </p>
+</section>
+
+<section class="surface panel">
+  <p class="eyebrow">Módulos da plataforma</p>
+  <ul class="modules">
+    @for (module of modules; track module.name) {
+      <li>
+        <span class="dot" [class.on]="module.available"></span>
+        <span class="name">{{ module.name }}</span>
+        <span class="mono phase">{{ module.available ? 'disponível' : module.phase }}</span>
+      </li>
+    }
+  </ul>
+</section>

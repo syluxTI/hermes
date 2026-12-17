@@ -1,0 +1,289 @@
+# API_SPECIFICATION.md
+
+**Hermes · Especificação da API REST**
+Versão 0.1 · Fase 1 (contrato projetado, não implementado).
+A especificação OpenAPI 3.1 será gerada a partir das anotações do código em `docs/openapi.yaml` e é a referência executável; este documento é o contrato de projeto.
+
+---
+
+## 1. Convenções
+
+**Base:** `/api/v1`. Mudança incompatível cria `/api/v2`; a v1 permanece durante a transição anunciada.
+
+**Autenticação:** `Authorization: Bearer <access_token>` em toda rota, exceto `/auth/*`, `/webhooks/*` e `/healthz`.
+
+**Escopo de clientes:** derivado do token, nunca do corpo ou da query. O backend aplica `app.client_scope` por transação; informar escopo no payload é ignorado.
+
+**Formatos:** JSON UTF-8. Datas em RFC 3339 UTC. **Valores monetários trafegam como string decimal** (`"1234.560000"`) acompanhados de `currency`, para eliminar erro de ponto flutuante em JavaScript.
+
+**Paginação:** por cursor. `?limit=50&cursor=<opaco>`; resposta traz `data` e `page: { next_cursor, has_more }`. `limit` máximo 200.
+
+**Filtros comuns:** `client_id`, `company_id`, `date_from`, `date_to`, `status`, `q`, `sort`.
+
+**Idempotência:** `Idempotency-Key` obrigatório em `POST` que cria efeito financeiro ou externo. Repetição com a mesma chave retorna o resultado original.
+
+**Erros (RFC 7807):**
+
+```json
+{
+  "type": "https://hermes.sylux.com/errors/validation_failed",
+  "title": "Validação falhou",
+  "status": 422,
+  "detail": "O campo gross_amount é obrigatório",
+  "request_id": "01JF...",
+  "errors": [{ "field": "gross_amount", "code": "required" }]
+}
+```
+
+Códigos: 400 malformado · 401 não autenticado · 403 sem permissão · 404 inexistente ou fora da organização · 409 conflito de estado · 422 validação · 429 limite excedido · 503 dependência indisponível.
+**404 em vez de 403 para recurso fora do escopo de clientes do usuário** — não confirmar existência.
+
+**Rate limit:** cabeçalhos `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`; `Retry-After` no 429.
+
+---
+
+## 2. Autenticação e identidade
+
+```
+POST   /auth/login                 { email, password } → tokens ou mfa_required
+POST   /auth/mfa/verify            { mfa_token, code }
+POST   /auth/refresh               rotação de refresh token
+POST   /auth/logout                revoga a sessão
+POST   /auth/password/forgot       resposta uniforme
+POST   /auth/password/reset
+GET    /auth/me                    usuário, papéis, permissões efetivas
+GET    /auth/sessions
+DELETE /auth/sessions/{id}
+POST   /auth/mfa/enroll            → segredo TOTP + códigos de recuperação
+POST   /auth/mfa/disable           exige senha + código
+```
+
+```
+GET    /users · POST /users · GET|PATCH /users/{id}
+POST   /users/{id}/suspend · /activate
+GET    /roles · POST /roles · PATCH /roles/{id}
+GET    /permissions
+POST   /users/{id}/roles           { role_id, scope_client_id? }
+DELETE /users/{id}/roles/{role_id}
+```
+
+---
+
+## 3. Clientes, empresas e contas
+
+```
+GET|POST   /clients
+GET|PATCH  /clients/{id}
+DELETE     /clients/{id}                 exclusão lógica
+GET        /clients/{id}/overview        visão 360° consolidada
+
+GET|POST   /clients/{id}/companies
+GET|PATCH  /companies/{id}
+GET|PUT    /companies/{id}/tax-profile   nunca presumido (BR-080)
+
+GET|POST   /financial-accounts
+GET|PATCH  /financial-accounts/{id}
+GET        /financial-accounts/{id}/balance-history
+```
+
+`GET /clients/{id}/overview` retorna contagens e totais **por estágio**, nunca somados (BR-062).
+
+---
+
+## 4. Integrações
+
+```
+GET    /integrations/catalog                 provedores + capacidades + status
+GET|POST /integrations
+GET|PATCH /integrations/{id}
+POST   /integrations/{id}/authenticate       → authorization_url ou resultado
+GET    /integrations/{id}/oauth/callback
+POST   /integrations/{id}/test-connection    único caminho para o estado connected
+POST   /integrations/{id}/sync               { sync_type, date_from, date_to }
+GET    /integrations/{id}/syncs
+GET    /integrations/syncs/{sync_id}
+POST   /integrations/{id}/disconnect
+DELETE /integrations/{id}
+GET    /integrations/{id}/capabilities
+GET    /integrations/{id}/documentation
+
+POST   /webhooks/{provider_key}              público, assinatura verificada
+```
+
+Credenciais **nunca** são retornadas por nenhuma dessas rotas (SECURITY.md §4). `GET /integrations/{id}` expõe apenas tipo de autenticação, escopos, validade e metadados.
+
+---
+
+## 5. Importação e exportação
+
+```
+POST   /ingestions                      multipart, lote de arquivos
+GET    /ingestions · GET /ingestions/{id}
+GET    /ingestions/{id}/preview         amostra do parse
+PUT    /ingestions/{id}/mapping         mapeamento de colunas
+POST   /ingestions/{id}/validate
+GET    /ingestions/{id}/staging         ?validation_status=invalid|duplicate|...
+POST   /ingestions/{id}/commit          promove staging → núcleo (idempotente)
+POST   /ingestions/{id}/reprocess
+DELETE /ingestions/{id}                 descarta staging; não afeta dado já promovido
+
+POST   /exports                         { type, format, filters }
+GET    /exports/{id}                    status
+GET    /exports/{id}/download           URL assinada de curta validade
+```
+
+`commit` é transacional: ou todas as linhas válidas são promovidas, ou nenhuma. Linhas inválidas permanecem em staging com o motivo.
+
+---
+
+## 6. Núcleo financeiro
+
+```
+GET    /transactions                    filtros ricos + cursor
+GET    /transactions/{id}
+GET    /transactions/{id}/source        raw_record de origem (prova)
+GET    /transactions/{id}/fees
+GET    /transactions/{id}/timeline      tudo que tocou a transação
+PATCH  /transactions/{id}               campos editáveis, com trilha obrigatória
+POST   /transactions                    lançamento manual, exige justificativa
+
+GET    /financial-movements
+GET    /bank-statements · GET /bank-statements/{id}
+GET    /payment-fees                    ?has_expected=false → sem base documental
+```
+
+---
+
+## 7. Conciliação
+
+```
+POST   /reconciliations                 { client_id, period, scope }
+GET    /reconciliations · GET /reconciliations/{id}
+GET    /reconciliations/{id}/items      ?status=awaiting_review
+POST   /reconciliations/{id}/items/{item_id}/match     { target_id, justification }
+POST   /reconciliations/{id}/items/{item_id}/unmatch   { reason }
+POST   /reconciliations/{id}/items/{item_id}/review    { decision, notes }
+GET    /reconciliations/{id}/suggestions/{item_id}     candidatos + confiança + critérios
+```
+
+`match` exige `justification` não-vazia (BR-029). As sugestões retornam **todos** os candidatos com pontuação; a escolha automática só ocorre sob BR-022.
+
+---
+
+## 8. Auditoria, vazamento e contestações
+
+```
+POST   /audits · GET /audits · GET|PATCH /audits/{id}
+POST   /audits/{id}/run
+GET    /audits/{id}/findings
+GET    /findings/{id}
+PATCH  /findings/{id}/classification    { classification, rationale }
+POST   /findings/{id}/evidences         anexa evidência
+DELETE /findings/{id}/evidences/{ev_id}
+POST   /audits/{id}/approve             exige revisão concluída
+POST   /audits/{id}/reject
+
+GET    /leakage/findings                ?stage=identified|estimated|...
+GET    /leakage/summary                 totais segregados por estágio
+POST   /leakage/findings/{id}/promote   { target_stage, justification }
+
+POST   /disputes · GET /disputes · GET|PATCH /disputes/{id}
+POST   /disputes/{id}/authorize         exige permissão disputes.authorize + MFA
+POST   /disputes/{id}/submit            só após authorize (BR-092)
+POST   /disputes/{id}/events
+POST   /disputes/{id}/recovery          { amount, evidence_document_id }
+```
+
+`PATCH /findings/{id}/classification` rejeita `irregular_confirmed` com 422 se faltar evidência ou revisão (BR-044). `GET /leakage/summary` **nunca** devolve um total agregando estágios.
+
+---
+
+## 9. Contratos e documentos
+
+```
+POST   /documents                       upload
+GET    /documents · GET /documents/{id}
+GET    /documents/{id}/download         URL assinada, acesso auditado
+GET    /documents/{id}/extraction       texto e campos extraídos
+POST   /documents/{id}/reprocess-ocr
+
+POST   /contracts · GET /contracts · GET|PATCH /contracts/{id}
+GET    /contracts/{id}/clauses
+POST   /contracts/{id}/clauses
+PATCH  /clauses/{id}                    gera versão em histórico
+POST   /clauses/{id}/validate           marca validação humana
+GET    /contracts/{id}/history
+```
+
+---
+
+## 10. Tributário
+
+```
+GET    /tax/rules                       ?tax_type&scope&valid_on=2026-12-17
+GET    /tax/rules/{id} · GET /tax/rules/{id}/history
+POST   /tax/rules · PATCH /tax/rules/{id}
+POST   /tax/rules/{id}/verify           registra verificação de vigência
+GET    /tax/updates                     alterações detectadas
+POST   /tax/updates/{id}/assess         avaliação de impacto
+GET    /tax/analysis                    ?company_id&period
+```
+
+`valid_on` é obrigatório em qualquer consulta que alimente cálculo: a regra retornada é a vigente **na data do fato gerador** (BR-082).
+
+---
+
+## 11. Dashboard, relatórios e operação
+
+```
+GET    /dashboard/summary               ?client_id&date_from&date_to
+GET    /dashboard/charts/{chart_key}
+GET    /dashboard/filters
+
+POST   /reports                         { report_type, format, filters }
+GET    /reports · GET /reports/{id}
+GET    /reports/{id}/download
+
+GET    /tasks · GET /tasks/{id}
+POST   /tasks/{id}/retry · /cancel
+GET    /tasks/queues/status             profundidade e idade dos jobs
+
+GET    /notifications
+POST   /notifications/{id}/read · POST /notifications/read-all
+
+GET    /activity-logs                   ?entity_type&entity_id&actor&date_from
+GET    /settings · PATCH /settings
+```
+
+Toda resposta de dashboard inclui `meta: { period, filters, generated_at, data_completeness }`, onde `data_completeness` sinaliza dado parcial e a razão (BR-115).
+
+---
+
+## 12. Camada de IA
+
+```
+POST   /ai/document-analysis       { document_id, task }
+POST   /ai/transaction-classify    { transaction_ids }
+POST   /ai/reconciliation-suggest  { reconciliation_item_id }
+POST   /ai/audit-summary           { audit_id }
+POST   /ai/dispute-draft           { dispute_id }
+GET    /ai/runs/{id}
+```
+
+Toda resposta carrega `sources`, `evidences`, `criteria`, `confidence` e `limitations` (BR-102), e nada é persistido em tabela financeira: a saída entra como proposta revisável, com registro em `activity_logs`.
+
+---
+
+## 13. Operação e saúde
+
+```
+GET /healthz    processo vivo
+GET /readyz     PostgreSQL + Redis + versão de migração
+GET /version    build, commit, versões de engine e ruleset
+```
+
+---
+
+## 14. Nomenclatura
+
+Coleções no plural, kebab-case em caminho, snake_case em campo. Ações que não são CRUD são subrecursos imperativos (`/approve`, `/authorize`, `/test-connection`). Nenhum verbo em caminho de coleção. Nenhum endpoint retorna segredo, credencial ou valor derivado sem a origem correspondente.

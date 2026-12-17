@@ -1,0 +1,82 @@
+<main class="auth">
+  <section class="panel surface">
+    <p class="eyebrow">Sylux Technologies · Hermes</p>
+
+    @if (step() === 'credentials') {
+      <h2>Inteligência financeira <strong>auditável</strong>.</h2>
+      <p class="lead">Acesse a central de conciliação, auditoria e recuperação da LF Gestão Financeira.</p>
+
+      <form (ngSubmit)="submitCredentials()">
+        <label class="field">
+          <input name="email" type="email" autocomplete="username" placeholder=" " required [(ngModel)]="email" />
+          <span>E-mail corporativo</span>
+        </label>
+        <label class="field">
+          <input name="password" type="password" autocomplete="current-password" placeholder=" " required [(ngModel)]="password" />
+          <span>Senha</span>
+        </label>
+
+        @if (error()) {
+          <p class="alert">{{ error() }}</p>
+        }
+
+        <button class="primary" type="submit" [disabled]="loading() || !email || !password">
+          {{ loading() ? 'Verificando...' : 'Entrar' }}
+        </button>
+      </form>
+    }
+
+    @if (step() === 'setup') {
+      <h3>Configure o segundo fator</h3>
+      <p class="lead">Seu papel exige MFA. Cadastre o segredo abaixo no aplicativo autenticador e confirme com o código gerado.</p>
+
+      <p class="eyebrow">Segredo TOTP</p>
+      <p class="mono secret">{{ secret() }}</p>
+
+      <p class="eyebrow">Códigos de recuperação · uso único</p>
+      <ul class="codes mono">
+        @for (recovery of recoveryCodes(); track recovery) {
+          <li>{{ recovery }}</li>
+        }
+      </ul>
+      <p class="note">Guarde estes códigos agora. Eles não serão exibidos novamente.</p>
+
+      <form (ngSubmit)="submitCode()">
+        <label class="field">
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder=" " required [(ngModel)]="code" />
+          <span>Código de 6 dígitos</span>
+        </label>
+
+        @if (error()) {
+          <p class="alert">{{ error() }}</p>
+        }
+
+        <button class="primary" type="submit" [disabled]="loading() || !code">
+          {{ loading() ? 'Ativando...' : 'Ativar e entrar' }}
+        </button>
+      </form>
+    }
+
+    @if (step() === 'verify') {
+      <h3>Segundo fator</h3>
+      <p class="lead">Informe o código do seu aplicativo autenticador ou um código de recuperação.</p>
+
+      <form (ngSubmit)="submitCode()">
+        <label class="field">
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder=" " required [(ngModel)]="code" />
+          <span>Código</span>
+        </label>
+
+        @if (error()) {
+          <p class="alert">{{ error() }}</p>
+        }
+
+        <button class="primary" type="submit" [disabled]="loading() || !code">
+          {{ loading() ? 'Validando...' : 'Confirmar' }}
+        </button>
+      </form>
+    }
+  </section>
+
+  <footer class="mono">© 2026 Sylux Technologies</footer>
+</main>

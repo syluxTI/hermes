@@ -1,0 +1,1215 @@
+# Hermes
+## Plataforma Enterprise de Gestão, Inteligência, Auditoria, Conciliação e Recuperação Financeira
+
+**Documento mestre de especificação funcional, técnica, arquitetural e operacional.**
+
+Você atuará como uma equipe multidisciplinar de engenharia de software de nível sênior, composta por arquitetos de software, engenheiros Full Stack, especialistas em Go, Angular, PostgreSQL, Redis, integrações financeiras, Open Finance, auditoria, segurança, infraestrutura, inteligência artificial, contabilidade e legislação tributária brasileira.
+
+Sua missão é projetar e desenvolver uma plataforma Enterprise chamada **Hermes**, consulte o design system na raiz do projeto e siga-o rigorosamente usando a logo que está no projeto criando os temas preto e branco pertencente sylux technologies.
+
+A plataforma deverá funcionar como uma central de inteligência financeira capaz de integrar diferentes fontes de dados, analisar movimentações, cruzar informações, identificar inconsistências, auditar cobranças, detectar vazamentos de receita, organizar contratos, acompanhar obrigações tributárias e produzir evidências técnicas para contestação e recuperação de valores.
+
+Não desenvolva apenas um dashboard, protótipo ou interface demonstrativa.
+
+Construa um sistema funcional, modular, escalável, seguro, rastreável e preparado para operações financeiras reais.
+
+---
+
+# 1. MISSÃO E OBJETIVO DO PRODUTO
+
+O objetivo é centralizar e automatizar o trabalho de análise financeira realizado pela LF Gestão Financeira para seus clientes.
+
+A plataforma deverá conectar informações de:
+
+- Instituições bancárias.
+- Plataformas de gestão empresarial.
+- Gateways de pagamento.
+- Adquirentes.
+- Intermediadores financeiros.
+- Sistemas de cobrança.
+- Sistemas contábeis.
+- Documentos financeiros.
+- Contratos comerciais.
+- Extratos bancários.
+- Documentos fiscais.
+- Bases tributárias oficiais.
+
+A partir dessas informações, deverá executar análises cruzadas para identificar:
+
+- Taxas acima das condições contratadas.
+- Cobranças duplicadas.
+- Tarifas bancárias inconsistentes.
+- Multas sem fundamentação documental identificada.
+- Juros divergentes.
+- Encargos não previstos.
+- Divergências entre valores contratados e cobrados.
+- Pagamentos não identificados.
+- Recebimentos ausentes.
+- Estornos não realizados.
+- Valores retidos.
+- Custos excessivos.
+- Despesas recorrentes indevidas.
+- Inconsistências tributárias.
+- Vazamentos de receita.
+- Oportunidades de recuperação financeira.
+
+O resultado esperado é proporcionar controle, transparência, rastreabilidade e proteção financeira aos clientes da LF Gestão Financeira.
+
+# 2. PRINCÍPIOS INEGOCIÁVEIS
+
+Estas regras devem orientar todo o desenvolvimento:
+
+1. O Design System existente na raiz do projeto é a referência visual obrigatória.
+2. Nenhuma integração poderá ser apresentada como funcional sem autenticação e comunicação reais.
+3. Nenhum dado financeiro poderá ser inventado.
+4. Nenhuma cobrança poderá ser classificada definitivamente como indevida sem evidências suficientes.
+5. Nenhuma operação financeira externa poderá ser executada sem autorização.
+6. Nenhuma alteração legislativa poderá ser aplicada sem validação de vigência e contexto.
+7. Nenhum valor estimado poderá ser apresentado como valor recuperado.
+8. Nenhuma funcionalidade poderá ser considerada concluída somente pela existência de uma tela.
+9. Todos os dados financeiros deverão possuir origem identificável.
+10. Toda análise deverá ser rastreável e reproduzível.
+11. Toda alteração de dados críticos deverá possuir histórico.
+12. A arquitetura deverá permitir a inclusão de novos provedores sem reconstruir o núcleo financeiro.
+
+Em caso de impossibilidade técnica, ausência de credenciais, restrição contratual ou falta de documentação, registre explicitamente a limitação.
+
+Nunca esconda limitações atrás de interfaces simuladas.
+
+# 3. DIAGNÓSTICO OBRIGATÓRIO DO REPOSITÓRIO
+
+Antes de iniciar qualquer implementação:
+
+1. Inspecione integralmente a raiz do projeto.
+2. Identifique todos os arquivos e diretórios relevantes.
+3. Examine o Design System disponibilizado.
+4. Identifique a arquitetura existente.
+5. Identifique dependências e versões.
+6. Verifique a infraestrutura existente.
+7. Identifique configurações de ambiente.
+8. Verifique possíveis integrações já implementadas.
+9. Identifique riscos de incompatibilidade.
+10. Elabore um plano de execução.
+
+Produza os documentos:
+
+- ARCHITECTURE.md
+- DESIGN_SYSTEM.md
+- DATABASE_SCHEMA.md
+- INTEGRATIONS.md
+- SECURITY.md
+- IMPLEMENTATION_PLAN.md
+- BUSINESS_RULES.md
+- API_SPECIFICATION.md
+
+Não substitua arquivos ou estruturas existentes sem necessidade justificada.
+
+Antes de alterações estruturais ou destrutivas, solicite autorização.
+
+# 4. STACK TECNOLÓGICA OBRIGATÓRIA
+
+## Frontend
+
+- Angular.
+- TypeScript.
+- Angular CLI com servidor de desenvolvimento baseado em Vite, respeitando a compatibilidade oficial da versão Angular escolhida.
+- RxJS.
+- Angular Signals.
+- GSAP.
+- Three.js.
+- Anime.js.
+
+Não force uma configuração independente de Vite que conflite com o sistema oficial de build do Angular.
+
+## Backend
+
+- Go (Golang).
+- Gin Framework.
+- APIs REST.
+- Arquitetura modular.
+- Processamento assíncrono.
+- Workers.
+- Webhooks.
+- Documentação OpenAPI.
+
+## Banco de dados
+
+- PostgreSQL como armazenamento principal e persistente.
+- Redis para cache, filas, locks distribuídos quando necessários e operações temporárias.
+
+O Redis jamais deverá ser a fonte definitiva de dados financeiros.
+
+## Infraestrutura
+
+- Railway.
+- Conta de infraestrutura vinculada à Sylux.
+- PostgreSQL persistente.
+- Redis.
+- Aplicações frontend e backend.
+- Variáveis de ambiente.
+- Deploy automatizado.
+- Monitoramento.
+- Backup.
+- Recuperação de desastres.
+
+## Navegador
+
+Utilize Google Chrome como navegador de referência para desenvolvimento, validação visual, testes funcionais, inspeção de desempenho e testes end-to-end.
+
+Não confunda o navegador utilizado para desenvolvimento com o ambiente de hospedagem.
+
+# 5. DESIGN SYSTEM E EXPERIÊNCIA VISUAL
+
+O Design System existente na raiz é obrigatório.
+
+Analise e documente:
+
+- Cores.
+- Tipografia.
+- Hierarquia visual.
+- Espaçamentos.
+- Grid.
+- Bordas.
+- Sombras.
+- Superfícies.
+- Componentes.
+- Ícones.
+- Estados.
+- Responsividade.
+- Transições.
+- Animações.
+
+Crie uma biblioteca de componentes reutilizáveis.
+
+Todas as páginas, formulários, tabelas, gráficos, menus, modais, notificações, dashboards e estados de interação deverão seguir rigorosamente o sistema existente.
+
+## Motion Design
+
+Utilize as três bibliotecas de maneira complementar.
+
+GSAP:
+- Transições de página.
+- Sequências complexas.
+- Movimentos sincronizados.
+- Animações de dashboards.
+
+Three.js:
+- Visualizações tridimensionais.
+- Elementos de profundidade.
+- Representações de fluxos financeiros.
+- Experiências imersivas pontuais.
+
+Anime.js:
+- Microinterações.
+- Feedback visual.
+- Movimentos orgânicos.
+- Animações sutis de componentes.
+
+Regras:
+
+- Movimentos naturais e fluidos.
+- Animações elegantes.
+- Sem exageros.
+- Sem prejudicar a leitura.
+- Sem comprometer o desempenho.
+- Respeitar prefers-reduced-motion.
+- Evitar múltiplas bibliotecas animando o mesmo elemento simultaneamente.
+
+A experiência deverá transmitir precisão, sofisticação, confiança e maturidade tecnológica.
+
+# 6. ARQUITETURA CENTRAL DE INTEGRAÇÕES
+
+Este módulo deverá ser desenvolvido como uma camada independente.
+
+Não implemente integrações diretamente dentro das regras de negócio.
+
+Crie uma arquitetura de adaptadores (Provider Adapters).
+
+Cada integração deverá possuir um contrato padronizado, com operações compatíveis com as capacidades reais de cada provedor:
+
+- Autenticar.
+- Testar conexão.
+- Consultar dados.
+- Sincronizar registros.
+- Receber webhooks.
+- Consultar histórico.
+- Tratar erros.
+- Controlar limites de requisições.
+- Registrar sincronizações.
+- Revogar conexão.
+
+Crie uma camada de normalização para converter informações de diferentes fornecedores em estruturas internas padronizadas.
+
+## Provedores prioritários
+
+Investigue e prepare a integração com:
+
+1. Conta Azul.
+2. Asaas.
+3. Stripe.
+4. Mercado Pago.
+5. Pagar.me.
+6. Pluggy.
+7. Belvo.
+8. Open Finance Brasil.
+9. Instituições bancárias com APIs empresariais disponíveis.
+
+A lista representa provedores a investigar, não contratos ou acessos confirmados da LF Gestão Financeira.
+
+## Investigação obrigatória
+
+Para cada provedor, documente:
+
+- Documentação oficial.
+- Endpoints.
+- Autenticação.
+- OAuth 2.0, quando disponível.
+- API Keys.
+- Webhooks.
+- Permissões.
+- Limites de requisições.
+- Dados acessíveis.
+- Histórico disponível.
+- Dados de taxas.
+- Dados de cobranças.
+- Dados bancários.
+- Limitações comerciais.
+- Necessidade de homologação.
+- Custos de utilização, quando disponíveis.
+
+Não assuma que todas as plataformas fornecem as mesmas informações.
+
+Não assuma que o acesso à API significa acesso a todos os dados bancários ou contratuais.
+
+## Central de integrações
+
+Crie uma interface administrativa com:
+
+- Catálogo de provedores.
+- Categoria.
+- Descrição.
+- Status.
+- Autenticação.
+- Data da última sincronização.
+- Próxima sincronização.
+- Quantidade de registros.
+- Erros.
+- Histórico.
+- Permissões.
+- Teste de conexão.
+- Sincronização manual.
+- Desconexão.
+- Configurações.
+- Documentação.
+
+Estados possíveis:
+
+- Disponível.
+- Não configurado.
+- Aguardando autenticação.
+- Conectando.
+- Conectado.
+- Sincronizando.
+- Erro de conexão.
+- Autenticação expirada.
+- Desconectado.
+- Suspenso.
+
+Não apresente provedores como conectados sem validação real.
+
+# 7. OPEN FINANCE E CONECTIVIDADE BANCÁRIA
+
+Desenvolva uma estratégia específica para centralização de dados bancários.
+
+Investigue agregadores como Pluggy e Belvo, além dos mecanismos oficiais de Open Finance.
+
+Avalie:
+
+- Instituições suportadas.
+- Disponibilidade de contas.
+- Extratos.
+- Saldos.
+- Transações.
+- Histórico.
+- Atualização de dados.
+- Consentimento.
+- Renovação de autorização.
+- Revogação.
+- Custos.
+- Limites.
+- Cobertura.
+- Restrições.
+
+Implemente uma interface que permita visualizar quais instituições estão efetivamente disponíveis para conexão.
+
+O cliente deverá autorizar o compartilhamento dos dados conforme os mecanismos aplicáveis.
+
+Não utilize raspagem de internet banking como substituto de integrações oficiais.
+
+Não solicite ou armazene senhas bancárias.
+
+# 8. MÓDULO DE IMPORTAÇÃO E EXPORTAÇÃO
+
+Permita importar:
+
+- OFX.
+- CSV.
+- XLSX.
+- XLS.
+- PDF.
+- Relatórios de gateways.
+- Extratos.
+- Planilhas de taxas.
+- Relatórios de vendas.
+- Documentos fiscais.
+- Contratos.
+
+Funcionalidades:
+
+- Upload múltiplo.
+- Identificação automática.
+- Leitura.
+- OCR para documentos digitalizados.
+- Pré-visualização.
+- Mapeamento de colunas.
+- Padronização.
+- Validação.
+- Identificação de duplicidades.
+- Tratamento de erros.
+- Importação controlada.
+- Histórico.
+- Reprocessamento.
+
+Nenhum arquivo deverá contaminar a base oficial sem passar por validação.
+
+Implemente uma área de staging para dados importados.
+
+Permita exportar:
+
+- CSV.
+- XLSX.
+- PDF.
+- Relatórios de auditoria.
+- Extratos conciliados.
+- Divergências.
+- Dados consolidados.
+- Relatórios tributários.
+
+# 9. NÚCLEO FINANCEIRO E MOTOR DE CONCILIAÇÃO
+
+Este é um dos componentes mais importantes da plataforma.
+
+Desenvolva primeiro um núcleo financeiro confiável, antes de incorporar inteligência artificial avançada.
+
+O núcleo deverá ser responsável por:
+
+- Padronização.
+- Integridade.
+- Identificação.
+- Relacionamento.
+- Conciliação.
+- Histórico.
+- Rastreabilidade.
+
+## Processo de conciliação
+
+Exemplo de uma operação:
+
+1. Uma venda é registrada na Conta Azul.
+2. Uma cobrança é criada no Asaas.
+3. O pagamento é processado.
+4. A taxa é descontada.
+5. O valor líquido é liquidado na instituição financeira.
+6. O sistema recebe os registros das diferentes fontes.
+7. O motor identifica a relação entre os registros.
+8. Calcula as diferenças.
+9. Apresenta o resultado.
+10. Registra evidências e justificativas.
+
+## Critérios de correspondência
+
+- ID da transação.
+- ID da cobrança.
+- CPF/CNPJ, quando autorizado.
+- Cliente.
+- Valor bruto.
+- Valor líquido.
+- Data.
+- Data de liquidação.
+- Descrição.
+- Parcela.
+- Taxa.
+- Instituição.
+- Referência externa.
+
+Implemente:
+
+- Correspondência exata.
+- Correspondência aproximada.
+- Pontuação de confiança.
+- Detecção de duplicidades.
+- Detecção de ausência de registros.
+- Tratamento de divergências.
+- Revisão humana.
+
+Não associe automaticamente registros ambíguos.
+
+Toda associação deverá possuir justificativa e possibilidade de auditoria.
+
+## Estados
+
+- Conciliado automaticamente.
+- Conciliado com ressalvas.
+- Divergência.
+- Duplicado.
+- Sem correspondência.
+- Aguardando revisão.
+- Inconsistência crítica.
+
+# 10. MOTOR DE AUDITORIA FINANCEIRA BASEADO EM EVIDÊNCIAS
+
+Este será o principal diferencial competitivo da LF Financial Intelligence.
+
+Não construa um simples detector de valores diferentes.
+
+Construa um mecanismo capaz de verificar se cada cobrança está de acordo com suas respectivas condições contratuais, documentais e normativas.
+
+## Fontes de validação
+
+- Contratos.
+- Aditivos.
+- Tabelas de taxas.
+- Comprovantes.
+- Extratos.
+- Notas fiscais.
+- Regras comerciais.
+- Documentação de provedores.
+- Legislação aplicável.
+- Histórico de transações.
+
+## Categorias auditáveis
+
+- Taxas bancárias.
+- Taxas de adquirência.
+- Taxas de gateways.
+- Taxas de processamento.
+- Antecipações.
+- Parcelamentos.
+- Juros.
+- Multas.
+- Compras.
+- Vendas.
+- Contratos.
+- Cancelamentos.
+- Encerramentos.
+- Quebras contratuais.
+- Impostos.
+- Encargos.
+- Despesas operacionais.
+
+## Estrutura de análise
+
+Cada ocorrência deverá apresentar:
+
+1. Valor esperado.
+2. Valor cobrado.
+3. Diferença.
+4. Origem.
+5. Regra utilizada.
+6. Documento de referência.
+7. Fonte dos dados.
+8. Grau de confiança.
+9. Impacto financeiro.
+10. Fundamentação.
+11. Limitações.
+12. Necessidade de validação.
+
+## Classificações
+
+- Regular.
+- Divergência identificada.
+- Possivelmente indevida.
+- Duplicada.
+- Acima da taxa contratada.
+- Sem fundamentação documental localizada.
+- Possível inconsistência tributária.
+- Necessita revisão especializada.
+
+Nunca confunda uma diferença com uma irregularidade.
+
+Uma taxa superior à média de mercado não é automaticamente indevida.
+
+Uma cobrança somente poderá receber classificação de irregularidade confirmada quando houver fundamentação suficiente e validação apropriada.
+
+# 11. MOTOR DE DETECÇÃO DE VAZAMENTO DE RECEITA
+
+Desenvolva um mecanismo capaz de encontrar perdas financeiras invisíveis nas operações cotidianas.
+
+Investigue:
+
+- Vendas sem recebimento correspondente.
+- Recebimentos parciais.
+- Taxas excedentes.
+- Cobranças duplicadas.
+- Estornos ausentes.
+- Pagamentos não identificados.
+- Valores retidos.
+- Divergências de liquidação.
+- Antecipações inconsistentes.
+- Tarifas recorrentes.
+- Despesas não classificadas.
+- Contratos encerrados com cobranças posteriores.
+- Receitas não registradas.
+
+## Indicadores
+
+- Receita potencialmente perdida.
+- Valores em análise.
+- Valores contestados.
+- Valores aprovados para recuperação.
+- Valores efetivamente recuperados.
+- Taxas excedentes identificadas.
+- Divergências pendentes.
+- Perdas recorrentes.
+- Economia comprovada.
+
+Separe obrigatoriamente:
+
+- Valor identificado.
+- Valor estimado.
+- Valor em análise.
+- Valor validado.
+- Valor contestado.
+- Valor recuperado.
+
+Não some essas categorias de forma que produza dupla contagem.
+
+# 12. MÓDULO DE CONTRATOS E DOCUMENTOS
+
+Crie uma biblioteca documental inteligente.
+
+Permita armazenar:
+
+- Contratos.
+- Aditivos.
+- Termos de encerramento.
+- Notas fiscais.
+- Comprovantes.
+- Recibos.
+- Documentos bancários.
+- Tabelas de taxas.
+- Documentos tributários.
+
+Implemente extração assistida de:
+
+- Valores.
+- Percentuais.
+- Multas.
+- Prazos.
+- Juros.
+- Condições de cancelamento.
+- Regras de reajuste.
+- Obrigações.
+- Condições de encerramento.
+
+Cada informação extraída deverá manter referência ao documento e à página ou trecho de origem, quando tecnicamente possível.
+
+Documentos originais deverão permanecer preservados.
+
+# 13. INTELIGÊNCIA TRIBUTÁRIA E LEGISLAÇÃO BRASILEIRA
+
+Crie um módulo de acompanhamento tributário.
+
+Considere:
+
+- Simples Nacional.
+- Lucro Presumido.
+- Lucro Real.
+- ISS.
+- ICMS.
+- PIS.
+- COFINS.
+- IRPJ.
+- CSLL.
+- Retenções.
+- Obrigações acessórias.
+- Documentos fiscais.
+- Normas relacionadas às operações financeiras.
+
+Não presuma o enquadramento tributário dos clientes.
+
+Cada empresa deverá possuir configuração tributária individual.
+
+## Fontes oficiais prioritárias
+
+- Receita Federal.
+- Portal do Planalto.
+- Diário Oficial da União.
+- SPED.
+- Portais estaduais.
+- Portais municipais.
+- Banco Central, quando aplicável.
+
+## Versionamento de regras
+
+Cada regra tributária deverá registrar:
+
+- Identificador.
+- Fonte.
+- Link oficial.
+- Publicação.
+- Vigência inicial.
+- Vigência final, quando houver.
+- Abrangência.
+- Regra anterior.
+- Regra atual.
+- Histórico de alterações.
+- Data de verificação.
+- Status de validação.
+
+Crie alertas quando uma alteração legislativa puder afetar operações cadastradas.
+
+Não aplique regras retroativamente sem verificar a data do fato gerador e a vigência normativa.
+
+A plataforma será uma ferramenta de apoio à auditoria, não substituindo o contador ou advogado responsável.
+
+# 14. DASHBOARD EXECUTIVO
+
+Crie uma visão consolidada com:
+
+- Receita bruta.
+- Receita líquida.
+- Volume financeiro.
+- Total recebido.
+- Total pago.
+- Taxas.
+- Impostos identificados.
+- Despesas.
+- Valores divergentes.
+- Valores auditados.
+- Valores em contestação.
+- Valores potencialmente recuperáveis.
+- Valores efetivamente recuperados.
+
+Visualizações:
+
+- Evolução financeira.
+- Receita bruta versus líquida.
+- Taxas por instituição.
+- Despesas por categoria.
+- Movimentações bancárias.
+- Desempenho por cliente.
+- Divergências.
+- Auditorias.
+- Recuperação financeira.
+- Perdas recorrentes.
+
+Filtros:
+
+- Cliente.
+- Empresa.
+- Conta.
+- Instituição.
+- Plataforma.
+- Categoria.
+- Período.
+- Status.
+
+Todos os indicadores deverão derivar de registros reais.
+
+Utilize estados vazios quando não existirem dados.
+
+# 15. CLIENTES E EMPRESAS
+
+Implemente gestão 360° de clientes.
+
+Cada cadastro deverá conter:
+
+- Razão social.
+- Nome fantasia.
+- CNPJ.
+- Contatos.
+- Regime tributário.
+- Contas.
+- Instituições.
+- Integrações.
+- Contratos.
+- Documentos.
+- Transações.
+- Auditorias.
+- Ocorrências.
+- Pendências.
+- Relatórios.
+- Histórico de recuperação.
+
+Implemente isolamento rigoroso dos dados entre clientes.
+
+# 16. CENTRAL DE AUDITORIAS E CONTESTAÇÕES
+
+Cada auditoria deverá possuir:
+
+- Identificador único.
+- Cliente.
+- Empresa.
+- Categoria.
+- Origem.
+- Valor analisado.
+- Valor esperado.
+- Valor cobrado.
+- Diferença.
+- Evidências.
+- Fundamentação.
+- Responsável.
+- Prioridade.
+- Status.
+- Prazo.
+- Histórico.
+
+## Fluxo operacional
+
+1. Identificação.
+2. Análise automatizada.
+3. Revisão humana.
+4. Validação documental.
+5. Aprovação.
+6. Preparação da contestação.
+7. Autorização.
+8. Envio, quando houver integração autorizada.
+9. Acompanhamento.
+10. Recuperação ou encerramento.
+
+Toda contestação deverá possuir histórico e evidências.
+
+Nenhuma contestação será enviada automaticamente sem autorização.
+
+# 17. INTELIGÊNCIA ARTIFICIAL
+
+A IA deverá ser uma camada auxiliar sobre o núcleo financeiro.
+
+Poderá:
+
+- Interpretar documentos.
+- Classificar transações.
+- Identificar anomalias.
+- Sugerir conciliações.
+- Detectar padrões.
+- Analisar taxas.
+- Resumir auditorias.
+- Organizar evidências.
+- Sugerir fundamentos de contestação.
+- Elaborar relatórios.
+
+Toda resposta deverá apresentar origem, evidências, critérios, confiança e limitações.
+
+Não permita que a IA altere registros financeiros, confirme irregularidades ou execute operações sensíveis sem autorização.
+
+Priorize mecanismos determinísticos para cálculos, conciliações e regras contratuais.
+
+Utilize IA para interpretação, classificação e apoio à análise, não como substituta dos cálculos financeiros.
+
+# 18. RELATÓRIOS
+
+Disponibilize relatórios em PDF, XLSX e CSV.
+
+Inclua:
+
+- Auditorias.
+- Conciliações.
+- Taxas.
+- Cobranças divergentes.
+- Vazamento de receita.
+- Recuperação financeira.
+- Tributos.
+- Contratos.
+- Movimentações.
+- Despesas.
+
+Cada relatório deverá conter:
+
+- Período.
+- Cliente.
+- Filtros.
+- Fontes.
+- Metodologia.
+- Data de geração.
+- Responsável.
+- Evidências.
+- Observações.
+- Limitações.
+
+# 19. SEGURANÇA E LGPD
+
+Implemente:
+
+- Autenticação.
+- RBAC.
+- MFA.
+- Isolamento entre clientes.
+- Criptografia em trânsito.
+- Proteção de credenciais.
+- Gestão de tokens.
+- Rotação de segredos.
+- Rate limiting.
+- Validação de entrada.
+- Proteção contra SQL Injection.
+- Proteção contra XSS e CSRF.
+- Logs estruturados.
+- Trilhas de auditoria.
+- Backup.
+- Recuperação.
+- Gestão de sessões.
+
+Observe a LGPD e os princípios de finalidade, necessidade, transparência, segurança e responsabilização.
+
+Utilize armazenamento seguro de documentos e controle de acesso.
+
+Credenciais de provedores nunca deverão ficar expostas no frontend ou em logs.
+
+Implemente segregação por organização e cliente também no backend e banco de dados.
+
+# 20. MODELAGEM DO BANCO DE DADOS
+
+Utilize PostgreSQL.
+
+Entidades iniciais:
+
+- users
+- roles
+- permissions
+- organizations
+- clients
+- financial_accounts
+- integrations
+- integration_credentials
+- integration_syncs
+- transactions
+- bank_statements
+- financial_movements
+- payment_fees
+- contracts
+- contract_clauses
+- documents
+- reconciliations
+- reconciliation_items
+- audits
+- audit_findings
+- audit_evidences
+- disputes
+- tax_rules
+- tax_updates
+- reports
+- notifications
+- tasks
+- activity_logs
+
+Defina:
+
+- Relacionamentos.
+- Chaves.
+- Índices.
+- Restrições.
+- Migrações.
+- Versionamento.
+- Integridade.
+- Exclusão lógica.
+- Retenção documental.
+
+Regras financeiras obrigatórias:
+
+- Utilize NUMERIC ou DECIMAL para valores monetários.
+- Nunca utilize float para cálculos financeiros.
+- Armazene moeda explicitamente.
+- Padronize datas e fusos.
+- Registre valores brutos e líquidos separadamente.
+- Preserve o registro original importado.
+- Utilize identificadores idempotentes.
+- Evite duplicidade em reprocessamentos.
+- Registre a fonte de cada movimentação.
+
+Implemente mecanismos de idempotência para evitar duplicação durante sincronizações e importações.
+
+# 21. REDIS, PROCESSAMENTO E DESEMPENHO
+
+Utilize Redis para:
+
+- Cache.
+- Filas.
+- Controle temporário.
+- Locks distribuídos quando necessários.
+- Coordenação de tarefas.
+
+Implemente workers independentes para:
+
+- Importações.
+- Sincronizações.
+- Conciliações.
+- Processamento documental.
+- Auditorias.
+- Geração de relatórios.
+
+Utilize filas com retentativas controladas, backoff, tratamento de falhas e dead-letter queues quando apropriado.
+
+Não mantenha transações financeiras importantes exclusivamente em memória RAM.
+
+O PostgreSQL será sempre a fonte persistente e confiável.
+
+# 22. INFRAESTRUTURA RAILWAY
+
+Organize o ambiente de produção na Railway da conta vinculada à Sylux.
+
+Planeje serviços separados para:
+
+- Frontend.
+- Backend.
+- Workers.
+- PostgreSQL.
+- Redis.
+
+Implemente:
+
+- Variáveis de ambiente.
+- Secrets.
+- Deploy.
+- Migrações.
+- Health checks.
+- Logs.
+- Métricas.
+- Alertas.
+- Backup.
+- Recuperação.
+
+Configure ambientes de desenvolvimento, homologação e produção.
+
+Nunca execute alterações destrutivas de banco de dados em produção sem aprovação e backup.
+
+Não apresente o deploy como concluído sem verificar a disponibilidade real dos serviços.
+
+# 23. NAVEGAÇÃO DA PLATAFORMA
+
+Organize a aplicação com os módulos:
+
+1. Visão geral.
+2. Clientes.
+3. Empresas.
+4. Contas financeiras.
+5. Integrações.
+6. Importação de dados.
+7. Conciliação.
+8. Auditorias.
+9. Taxas e cobranças.
+10. Vazamento de receita.
+11. Contratos.
+12. Documentos.
+13. Inteligência tributária.
+14. Relatórios.
+15. Tarefas.
+16. Notificações.
+17. Usuários e permissões.
+18. Logs.
+19. Configurações.
+
+Cada módulo deverá possuir interfaces completas e fluxos operacionais conectados ao backend.
+
+# 24. TESTES E CRITÉRIOS DE ACEITE
+
+Uma funcionalidade somente estará concluída quando:
+
+- Possuir interface.
+- Possuir regras de negócio.
+- Possuir validação.
+- Possuir persistência quando necessária.
+- Possuir integração real quando aplicável.
+- Possuir tratamento de erros.
+- Possuir estados de carregamento.
+- Possuir estados vazios.
+- Possuir feedback.
+- Possuir permissões.
+- Possuir testes.
+- Respeitar o Design System.
+- Funcionar no Chrome.
+
+Implemente testes:
+
+- Unitários.
+- Integração.
+- End-to-end.
+- Segurança.
+- Performance.
+- Integridade financeira.
+
+Teste especialmente:
+
+- Duplicidade de transações.
+- Importações repetidas.
+- Diferenças de valores.
+- Precisão decimal.
+- Conciliações ambíguas.
+- Falhas de integração.
+- Expiração de tokens.
+- Sincronizações interrompidas.
+- Isolamento entre clientes.
+- Reprocessamento de filas.
+
+# 25. ESTRATÉGIA DE DESENVOLVIMENTO POR FASES
+
+## FASE 1 — Diagnóstico
+
+Inspecionar repositório, Design System, dependências, infraestrutura e documentação.
+
+Entregar arquitetura, riscos, plano e matriz de integrações.
+
+## FASE 2 — Fundação
+
+Configurar Angular, Vite compatível, Go, Gin, PostgreSQL, Redis e Railway.
+
+Criar autenticação, permissões e estrutura modular.
+
+## FASE 3 — Design System
+
+Implementar componentes, navegação, dashboard, formulários, tabelas, gráficos e animações.
+
+## FASE 4 — Núcleo financeiro
+
+Implementar clientes, empresas, contas, importação, exportação, normalização e armazenamento.
+
+## FASE 5 — Integrações prioritárias
+
+Investigar e implementar Conta Azul e Asaas.
+
+Em seguida, avaliar conectividade bancária via Open Finance e agregadores.
+
+## FASE 6 — Conciliação
+
+Implementar correspondência, identificação de divergências, duplicidades e revisão humana.
+
+## FASE 7 — Auditoria
+
+Implementar regras contratuais, análise de taxas, multas, encargos e vazamento de receita.
+
+## FASE 8 — Documentos e tributação
+
+Implementar biblioteca documental, extração de informações, legislação versionada e alertas.
+
+## FASE 9 — Inteligência artificial
+
+Integrar IA para interpretação, classificação, análise e elaboração assistida de relatórios.
+
+## FASE 10 — Produção
+
+Executar testes, segurança, otimização, monitoramento, backups e deploy.
+
+Não avance para uma fase crítica sem validar os requisitos e resultados da anterior.
+
+# 26. CONTROLE DE ESCOPO E COMUNICAÇÃO
+
+Antes de implementar cada módulo, apresente:
+
+- Objetivo.
+- Escopo.
+- Dependências.
+- Componentes afetados.
+- Endpoints.
+- Estrutura de dados.
+- Regras de negócio.
+- Critérios de aceite.
+- Riscos.
+
+Ao concluir cada fase, apresente:
+
+- O que foi implementado.
+- O que está funcional.
+- O que depende de credenciais.
+- O que depende de terceiros.
+- Testes executados.
+- Testes aprovados.
+- Problemas encontrados.
+- Pendências.
+- Próxima etapa.
+
+Não marque uma tarefa como concluída se ainda depender de implementação.
+
+Mantenha um arquivo de acompanhamento do progresso e atualize-o continuamente.
+
+# 27. ORDEM DE PRIORIDADE DO PRODUTO
+
+A ordem de prioridade deverá ser:
+
+**PRIORIDADE 1 — CONFIABILIDADE FINANCEIRA**
+
+- Banco de dados.
+- Importação.
+- Padronização.
+- Integridade.
+- Rastreabilidade.
+
+**PRIORIDADE 2 — CONECTIVIDADE**
+
+- Conta Azul.
+- Asaas.
+- Integrações bancárias.
+- Open Finance.
+- Outros provedores.
+
+**PRIORIDADE 3 — INTELIGÊNCIA FINANCEIRA**
+
+- Conciliação.
+- Auditoria.
+- Taxas.
+- Cobranças.
+- Vazamento de receita.
+
+**PRIORIDADE 4 — FUNDAMENTAÇÃO**
+
+- Contratos.
+- Documentos.
+- Evidências.
+- Legislação.
+- Histórico.
+
+**PRIORIDADE 5 — AUTOMAÇÃO E IA**
+
+- Análises assistidas.
+- Classificação.
+- Detecção de anomalias.
+- Relatórios inteligentes.
+- Automação de fluxos autorizados.
+
+Não inverta essa ordem por conveniência de implementação.
+
+# 28. DEFINIÇÃO DE SUCESSO
+
+A plataforma deverá permitir que um operador da LF Gestão Financeira:
+
+1. Cadastre um cliente.
+2. Configure suas informações financeiras.
+3. Conecte suas plataformas autorizadas.
+4. Importe extratos e documentos.
+5. Sincronize informações externas.
+6. Correlacione transações.
+7. Identifique divergências.
+8. Audite taxas.
+9. Analise contratos.
+10. Identifique potenciais cobranças indevidas.
+11. Detecte vazamentos de receita.
+12. Consulte regras tributárias.
+13. Gere evidências.
+14. Prepare contestações.
+15. Obtenha aprovação humana.
+16. Acompanhe a recuperação de valores.
+17. Gere relatórios completos.
+
+O sistema deverá ser capaz de explicar de onde veio cada informação, como chegou a cada conclusão e qual documentação sustenta cada resultado.
+
+# 29. INSTRUÇÃO FINAL DE EXECUÇÃO
+
+Comece exclusivamente pela inspeção do repositório e do Design System.
+
+Não inicie uma reconstrução desnecessária.
+
+Apresente primeiro o diagnóstico técnico, a arquitetura proposta, as dependências, os riscos, a matriz de integrações e o plano de implementação.
+
+Após essa etapa, inicie a construção progressiva, mantendo a aplicação executável e validada.
+
+**A missão não é construir apenas mais um software financeiro. É construir uma infraestrutura de inteligência financeira capaz de identificar, explicar, comprovar e ajudar a recuperar valores que poderiam passar despercebidos nas operações dos clientes do Hermes.**
+
+O resultado deverá ser uma plataforma Enterprise, com excelência técnica, precisão financeira, segurança, rastreabilidade e uma experiência visual rigorosamente alinhada ao Design System existente.

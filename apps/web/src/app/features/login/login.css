@@ -1,0 +1,62 @@
+.auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  padding: clamp(32px, 8vw, 96px) var(--gutter) 24px;
+}
+
+.panel {
+  width: min(100%, 460px);
+  padding: clamp(26px, 4vw, 36px);
+  display: grid;
+  gap: 18px;
+}
+
+h2 strong {
+  font-weight: 600;
+}
+
+.lead {
+  font-size: 15px;
+  line-height: 1.68;
+  max-width: 52ch;
+}
+
+form {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.secret {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tight);
+  word-break: break-all;
+  color: var(--fg);
+}
+
+.codes {
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tight);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 4px 12px;
+  color: var(--fg);
+}
+
+.note {
+  font-size: 12px;
+  color: var(--warn);
+}
+
+footer {
+  color: var(--fg-label);
+  letter-spacing: 0.1em;
+  padding-top: 24px;
+}

@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: Backend Go
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: hermes
+          POSTGRES_PASSWORD: hermes_ci
+          POSTGRES_DB: hermes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hermes -d hermes"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      HERMES_MIGRATION_URL: postgres://hermes:hermes_ci@localhost:5432/hermes?sslmode=disable
+      HERMES_TEST_DATABASE_URL: postgres://hermes_app:hermes_app_ci@localhost:5432/hermes?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache-dependency-path: services/api/go.sum
+
+      - name: Verificar formatação
+        working-directory: services/api
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Análise estática
+        working-directory: services/api
+        run: go vet ./...
+
+      - name: Compilar
+        working-directory: services/api
+        run: go build ./...
+
+      - name: Aplicar migrações
+        working-directory: services/api
+        run: go run ./cmd/hermesctl migrate up -dir "$GITHUB_WORKSPACE/db/migrations" -url "$HERMES_MIGRATION_URL"
+
+      - name: Configurar papel de aplicação
+        run: go run ./cmd/hermesctl set-app-password -password hermes_app_ci -url "$HERMES_MIGRATION_URL"
+        working-directory: services/api
+
+      - name: Testes com isolamento entre clientes
+        working-directory: services/api
+        run: go test ./... -race -count=1
+
+  web:
+    name: Frontend Angular
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Instalar dependências
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Testes
+        working-directory: apps/web
+        run: npx ng test --watch=false
+
+      - name: Build de produção
+        working-directory: apps/web
+        run: npm run build
+
+  secrets:
+    name: Varredura de segredos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Procurar segredos versionados
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.env\.(local|development|production)$'; then
+            echo "arquivo de ambiente versionado encontrado"
+            exit 1
+          fi
+          if git grep -nIE 'HERMES_(JWT_SEED|ENCRYPTION_KEY|DB_APP_PASSWORD)=.+' -- ':!*.example' ':!*.md'; then
+            echo "segredo literal encontrado no repositório"
+            exit 1
+          fi
