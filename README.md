@@ -123,4 +123,15 @@ hermesctl set-app-password -password [-role hermes_app]
 
 ---
 
+## Ambiente na nuvem
+
+Railway, projeto `hermes`, ambiente `development`:
+
+- Frontend: https://hermes-web-development.up.railway.app
+- API: https://hermes-api-development.up.railway.app
+
+Operação, variáveis e migrações em [docs/runbooks/railway.md](docs/runbooks/railway.md).
+
+---
+
 © 2026 Sylux Technologies

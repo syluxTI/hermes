@@ -11,7 +11,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | Fase | Situação | Observação |
 |---|---|---|
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
-| 2 — Fundação | **Concluída no ambiente local** | Deploy Railway pendente |
+| 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
 | 3 — Design System | Não iniciada | Próxima |
 | 4 — Núcleo financeiro | Não iniciada | — |
 | 5 — Integrações | Não iniciada | — |
@@ -31,7 +31,7 @@ Decisão de produto registrada em 17/12/2026: **Hermes é instância única da L
 
 ---
 
-## Fase 2 — Fundação · concluída no ambiente local
+## Fase 2 — Fundação · concluída
 
 ### O que foi implementado
 
@@ -93,9 +93,22 @@ Validação visual no Chrome: login, visão geral e carteira renderizam nos dois
 
 Nada na Fase 2. A Fase 5 inteira depende de credenciais de provedor (Q-05).
 
-### O que depende de terceiros
+### Deploy Railway · ambiente development no ar
 
-Deploy Railway: conta liberada em 17/12/2026, CLI autenticada como Sylux. **Provisionamento dos cinco serviços nos três ambientes ainda não executado** — ver pendências.
+Projeto `hermes` criado no workspace Sylux em 17/12/2026, ambiente `development`. Detalhes em [docs/runbooks/railway.md](docs/runbooks/railway.md).
+
+| Serviço | Estado |
+|---|---|
+| `Postgres` | online, 7 migrações aplicadas |
+| `Redis` | online |
+| `hermes-api` | online — https://hermes-api-development.up.railway.app |
+| `hermes-web` | online — https://hermes-web-development.up.railway.app |
+
+Verificado na nuvem: `healthz` ok, `readyz` **ready** (postgres ok, redis ok, migração 0007), `version` reportando ambiente `development`, frontend servindo o SPA e o proxy `/api` chegando à API (401 para credencial inválida, como esperado).
+
+Decisão de segurança aplicada no provisionamento: o PostgreSQL da Railway entrega um papel **superusuário** em `DATABASE_URL`, e superusuário **ignora Row Level Security**. Usar essa URL na aplicação desligaria silenciosamente o isolamento entre clientes. A aplicação conecta como `hermes_app`; a URL de superusuário fica restrita ao passo de migração.
+
+Não provisionado de propósito: `hermes-worker` (não existe código de worker até a Fase 4) e os ambientes `staging` e `production` (Fase 10). O ambiente `production` existe vazio, sem serviços e sem custo.
 
 ### Problemas encontrados e resolvidos
 
@@ -109,7 +122,8 @@ Deploy Railway: conta liberada em 17/12/2026, CLI autenticada como Sylux. **Prov
 
 | Pendência | Bloqueia |
 |---|---|
-| Provisionar os 5 serviços Railway nos 3 ambientes | entrega da Fase 2 em nuvem |
+| Criar o primeiro usuário no ambiente development | uso da aplicação na nuvem |
+| Health check nativo da Railway apontando para `/readyz` | — |
 | Q-02 armazenamento de documentos | Fase 4 |
 | Q-04 motor de OCR | Fase 4 |
 | Q-05 credenciais de provedor | Fase 5 |
@@ -133,7 +147,7 @@ Conforme a Seção 2 da especificação, limitações são registradas explicita
 | 2026-12-17 | Nenhuma credencial de provedor disponível | Nenhuma integração pode ser declarada funcional |
 | 2026-12-17 | Marca apenas em raster | Conformidade visual total com o Design System ainda não é possível; a nav usa marca textual provisória |
 | 2026-12-17 | Repositório `sylux` original indisponível | O PDF é a autoridade vigente do Design System |
-| 2026-12-17 | Fase 2 validada apenas no ambiente local | Nenhum ambiente Railway foi provisionado ou verificado; deploy **não** está concluído |
+| 2026-12-17 | Ambiente development sem usuário cadastrado | A aplicação na nuvem só é utilizável após `create-user`; nenhuma credencial foi definida por terceiros |
 | 2026-12-17 | Dashboard sem indicadores | Proposital: nenhum número é exibido antes de existir registro real (BR-110) |
 
 ---
