@@ -30,6 +30,10 @@ func main() {
 		err = runMigrate(ctx, os.Args[2:])
 	case "create-user":
 		err = runCreateUser(ctx, os.Args[2:])
+	case "reset-password":
+		err = runResetPassword(ctx, os.Args[2:])
+	case "unlock-user":
+		err = runUnlockUser(ctx, os.Args[2:])
 	case "set-app-password":
 		err = runSetAppPassword(ctx, os.Args[2:])
 	default:
@@ -49,6 +53,8 @@ func usage() {
   migrate down -steps N [-dir ...] [-url ...]
   migrate status [-dir ...] [-url ...]
   create-user -email x@y.z -name "Nome" -password "..." [-role owner] [-url ...]
+  reset-password -email x@y.z -password "..." [-url ...]
+  unlock-user -email x@y.z [-url ...]
   set-app-password -password "..." [-role hermes_app] [-url ...]`)
 }
 
@@ -215,6 +221,121 @@ func runCreateUser(ctx context.Context, args []string) error {
 	if err := conn.QueryRow(ctx, `SELECT requires_mfa FROM roles WHERE key = $1`, *role).Scan(&requiresMFA); err == nil && requiresMFA {
 		fmt.Println("atenção: este papel exige MFA. Configure em /api/v1/auth/mfa/enroll antes de operar.")
 	}
+	return nil
+}
+
+func runResetPassword(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("reset-password", flag.ExitOnError)
+	email := fs.String("email", "", "e-mail")
+	password := fs.String("password", "", "nova senha")
+	url := fs.String("url", "", "url de conexão")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" || *password == "" {
+		return errors.New("-email e -password são obrigatórios")
+	}
+	if len(*password) < 12 {
+		return errors.New("a senha deve ter ao menos 12 caracteres")
+	}
+	connURL, err := adminURL(*url)
+	if err != nil {
+		return err
+	}
+	conn, err := connect(ctx, connURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	hash, err := crypto.HashPassword(*password)
+	if err != nil {
+		return err
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		UPDATE users
+		SET password_hash = $2, failed_login_count = 0, locked_until = NULL, updated_at = now()
+		WHERE lower(email) = lower($1) AND deleted_at IS NULL
+		RETURNING id`, strings.TrimSpace(*email), hash).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("usuário %s não encontrado", *email)
+	}
+	if err != nil {
+		return err
+	}
+	revoked, err := tx.Exec(ctx, `
+		UPDATE sessions
+		SET revoked_at = now(), revoked_reason = 'password_reset'
+		WHERE user_id = $1 AND revoked_at IS NULL`, userID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO activity_logs (actor_user_id, actor_type, action, entity_type, entity_id)
+		VALUES ($1, 'system', 'users.password_reset', 'user', $2)`, userID, userID); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Println("senha redefinida:", userID, "sessões revogadas:", revoked.RowsAffected())
+	return nil
+}
+
+func runUnlockUser(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("unlock-user", flag.ExitOnError)
+	email := fs.String("email", "", "e-mail")
+	url := fs.String("url", "", "url de conexão")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" {
+		return errors.New("-email é obrigatório")
+	}
+	connURL, err := adminURL(*url)
+	if err != nil {
+		return err
+	}
+	conn, err := connect(ctx, connURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		UPDATE users
+		SET failed_login_count = 0, locked_until = NULL, updated_at = now()
+		WHERE lower(email) = lower($1) AND deleted_at IS NULL
+		RETURNING id`, strings.TrimSpace(*email)).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("usuário %s não encontrado", *email)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO activity_logs (actor_user_id, actor_type, action, entity_type, entity_id)
+		VALUES ($1, 'system', 'users.unlocked', 'user', $2)`, userID, userID); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Println("conta desbloqueada:", userID)
 	return nil
 }
 

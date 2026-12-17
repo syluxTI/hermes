@@ -23,6 +23,8 @@ Projeto `hermes` · workspace Sylux's Projects · criado em 17 de dezembro de 20
 
 O frontend serve o SPA e faz proxy de `/api` para `hermes-api` pela rede privada. Isso mantém **mesma origem**, o que preserva o cookie de refresh `SameSite=Strict` — motivo pelo qual a API não é exposta ao navegador diretamente.
 
+O nginx resolve o upstream **em tempo de execução**: `resolver ${NGINX_LOCAL_RESOLVERS}` mais `proxy_pass $api_upstream$request_uri` em `apps/web/nginx.conf.template`, com `NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1` no Dockerfile. Com `proxy_pass` apontando para um nome literal, o nginx resolve o DNS uma única vez na inicialização e guarda o IP; como a Railway atribui um novo IP privado a cada deploy, todo deploy do `hermes-api` deixava o proxy apontando para um endereço morto e `/api` passava a dar timeout até o `hermes-web` ser reiniciado. Reproduzido e corrigido em 17 de dezembro de 2026.
+
 ## Variáveis do hermes-api
 
 | Variável | Origem |
@@ -69,6 +71,21 @@ railway ssh --service hermes-api /app/hermesctl create-user \
 ```
 
 O papel `owner` exige MFA: o primeiro login devolve token de matrícula e a interface conduz a configuração do TOTP.
+
+Gere a senha **sem caracteres ambíguos** (`0`/`O`, `1`/`l`/`I`). Senha digitada errada conta como tentativa falha, e cinco falhas consecutivas bloqueiam a conta por 15 minutos (`lockThreshold` e `lockDuration` em `services/api/internal/identity/service.go`).
+
+## Recuperação de acesso
+
+```bash
+railway ssh --service hermes-api /app/hermesctl reset-password -email voce@empresa.com -password "nova-senha-de-12-ou-mais"
+railway ssh --service hermes-api /app/hermesctl unlock-user -email voce@empresa.com
+```
+
+`reset-password` troca o hash, zera o contador de falhas, remove o bloqueio e revoga as sessões ativas. `unlock-user` apenas remove o bloqueio, sem tocar na senha. Ambos registram em `activity_logs` com ator `system`.
+
+A senha viaja como argumento de linha de comando e fica visível na lista de processos do container durante a execução. Aceitável em `development`; antes de `production`, trocar por leitura em stdin.
+
+No Git Bash do Windows, prefixe com `MSYS_NO_PATHCONV=1` — caso contrário `/app/hermesctl` é convertido para um caminho Windows antes de chegar ao container.
 
 ## Verificação
 
