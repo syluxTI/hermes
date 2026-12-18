@@ -1,29 +1,37 @@
-<header>
-  <p class="eyebrow">Visão geral</p>
-  <h2>Bem-vindo, <strong>{{ principal()?.full_name }}</strong>.</h2>
-  <p class="lead">{{ scopeLabel() }}</p>
-</header>
+<hx-page-header eyebrow="Visão geral" [title]="'Olá, ' + (principal()?.full_name ?? '')" [lead]="scopeLabel()">
+  <a class="btn ghost compact" routerLink="/catalogo">Catálogo de componentes</a>
+</hx-page-header>
 
-<section class="surface panel">
-  <p class="eyebrow">Indicadores financeiros</p>
-  <div class="empty">
-    <p>Nenhum dado financeiro foi ingerido.</p>
-    <p class="mono">Os indicadores aparecem após a Fase 4 — importação e núcleo financeiro.</p>
-  </div>
-  <p class="disclaimer">
-    Nenhum número é exibido antes de existir registro real com origem identificável.
-  </p>
-</section>
+<hx-section label="Indicadores financeiros">
+  <hx-card>
+    <div class="kpis">
+      <hx-kpi label="Transações importadas" [value]="null" absentReason="nenhuma importação realizada" />
+      <hx-kpi label="Divergências abertas" [value]="null" absentReason="conciliação ainda não executada" />
+      <hx-kpi label="Valor sob auditoria" [value]="null" absentReason="auditoria ainda não executada" />
+      <hx-kpi label="Valor recuperado" [value]="null" absentReason="nenhuma recuperação registrada" />
+    </div>
+    <p class="disclaimer">
+      Nenhum número é exibido antes de existir registro real com origem identificável. Os indicadores passam a ser
+      alimentados na Fase 4.
+    </p>
+  </hx-card>
+</hx-section>
 
-<section class="surface panel">
-  <p class="eyebrow">Módulos da plataforma</p>
-  <ul class="modules">
-    @for (module of modules; track module.name) {
-      <li>
-        <span class="dot" [class.on]="module.available"></span>
-        <span class="name">{{ module.name }}</span>
-        <span class="mono phase">{{ module.available ? 'disponível' : module.phase }}</span>
-      </li>
-    }
-  </ul>
-</section>
+<hx-section label="Módulos da plataforma">
+  <hx-card>
+    <p class="count micro">{{ availableCount() }} de {{ modules.length }} módulos com interface construída.</p>
+    <ul class="modules">
+      @for (module of modules; track module.key) {
+        <li [class.on]="isAvailable(module) && canSee(module)">
+          <span class="dot" [class.ok]="isAvailable(module) && canSee(module)"></span>
+          @if (isAvailable(module) && canSee(module)) {
+            <a class="name" [routerLink]="module.route">{{ module.name }}</a>
+          } @else {
+            <span class="name">{{ module.name }}</span>
+          }
+          <span class="mono phase">{{ statusLabel(module) }}</span>
+        </li>
+      }
+    </ul>
+  </hx-card>
+</hx-section>

@@ -1,14 +1,19 @@
 .shell-nav {
   position: sticky;
   top: 22px;
-  z-index: 10;
+  z-index: var(--z-nav);
   margin: 22px var(--gutter) 0;
   padding: 7px 7px 7px 20px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: flex;
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
 }
 
 .brand {
@@ -17,82 +22,113 @@
   gap: 10px;
   text-decoration: none;
   color: inherit;
+  flex: none;
 }
 
-.mark {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--fg);
-  color: var(--bg);
-  font-weight: 600;
-  font-size: 13px;
+.brand .mark {
+  display: block;
+  width: 17px;
+  height: 19px;
+  background: currentColor;
+  -webkit-mask: url('/brand/hermes-mark.svg') center / contain no-repeat;
+  mask: url('/brand/hermes-mark.svg') center / contain no-repeat;
 }
 
 .links {
+  position: relative;
   display: flex;
   gap: 4px;
   flex: 1;
   flex-wrap: wrap;
 }
 
+.pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  transition: transform var(--d-transform) var(--ease), width var(--d-transform) var(--ease);
+  pointer-events: none;
+}
+
 .links a {
+  position: relative;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 13px;
   color: var(--fg-body);
   text-decoration: none;
-  transition: color 0.35s var(--ease), background 0.35s var(--ease);
+  white-space: nowrap;
+  transition: color var(--d-color) var(--ease);
 }
 
-.links a:hover {
-  color: var(--fg);
-}
-
+.links a:hover,
 .links a.active {
   color: var(--fg);
-  background: var(--glass);
 }
 
 .actions {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-button.circular {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--fg-body);
-  font-size: 13px;
-}
-
-button.circular:hover {
-  color: var(--fg);
-  border-color: var(--fg);
-  transform: scale(1.08);
-}
-
-button.compact {
-  padding: 9px 18px;
-  font-size: 12.5px;
+  flex: none;
 }
 
 .shell-body {
+  position: relative;
+  z-index: 1;
   padding: clamp(40px, 7vw, 80px) var(--gutter) 0;
   max-width: 1280px;
   margin: 0 auto;
 }
 
 .shell-footer {
-  padding: clamp(48px, 8vw, 110px) var(--gutter) 32px;
+  padding: var(--section) var(--gutter) 32px;
   color: var(--fg-label);
   letter-spacing: 0.1em;
   text-align: center;
+}
+
+.group {
+  margin-bottom: var(--s-6);
+}
+
+.group ul {
+  list-style: none;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 9px 12px;
+  border-radius: var(--r-grid);
+  font-size: 13.5px;
+  transition: background var(--d-color) var(--ease);
+}
+
+.group li:not(.locked):hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.group li a {
+  text-decoration: none;
+  color: var(--fg);
+  flex: 1;
+}
+
+.group li.locked {
+  color: var(--fg-label);
+}
+
+.group li.locked span:first-child {
+  flex: 1;
 }

@@ -1,20 +1,25 @@
 @if (isAuthenticated()) {
-  <nav class="shell-nav surface">
-    <a class="brand" routerLink="/visao-geral">
-      <span class="mark">H</span>
+  <nav class="shell-nav">
+    <a class="brand" routerLink="/visao-geral" aria-label="Hermes · visão geral">
+      <span class="mark" aria-hidden="true"></span>
       <span class="eyebrow">Hermes</span>
     </a>
-    <div class="links">
-      <a routerLink="/visao-geral" routerLinkActive="active">Visão geral</a>
-      @if (principal()?.permissions?.includes('clients.read')) {
-        <a routerLink="/clientes" routerLinkActive="active">Clientes</a>
+
+    <div class="links" #linkRow>
+      @if (pill(); as p) {
+        <span class="pill" [style.transform]="'translateX(' + p.x + 'px)'" [style.width.px]="p.w"></span>
+      }
+      @for (module of navModules(); track module.key) {
+        <a [routerLink]="module.route" routerLinkActive="active" (mouseenter)="onLinkHover($event)">{{ module.name }}</a>
       }
     </div>
+
     <div class="actions">
-      <button class="circular" type="button" (click)="toggleTheme()" aria-label="Alternar tema">
+      <button type="button" class="circular" (click)="openDrawer()" aria-label="Todos os módulos">☰</button>
+      <button type="button" class="circular" (click)="toggleTheme()" aria-label="Alternar tema">
         {{ theme() === 'paper' ? '◐' : '◑' }}
       </button>
-      <button class="ghost compact" type="button" (click)="logout()">Sair</button>
+      <button type="button" class="ghost compact" (click)="logout()">Sair</button>
     </div>
   </nav>
 
@@ -23,6 +28,37 @@
   </main>
 
   <footer class="shell-footer mono">© 2026 Sylux Technologies · Hermes</footer>
+
+  @if (drawerOpen()) {
+    <hx-drawer title="Módulos da plataforma" (closed)="drawerOpen.set(false)">
+      @for (group of groupedModules(); track group.name) {
+        <section class="group">
+          <p class="eyebrow">{{ group.name }}</p>
+          <ul>
+            @for (module of group.modules; track module.key) {
+              <li [class.locked]="!isAvailable(module) || !canSee(module)">
+                @if (isAvailable(module) && canSee(module)) {
+                  <a [routerLink]="module.route">{{ module.name }}</a>
+                } @else {
+                  <span>{{ module.name }}</span>
+                }
+                @if (!isAvailable(module)) {
+                  <span class="tag grid">Fase {{ module.phase }}</span>
+                } @else if (!canSee(module)) {
+                  <span class="tag grid">Sem permissão</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </hx-drawer>
+  }
+
+  <hx-toast-host />
 } @else {
   <router-outlet />
 }
+
+<hx-vignette />
+<hx-grain />

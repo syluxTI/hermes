@@ -1,0 +1,47 @@
+.detail {
+  margin-top: var(--s-7);
+}
+
+.detail ul {
+  list-style: none;
+  margin: var(--s-4) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.detail li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.name {
+  font-size: 13.5px;
+  color: var(--fg);
+}
+
+.roles li {
+  gap: var(--s-3);
+}
+
+.roles .name {
+  flex: 1;
+  min-width: 140px;
+}
+
+.roles .mono {
+  color: var(--fg-label);
+}

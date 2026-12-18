@@ -1,0 +1,77 @@
+:root {
+  --ink: #070708;
+  --ink-2: #0d0d0c;
+  --paper: #f0eee6;
+  --p2: #e7e4da;
+  --p3: #dcd8cc;
+
+  --ok: #1c7f4e;
+  --warn: #9a6b12;
+  --hot: #e8503a;
+  --cold: #6fb6ff;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --pe: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --d-color: 0.35s;
+  --d-transform: 0.45s;
+  --d-pill: 0.75s;
+  --d-reveal: 1s;
+  --d-page: 0.8s;
+
+  --r: 20px;
+  --r-card: 20px;
+  --r-modal: 28px;
+  --r-pill: 999px;
+  --r-input: 15px;
+  --r-grid: 9px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  --gutter: clamp(18px, 5vw, 110px);
+  --section: clamp(80px, 12vw, 180px);
+
+  --z-grain: 60;
+  --z-nav: 40;
+  --z-drawer: 70;
+  --z-modal: 80;
+  --z-toast: 90;
+
+  --bg: var(--paper);
+  --bg-2: var(--p2);
+  --fg: var(--ink-2);
+  --fg-body: rgba(13, 13, 12, 0.62);
+  --fg-label: rgba(13, 13, 12, 0.34);
+  --line: rgba(13, 13, 12, 0.12);
+  --glass: rgba(255, 255, 255, 0.5);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --glass-blur: blur(20px) saturate(170%);
+  --shadow: 0 24px 60px rgba(13, 13, 12, 0.09);
+  --scrim: rgba(13, 13, 12, 0.42);
+  --grain-opacity: 0.18;
+  --grain-blend: multiply;
+  --vignette: radial-gradient(ellipse at center, transparent 38%, rgba(13, 13, 12, 0.1) 100%);
+}
+
+:root[data-theme='ink'] {
+  --bg: var(--ink);
+  --bg-2: var(--ink-2);
+  --fg: var(--paper);
+  --fg-body: rgba(240, 238, 230, 0.62);
+  --fg-label: rgba(240, 238, 230, 0.3);
+  --line: rgba(240, 238, 230, 0.13);
+  --glass: linear-gradient(170deg, rgba(240, 238, 230, 0.075), rgba(240, 238, 230, 0.018));
+  --glass-edge: rgba(240, 238, 230, 0.16);
+  --glass-blur: blur(22px) saturate(180%);
+  --shadow: 0 30px 90px rgba(0, 0, 0, 0.62);
+  --scrim: rgba(7, 7, 8, 0.66);
+  --grain-opacity: 0.24;
+  --grain-blend: overlay;
+  --vignette: radial-gradient(ellipse at center, transparent 34%, rgba(0, 0, 0, 0.62) 100%);
+}

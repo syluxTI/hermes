@@ -1,0 +1,412 @@
+button,
+.btn {
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border-radius: var(--r-pill);
+  padding: 15px 30px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: transform var(--d-transform) var(--ease), background var(--d-color) var(--ease),
+    border-color var(--d-color) var(--ease), color var(--d-color) var(--ease),
+    box-shadow var(--d-color) var(--ease), opacity var(--d-color) var(--ease);
+}
+
+button.primary {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+button.ghost {
+  color: var(--fg-body);
+  border-color: var(--line);
+}
+
+button.compact {
+  padding: 9px 18px;
+  font-size: 12.5px;
+}
+
+button.circular {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: var(--line);
+  color: var(--fg-body);
+  font-size: 13px;
+  display: inline-grid;
+  place-items: center;
+}
+
+button.fab {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 18px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  display: inline-grid;
+  place-items: center;
+}
+
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    transform: scale(1.04);
+    box-shadow: 0 0 36px color-mix(in srgb, var(--fg) 28%, transparent);
+  }
+
+  button.ghost:hover:not(:disabled) {
+    color: var(--fg);
+    border-color: var(--fg);
+    transform: scale(1.03);
+  }
+
+  button.circular:hover:not(:disabled) {
+    color: var(--fg);
+    border-color: var(--fg);
+    transform: scale(1.08);
+  }
+
+  button.fab:hover:not(:disabled) {
+    transform: scale(1.08);
+  }
+}
+
+button:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+button.loading {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Chakra Petch', 'Inter', sans-serif;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  color: var(--fg-label);
+  transition: color var(--d-color) var(--ease), border-color var(--d-color) var(--ease);
+}
+
+.tag.grid {
+  border-radius: var(--r-grid);
+}
+
+@media (hover: hover) {
+  .tag:hover {
+    color: var(--fg-body);
+    border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  }
+}
+
+.field {
+  position: relative;
+  display: block;
+}
+
+.field input,
+.field textarea,
+.field select {
+  width: 100%;
+  padding: 22px 16px 10px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
+  transition: border-color var(--d-color) var(--ease), background var(--d-color) var(--ease);
+}
+
+.field textarea {
+  min-height: 108px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.field select {
+  appearance: none;
+  cursor: pointer;
+}
+
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--fg);
+}
+
+.field > span {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  font-size: 13px;
+  color: var(--fg-label);
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform var(--d-color) var(--ease), color var(--d-color) var(--ease);
+}
+
+.field input:focus + span,
+.field input:not(:placeholder-shown) + span,
+.field textarea:focus + span,
+.field textarea:not(:placeholder-shown) + span,
+.field select:focus + span,
+.field select.filled + span,
+.field input:-webkit-autofill + span {
+  transform: translateY(-9px) scale(0.74);
+  color: var(--fg-body);
+}
+
+.field input:disabled,
+.field textarea:disabled,
+.field select:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.field.invalid input,
+.field.invalid textarea,
+.field.invalid select {
+  border-color: color-mix(in srgb, var(--hot) 60%, var(--line));
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--hot);
+}
+
+.field input:-webkit-autofill,
+.field input:-webkit-autofill:hover,
+.field input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--fg);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg) inset;
+  caret-color: var(--fg);
+  transition: background-color 600000s 0s;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--fg-body);
+}
+
+.check input {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: border-color var(--d-color) var(--ease), background var(--d-color) var(--ease);
+}
+
+.check input[type='radio'] {
+  border-radius: 50%;
+}
+
+.check input:checked {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+
+.check input:checked::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--bg);
+}
+
+.check input[type='radio']:checked::after {
+  border-radius: 50%;
+}
+
+.check input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--fg-body);
+}
+
+.toggle input {
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 21px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--d-color) var(--ease), border-color var(--d-color) var(--ease);
+}
+
+.toggle input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--fg-label);
+  transition: transform var(--d-transform) var(--ease), background var(--d-color) var(--ease);
+}
+
+.toggle input:checked {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+
+.toggle input:checked::after {
+  transform: translateX(17px);
+  background: var(--bg);
+}
+
+.toggle input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fg-label);
+  flex: none;
+}
+
+.dot.ok {
+  background: var(--ok);
+}
+
+.dot.warn {
+  background: var(--warn);
+}
+
+.dot.hot {
+  background: var(--hot);
+}
+
+.dot.cold {
+  background: var(--cold);
+}
+
+.dot.pulse {
+  animation: hx-pulse 2s var(--ease) infinite;
+}
+
+@keyframes hx-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.alert {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--hot);
+  border-radius: var(--r-grid);
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--fg-body);
+}
+
+.alert.warn {
+  border-left-color: var(--warn);
+}
+
+.alert.ok {
+  border-left-color: var(--ok);
+}
+
+.alert.cold {
+  border-left-color: var(--cold);
+}
+
+.empty {
+  border: 1px dashed var(--line);
+  border-radius: var(--r-input);
+  padding: 32px;
+  text-align: center;
+  color: var(--fg-label);
+}
+
+.bar {
+  height: 1px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--fg);
+  transform-origin: left;
+  transition: transform var(--d-transform) var(--ease);
+}
+
+.skeleton {
+  border-radius: var(--r-grid);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--fg) 7%, transparent),
+    color-mix(in srgb, var(--fg) 13%, transparent),
+    color-mix(in srgb, var(--fg) 7%, transparent)
+  );
+  background-size: 200% 100%;
+  animation: hx-shimmer 1.4s linear infinite;
+}
+
+@keyframes hx-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.money {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}

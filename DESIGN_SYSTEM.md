@@ -226,7 +226,7 @@ O Design System proíbe cor de marca e gradientes coloridos, mas o Hermes precis
 
 ---
 
-## 8. Biblioteca de componentes a construir (Fase 3)
+## 8. Biblioteca de componentes · construída na Fase 3 (18/12/2026)
 
 **Base:** Button (primary/ghost/circular/FAB), Tag, Input com rótulo flutuante, Select, DatePicker, Checkbox, Radio, Toggle, Textarea, Tooltip, Badge de status.
 **Estrutura:** AppShell, nav flutuante em pílula, sidebar de módulos, breadcrumb, PageHeader, Card de vidro, Section, Divider 1px, Grain overlay, Vignette.
@@ -234,6 +234,24 @@ O Design System proíbe cor de marca e gradientes coloridos, mas o Hermes precis
 **Fluxo:** Modal/Sheet, Drawer, ConfirmDialog, Stepper, FileDropzone, ColumnMapper, ProgressBar 1px, Toast, EmptyState, SkeletonLoader, ErrorState, PermissionGate.
 
 Todo componente entrega obrigatoriamente: estado de carregamento, estado vazio, estado de erro, estado desabilitado, foco visível por teclado e as duas variantes de tema.
+
+### 8.1 O que existe em código
+
+Primitivos em CSS (`src/styles/controls.css`): botão primário, ghost, compacto, circular e FAB; tag padrão e Grid; campo com rótulo flutuante, textarea e select; checkbox, radio e toggle; ponto de status nos quatro acentos com variante pulsante; alerta; barra de 1px; skeleton.
+
+Componentes em `src/app/ui/`: `HxGrain`, `HxVignette`, `HxCard`, `HxSection`, `HxPageHeader`, `HxEmpty`, `HxError`, `HxSkeleton`, `HxProgress`, `HxMoney`, `HxDiff`, `HxStatus`, `HxSparkline`, `HxKpi`, `HxDataTable`, `HxModal`, `HxConfirm`, `HxDrawer`, `HxToastHost`, `HxStepper`, `HxDropzone`, `HxLogView`, mais as diretivas `hxPermission` e `hxTooltip`.
+
+Revisão visual em `/catalogo`, que renderiza a biblioteca inteira e permite alternar Ink e Paper na própria página.
+
+### 8.2 O que ficou de fora, e por quê
+
+| Item | Razão |
+|---|---|
+| DatePicker, ColumnMapper, EvidenceList, Timeline, Chart, Breadcrumb | Dependem da forma do dado das Fases 4 a 7. Construí-los agora seria desenhar contra requisito imaginado |
+| Three.js | Nenhuma superfície pontual justifica ~600 KB hoje; R-09 adverte contra custo em dashboard denso |
+| Cursor custom de 34–52px (PDF §6.3) | Não implementado |
+
+`HxMoney` recebe o valor como **string**, nunca `number`: a precisão decimal é requisito financeiro (R-08) e `formatDecimalString` é testado com valor acima de `Number.MAX_SAFE_INTEGER`.
 
 ---
 

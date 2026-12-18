@@ -1,15 +1,13 @@
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
-
-interface ModuleStatus {
-  name: string;
-  phase: string;
-  available: boolean;
-}
+import { PLATFORM_MODULES, PlatformModule } from '../../core/modules/modules.registry';
+import { HxCard, HxKpi, HxPageHeader, HxSection } from '../../ui';
 
 @Component({
   selector: 'app-overview',
+  imports: [RouterLink, HxPageHeader, HxSection, HxCard, HxKpi],
   templateUrl: './overview.html',
   styleUrl: './overview.css',
 })
@@ -17,34 +15,36 @@ export class Overview {
   private readonly auth = inject(AuthService);
 
   readonly principal = this.auth.principal;
+
   readonly scopeLabel = computed(() => {
     const current = this.principal();
     if (!current) {
       return '';
     }
     return current.unrestricted_scope
-      ? 'Acesso a todos os clientes'
-      : `Carteira restrita a ${current.client_ids.length} cliente(s)`;
+      ? 'Acesso a todos os clientes.'
+      : `Carteira restrita a ${current.client_ids.length} cliente(s).`;
   });
 
-  readonly modules: ModuleStatus[] = [
-    { name: 'Clientes', phase: 'Fase 2', available: true },
-    { name: 'Usuários e permissões', phase: 'Fase 2', available: true },
-    { name: 'Empresas', phase: 'Fase 4', available: false },
-    { name: 'Contas financeiras', phase: 'Fase 4', available: false },
-    { name: 'Importação de dados', phase: 'Fase 4', available: false },
-    { name: 'Integrações', phase: 'Fase 5', available: false },
-    { name: 'Conciliação', phase: 'Fase 6', available: false },
-    { name: 'Auditorias', phase: 'Fase 7', available: false },
-    { name: 'Taxas e cobranças', phase: 'Fase 7', available: false },
-    { name: 'Vazamento de receita', phase: 'Fase 7', available: false },
-    { name: 'Contratos', phase: 'Fase 8', available: false },
-    { name: 'Documentos', phase: 'Fase 8', available: false },
-    { name: 'Inteligência tributária', phase: 'Fase 8', available: false },
-    { name: 'Relatórios', phase: 'Fase 4', available: false },
-    { name: 'Tarefas', phase: 'Fase 4', available: false },
-    { name: 'Notificações', phase: 'Fase 4', available: false },
-    { name: 'Logs', phase: 'Fase 4', available: false },
-    { name: 'Configurações', phase: 'Fase 4', available: false },
-  ];
+  readonly modules = PLATFORM_MODULES;
+
+  readonly availableCount = computed(() => PLATFORM_MODULES.filter((m) => m.route !== null).length);
+
+  isAvailable(module: PlatformModule): boolean {
+    return module.route !== null;
+  }
+
+  canSee(module: PlatformModule): boolean {
+    if (module.permission === null) {
+      return true;
+    }
+    return (this.principal()?.permissions ?? []).includes(module.permission);
+  }
+
+  statusLabel(module: PlatformModule): string {
+    if (!this.isAvailable(module)) {
+      return `Fase ${module.phase}`;
+    }
+    return this.canSee(module) ? 'disponível' : 'sem permissão';
+  }
 }

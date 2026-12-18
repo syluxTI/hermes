@@ -1,0 +1,77 @@
+<hx-page-header
+  eyebrow="Administração"
+  title="Usuários e permissões"
+  lead="Papéis, escopo de carteira e segundo fator. Toda concessão é registrada em activity_logs."
+>
+  <button type="button" class="ghost compact" (click)="load()">Recarregar</button>
+</hx-page-header>
+
+<hx-card>
+  <hx-data-table
+    [columns]="columns"
+    [rows]="users()"
+    [loading]="loading()"
+    [error]="error()"
+    [rowKey]="rowKey"
+    [pageSize]="12"
+    searchPlaceholder="Filtrar por nome ou e-mail"
+    emptyLabel="Nenhum usuário"
+    emptyMessage="Nenhum usuário foi cadastrado nesta instância ainda."
+  />
+</hx-card>
+
+@if (users().length > 0) {
+  <section class="detail">
+    <p class="eyebrow">Situação por usuário</p>
+    <ul>
+      @for (user of users(); track user.id) {
+        <li>
+          <div class="who">
+            <span class="name">{{ user.full_name }}</span>
+            <span class="micro">{{ user.email }}</span>
+          </div>
+          <hx-status [label]="statusLabel(user.status)" [state]="statusState(user.status)" />
+          <span class="tag grid">{{ user.mfa_enabled ? 'MFA ativo' : 'sem MFA' }}</span>
+          @if (canManage()) {
+            <button type="button" class="ghost compact" (click)="askStatusChange(user)">
+              {{ user.status === 'active' ? 'Suspender' : 'Reativar' }}
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (roles().length > 0) {
+  <section class="detail">
+    <p class="eyebrow">Papéis disponíveis</p>
+    <ul class="roles">
+      @for (role of roles(); track role.key) {
+        <li>
+          <span class="name">{{ role.name }}</span>
+          <span class="mono">{{ role.key }}</span>
+          @if (role.requires_mfa) {
+            <span class="tag grid">exige MFA</span>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (pendingStatus(); as target) {
+  <hx-confirm
+    title="Alterar situação"
+    [message]="
+      'Confirmar alteração da situação de ' +
+      target.full_name +
+      ' para ' +
+      (target.status === 'active' ? 'suspenso' : 'ativo') +
+      '?'
+    "
+    confirmLabel="Alterar"
+    (confirmed)="confirmStatusChange()"
+    (cancelled)="pendingStatus.set(null)"
+  />
+}

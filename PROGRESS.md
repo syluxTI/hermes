@@ -12,8 +12,8 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 |---|---|---|
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
-| 3 — Design System | Não iniciada | Próxima; marca vetorial já disponível |
-| 4 — Núcleo financeiro | Não iniciada | — |
+| 3 — Design System | **Concluída** | Biblioteca, AppShell, catálogo e tela de usuários |
+| 4 — Núcleo financeiro | Não iniciada | Próxima |
 | 5 — Integrações | Não iniciada | — |
 | 6 — Conciliação | Não iniciada | — |
 | 7 — Auditoria e vazamento | Não iniciada | — |
@@ -123,7 +123,7 @@ Não provisionado de propósito: `hermes-worker` (não existe código de worker 
 | Pendência | Bloqueia |
 |---|---|
 | Acesso da CLI da Railway ao projeto `hermes` | volume, migração na nuvem e deploy |
-| Docker Desktop iniciado | validação local da migração `0008` |
+| Acesso do git ao repositório `syluxTI/hermes` | push dos commits |
 | Criar o primeiro usuário no ambiente development | uso da aplicação na nuvem |
 | Health check nativo da Railway apontando para `/readyz` | — |
 | Rotina de backup do volume com restauração testada (ADR-014) | Fase 10 |
@@ -131,7 +131,66 @@ Não provisionado de propósito: `hermes-worker` (não existe código de worker 
 
 ### Próxima etapa
 
-**Fase 3 — Design System.** Biblioteca de componentes Sylux, navegação dos 19 módulos, motion com GSAP, Anime.js e Three.js, catálogo de componentes para revisão visual.
+**Fase 4 — Núcleo financeiro.** Empresas, contas financeiras, importação com parsers e OCR, `raw_records` imutável, deduplicação, exportação e dashboard alimentado só por dado real.
+
+---
+
+## Fase 3 — Design System · concluída
+
+### O que foi implementado
+
+**Tokens** — `src/styles/tokens.css` com os nomes exigidos pelo checklist (`--ink --paper --p2 --p3 --line --glass --ease --r --ok --warn`), escada de opacidade, acentos, raios (999 / 50% / 28 / 20 / 15 / 9px), escala de espaço 4-8-12-16-24-32-48, curvas `--ease` e `--pe`, durações nomeadas e escala de `z-index`. Os dois temas trocam **apenas cor**, nunca forma.
+
+**Base e controles** — `base.css` (tipografia da escala do PDF, `prefers-reduced-motion` para 0,01ms, `hover: none`) e `controls.css` (botões primário/ghost/compacto/circular/FAB, tag, campo com rótulo flutuante, textarea, select, checkbox, radio, toggle, ponto de status com pulso, alerta nos quatro acentos, barra de 1px, skeleton).
+
+**Componentes Angular** — `src/app/ui/`: `HxGrain` (feTurbulence em `steps(4)`), `HxVignette`, `HxCard`, `HxSection`, `HxPageHeader`, `HxEmpty`, `HxError`, `HxSkeleton`, `HxProgress`, `HxMoney`, `HxDiff`, `HxStatus`, `HxSparkline`, `HxKpi`, `HxDataTable`, `HxModal`, `HxConfirm`, `HxDrawer`, `HxToastHost` + `ToastService`, `HxStepper`, `HxDropzone`, `HxLogView`, e as diretivas `hxPermission` e `hxTooltip`.
+
+**AppShell** — nav flutuante em pílula (top 22px, padding 7/7/7/20, blur 26px) com **pílula deslizante** atrás do link ativo, marca vetorial aplicada por máscara CSS para herdar a cor do tema, drawer com os **19 módulos agrupados** em operação, dados, inteligência, fundamentação e administração, alternância de tema persistida e rodapé © 2026 Sylux Technologies.
+
+**Registro de módulos** — `core/modules/modules.registry.ts` passa a ser a fonte única dos 19 módulos (rota, permissão, fase, grupo). A nav, o drawer e a visão geral leem do mesmo lugar; a lista duplicada na visão geral foi eliminada.
+
+**Tema** — `ThemeService` com persistência em `localStorage`, `prefers-color-scheme` na primeira visita e degradação silenciosa quando o armazenamento está indisponível.
+
+**Motion** — GSAP 3.15 e Anime.js 5.1 atrás de `MotionService`, que desliga tudo sob `prefers-reduced-motion` e desliga hover sob `hover: none`.
+
+**Dívidas quitadas** — a tela **Usuários e permissões** passa a existir de fato, consumindo `GET /users` e `GET /roles` reais, com alteração de situação sob `users.manage`. O rótulo "disponível" da visão geral deixa de ser otimista: passa a derivar de rota construída **e** permissão do usuário.
+
+### O que está funcional e verificado
+
+Verificação no Chrome em 18/12/2026, autenticado contra a API local real.
+
+| Verificação | Resultado |
+|---|---|
+| Login real pela UI e redirecionamento | passou |
+| Nav flutuante com pílula deslizante seguindo a rota ativa | passou |
+| Marca vetorial herdando a cor nos dois temas | passou |
+| Alternância Ink ↔ Paper sem mudar forma de componente | passou |
+| Drawer listando os 19 módulos com a fase de cada um | passou |
+| Visão geral sem nenhum número inventado (quatro KPIs em travessão com motivo) | passou |
+| Tela de usuários lendo 3 usuários reais da API | passou |
+| Botão de suspender **ausente** para papel sem `users.manage` | passou |
+| Catálogo renderizando a biblioteca inteira nos dois temas | passou |
+| Console sem erros em todas as telas | passou |
+| `favicon.ico`, favicon SVG e touch icon servidos | 200 em todos |
+
+Automatizado: **15 testes no Vitest** (eram 3), incluindo precisão decimal de `formatDecimalString` com valor acima de `Number.MAX_SAFE_INTEGER` e as invariantes do registro de módulos. `ng build` limpo, sem avisos.
+
+### Migração 0008 · aplicada e revertida com sucesso
+
+Com o Docker no ar, a migração que estava apenas escrita foi finalmente executada: `up` aplica, `down` reverte, `up` reaplica. `readyz` passou a reportar `"migrations":"0008"`. Os 8 dispositivos legais estão gravados, com `next_review_at` calculado pelo trigger em **2027-06-18** — seis meses exatos.
+
+### Decisão registrada sobre Three.js
+
+A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.** Não existe ainda nenhuma superfície que o justifique, e R-09 adverte contra custo de desempenho em dashboard denso. Carregar ~600 KB sem uso seria violar o próprio risco registrado. Entra quando houver uma superfície concreta que o exija.
+
+### Pendências da fase
+
+| Pendência | Observação |
+|---|---|
+| Migrar login e clientes para os componentes novos | Ainda usam as classes globais; funcionam, mas não passam pelos componentes |
+| Cursor custom de 34–52px | Previsto no PDF §6.3, não implementado |
+| Transição de página em cortina | `MotionService.enterPage` existe, mas não está ligado ao router |
+
 
 ---
 
@@ -199,7 +258,7 @@ Dois bloqueios que **não são decisão de produto** e impedem verificação, n�
 | Bloqueio | Efeito | Ação necessária |
 |---|---|---|
 | CLI da Railway autenticada como `Git_BRL (ti@brleducacao.com.br)`, sem acesso ao projeto `hermes` do workspace Sylux | Não é possível criar o volume, aplicar migração na nuvem nem fazer deploy | `railway login` com a conta Sylux, ou liberar o projeto para a conta atual |
-| Docker Desktop parado na máquina de desenvolvimento | Não é possível subir PostgreSQL local nem aplicar/validar a migração `0008` | Iniciar o Docker Desktop |
+| ~~Docker Desktop parado~~ — **resolvido em 18/12/2026** | — | Iniciado; ambiente local no ar |
 
 Consequência registrada com honestidade: a migração `0008_legal_references` está **escrita mas não executada**. Nenhum ambiente a aplicou ainda, e ela não pode ser declarada funcional até que rode contra um PostgreSQL real.
 
@@ -217,7 +276,7 @@ Conforme a Seção 2 da especificação, limitações são registradas explicita
 | ~~2026-12-18~~ | ~~Letreiro da marca ilegível abaixo de ~24px~~ — **aceito pelo produto em 18/12/2026**: a marca é usada como está | — |
 | 2026-12-18 | Chave da Anthropic é de usuário (`sk-ant-usr-`), não de organização | Mantida por decisão do produto. Sem teto de gasto por workspace e vinculada a uma conta pessoal: se o acesso dessa conta cair, a camada de IA para |
 | 2026-12-18 | Volume da Railway monta em uma réplica e não tem backup próprio | A API de documentos não escala horizontalmente, e a perda do volume é definitiva sem a rotina de ADR-014 |
-| 2026-12-18 | Migração `0008` escrita mas nunca executada | Sem Docker local nem acesso à Railway, não há PostgreSQL onde validá-la |
+| ~~2026-12-18~~ | ~~Migração `0008` nunca executada~~ — **resolvida em 18/12/2026**: aplicada, revertida e reaplicada no PostgreSQL local | — |
 | 2026-12-17 | Repositório `sylux` original indisponível | O PDF é a autoridade vigente do Design System |
 | 2026-12-17 | Ambiente development sem usuário cadastrado | A aplicação na nuvem só é utilizável após `create-user`; nenhuma credencial foi definida por terceiros |
 | 2026-12-17 | Dashboard sem indicadores | Proposital: nenhum número é exibido antes de existir registro real (BR-110) |

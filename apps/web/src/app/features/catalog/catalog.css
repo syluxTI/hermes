@@ -1,0 +1,43 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+
+.row.gap {
+  margin-top: var(--s-4);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-5);
+}
+
+hx-card h2,
+hx-card h3 {
+  margin-top: var(--s-4);
+}
+
+hx-card p {
+  margin-top: var(--s-3);
+}
+
+hx-dropzone,
+hx-logview {
+  margin-top: var(--s-5);
+  display: block;
+}
+
+.alert {
+  flex: 1;
+  min-width: 200px;
+}

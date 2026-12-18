@@ -1,0 +1,191 @@
+<hx-page-header
+  eyebrow="Fase 3 · Design System"
+  title="Catálogo de componentes"
+  lead="Toda a biblioteca Sylux em um lugar, com estados de carregamento, vazio, erro, desabilitado e foco por teclado. Alterne o tema para revisar Ink e Paper."
+>
+  <button type="button" class="ghost compact" (click)="toggleTheme()">
+    Tema: {{ theme() === 'paper' ? 'Paper' : 'Ink' }}
+  </button>
+</hx-page-header>
+
+<hx-section label="Tipografia">
+  <hx-card>
+    <h1>Hierarquia só por opacidade</h1>
+    <h2>Título de seção</h2>
+    <h3>Título de card</h3>
+    <p class="lead">Lead em 16px, cor a 62%, largura máxima de 52ch para manter a medida de leitura.</p>
+    <p>Corpo em 14px, cor a 62%, largura máxima de 46ch.</p>
+    <p class="eyebrow">Eyebrow Chakra Petch</p>
+    <p class="mono">IBM Plex Mono · 1.284,30 · tabular-nums</p>
+    <p class="micro">Micro 10,5px a 30%</p>
+  </hx-card>
+</hx-section>
+
+<hx-section label="Botões">
+  <hx-card>
+    <div class="row">
+      <button type="button" class="primary">Primário</button>
+      <button type="button" class="ghost">Ghost</button>
+      <button type="button" class="primary compact">Compacto</button>
+      <button type="button" class="circular" aria-label="Ação circular">+</button>
+      <button type="button" class="fab" aria-label="Ação principal">+</button>
+      <button type="button" class="primary" disabled>Desabilitado</button>
+      <button type="button" class="ghost" disabled>Ghost desabilitado</button>
+      <button type="button" class="ghost" [hxTooltip]="'Dica acessível via aria-label'">Com tooltip</button>
+    </div>
+  </hx-card>
+</hx-section>
+
+<hx-section label="Tags e estados">
+  <hx-card>
+    <div class="row">
+      <span class="tag">Tag padrão</span>
+      <span class="tag grid">Tag Grid</span>
+      <hx-status label="conciliado" state="ok" />
+      <hx-status label="divergência" state="warn" />
+      <hx-status label="crítico" state="hot" />
+      <hx-status label="diagnóstico" state="cold" />
+      <hx-status label="online" state="ok" [pulse]="true" />
+    </div>
+  </hx-card>
+</hx-section>
+
+<hx-section label="Formulários">
+  <hx-card>
+    <div class="grid2">
+      <label class="field">
+        <input type="text" placeholder=" " />
+        <span>Rótulo flutuante</span>
+      </label>
+      <label class="field invalid">
+        <input type="text" placeholder=" " value="valor inválido" />
+        <span>Campo com erro</span>
+      </label>
+      <label class="field">
+        <input type="text" placeholder=" " disabled />
+        <span>Desabilitado</span>
+      </label>
+      <label class="field">
+        <textarea placeholder=" "></textarea>
+        <span>Área de texto</span>
+      </label>
+    </div>
+    <span class="field-error">CNPJ inválido: dígito verificador não confere.</span>
+    <div class="row gap">
+      <label class="check"><input type="checkbox" checked /> Checkbox marcado</label>
+      <label class="check"><input type="checkbox" /> Checkbox vazio</label>
+      <label class="check"><input type="checkbox" disabled /> Desabilitado</label>
+      <label class="check"><input type="radio" name="demo" checked /> Radio</label>
+      <label class="toggle"><input type="checkbox" checked /> Toggle ligado</label>
+      <label class="toggle"><input type="checkbox" /> Toggle desligado</label>
+    </div>
+  </hx-card>
+</hx-section>
+
+<hx-section label="Valores financeiros">
+  <hx-card>
+    <div class="row">
+      <hx-money value="1284.30" />
+      <hx-money value="-9731.056" />
+      <hx-money [value]="null" />
+      <hx-diff value="128.40" />
+      <hx-diff value="-42.10" />
+      <hx-diff value="0" />
+      <hx-sparkline [points]="series" />
+    </div>
+    <div class="kpis">
+      <hx-kpi label="Transações importadas" value="482" caption="competência 11/2026" />
+      <hx-kpi label="Valor recuperado" [value]="null" />
+      <hx-kpi label="Divergências abertas" value="3" caption="aguardando revisão" />
+    </div>
+  </hx-card>
+</hx-section>
+
+<hx-section label="Tabela de dados">
+  <hx-card>
+    <hx-data-table
+      [columns]="demoColumns"
+      [rows]="demoRows"
+      [rowKey]="rowKey"
+      [selectable]="true"
+      [pageSize]="3"
+    />
+  </hx-card>
+</hx-section>
+
+<hx-section label="Estados obrigatórios">
+  <div class="grid2">
+    <hx-card>
+      <p class="eyebrow">Carregando</p>
+      <hx-skeleton [count]="4" />
+    </hx-card>
+    <hx-card>
+      <p class="eyebrow">Vazio</p>
+      <hx-empty />
+    </hx-card>
+    <hx-card>
+      <p class="eyebrow">Erro</p>
+      <hx-error detail="A API respondeu 503. A origem não foi alcançada." />
+    </hx-card>
+    <hx-card>
+      <p class="eyebrow">Progresso</p>
+      <hx-progress [value]="progress()" label="Importando" />
+      <div class="row gap">
+        <button type="button" class="ghost compact" (click)="bumpProgress()">Avançar</button>
+      </div>
+    </hx-card>
+  </div>
+</hx-section>
+
+<hx-section label="Fluxo">
+  <hx-card>
+    <hx-stepper [steps]="steps" [current]="step()" />
+    <div class="row gap">
+      <button type="button" class="ghost compact" (click)="nextStep()">Próximo passo</button>
+    </div>
+    <hx-dropzone />
+    <hx-logview [lines]="logs" />
+  </hx-card>
+</hx-section>
+
+<hx-section label="Superfícies e notificação">
+  <hx-card>
+    <div class="row">
+      <button type="button" class="ghost" (click)="modalOpen.set(true)">Abrir modal</button>
+      <button type="button" class="ghost" (click)="confirmOpen.set(true)">Abrir confirmação</button>
+      <button type="button" class="ghost compact" (click)="fire('ok')">Toast OK</button>
+      <button type="button" class="ghost compact" (click)="fire('warn')">Toast Warn</button>
+      <button type="button" class="ghost compact" (click)="fire('hot')">Toast Hot</button>
+      <button type="button" class="ghost compact" (click)="fire('cold')">Toast Cold</button>
+    </div>
+    <div class="row gap">
+      <div class="alert">Alerta crítico com barra de 3px</div>
+      <div class="alert warn">Alerta de atenção</div>
+      <div class="alert ok">Alerta de sucesso</div>
+      <div class="alert cold">Alerta de diagnóstico</div>
+    </div>
+  </hx-card>
+</hx-section>
+
+@if (modalOpen()) {
+  <hx-modal title="Modal de exemplo" (closed)="modalOpen.set(false)">
+    <p>
+      Largura <span class="mono">min(100%, 560px)</span>, altura máxima de 88svh, raio de 28px e vidro com blur.
+      Fecha por Esc ou clique no scrim.
+    </p>
+    <div slot="actions">
+      <button type="button" class="ghost" (click)="modalOpen.set(false)">Fechar</button>
+    </div>
+  </hx-modal>
+}
+
+@if (confirmOpen()) {
+  <hx-confirm
+    title="Excluir definitivamente"
+    message="Este documento será apagado do volume e não poderá ser recuperado."
+    confirmLabel="Excluir"
+    [irreversible]="true"
+    (confirmed)="confirmOpen.set(false)"
+    (cancelled)="confirmOpen.set(false)"
+  />
+}
