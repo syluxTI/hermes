@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,22 @@ type Config struct {
 	TrustedProxies  []string
 	CookieDomain    string
 	CookieSecure    bool
+
+	MailProvider string
+	MailAPIKey   string
+	MailFrom     string
+	MailFromName string
+
+	AIProvider string
+	AIAPIKey   string
+	AIModel    string
+
+	StorageRoot    string
+	StorageMaxSize int64
+
+	RetentionFiscalYears   int
+	RetentionContractYears int
+	RetentionPurgeEnabled  bool
 }
 
 func Load() (Config, error) {
@@ -52,6 +69,22 @@ func Load() (Config, error) {
 		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
 		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
 		CookieSecure:    boolOr("HERMES_COOKIE_SECURE", true),
+
+		MailProvider: envOr("HERMES_MAIL_PROVIDER", "resend"),
+		MailAPIKey:   os.Getenv("HERMES_RESEND_API_KEY"),
+		MailFrom:     envOr("HERMES_MAIL_FROM", "no-reply@sylux.com.br"),
+		MailFromName: envOr("HERMES_MAIL_FROM_NAME", "Hermes"),
+
+		AIProvider: envOr("HERMES_AI_PROVIDER", "anthropic"),
+		AIAPIKey:   os.Getenv("HERMES_ANTHROPIC_API_KEY"),
+		AIModel:    envOr("HERMES_AI_MODEL", "claude-sonnet-5-5"),
+
+		StorageRoot:    envOr("HERMES_STORAGE_ROOT", "infra/docker/data/documents"),
+		StorageMaxSize: int64(intOr("HERMES_STORAGE_MAX_UPLOAD_MB", 64)) << 20,
+
+		RetentionFiscalYears:   intOr("HERMES_RETENTION_FISCAL_YEARS", 5),
+		RetentionContractYears: intOr("HERMES_RETENTION_CONTRACT_YEARS", 10),
+		RetentionPurgeEnabled:  boolOr("HERMES_RETENTION_PURGE_ENABLED", true),
 	}
 
 	var missing []string
@@ -73,11 +106,32 @@ func Load() (Config, error) {
 	if cfg.Env != "development" && cfg.Env != "staging" && cfg.Env != "production" {
 		return cfg, errors.New("HERMES_ENV deve ser development, staging ou production")
 	}
+	if cfg.StorageRoot == "" {
+		return cfg, errors.New("HERMES_STORAGE_ROOT não pode ser vazio")
+	}
+	if !cfg.IsDevelopment() && !filepath.IsAbs(cfg.StorageRoot) {
+		return cfg, errors.New("HERMES_STORAGE_ROOT deve ser caminho absoluto do volume fora de development")
+	}
+	if cfg.IsProduction() && cfg.MailAPIKey == "" {
+		return cfg, errors.New("HERMES_RESEND_API_KEY é obrigatório em production")
+	}
 	return cfg, nil
 }
 
 func (c Config) IsProduction() bool {
 	return c.Env == "production"
+}
+
+func (c Config) IsDevelopment() bool {
+	return c.Env == "development"
+}
+
+func (c Config) MailEnabled() bool {
+	return c.MailAPIKey != "" && c.MailFrom != ""
+}
+
+func (c Config) AIEnabled() bool {
+	return c.AIAPIKey != ""
 }
 
 func envOr(key, fallback string) string {

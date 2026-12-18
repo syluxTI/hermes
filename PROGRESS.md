@@ -2,7 +2,7 @@
 
 **Hermes · Acompanhamento de progresso**
 Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apenas ao final de uma fase.
-Última atualização: 17 de dezembro de 2026.
+Última atualização: 18 de dezembro de 2026.
 
 ---
 
@@ -12,7 +12,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 |---|---|---|
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
-| 3 — Design System | Não iniciada | Próxima |
+| 3 — Design System | Não iniciada | Próxima; marca vetorial já disponível |
 | 4 — Núcleo financeiro | Não iniciada | — |
 | 5 — Integrações | Não iniciada | — |
 | 6 — Conciliação | Não iniciada | — |
@@ -122,18 +122,86 @@ Não provisionado de propósito: `hermes-worker` (não existe código de worker 
 
 | Pendência | Bloqueia |
 |---|---|
+| Acesso da CLI da Railway ao projeto `hermes` | volume, migração na nuvem e deploy |
+| Docker Desktop iniciado | validação local da migração `0008` |
 | Criar o primeiro usuário no ambiente development | uso da aplicação na nuvem |
 | Health check nativo da Railway apontando para `/readyz` | — |
-| Q-02 armazenamento de documentos | Fase 4 |
-| Q-04 motor de OCR | Fase 4 |
-| Q-05 credenciais de provedor | Fase 5 |
-| Q-06 vetor da marca | Fase 3 |
-| Q-08 prazo de retenção documental | Fase 4 |
-| Q-03 provedor de IA | Fase 9 |
+| Rotina de backup do volume com restauração testada (ADR-014) | Fase 10 |
+| Q-05 credenciais Conta Azul e Asaas | declarar integração funcional na Fase 5 |
 
 ### Próxima etapa
 
 **Fase 3 — Design System.** Biblioteca de componentes Sylux, navegação dos 19 módulos, motion com GSAP, Anime.js e Three.js, catálogo de componentes para revisão visual.
+
+---
+
+## Decisões de 18 de dezembro de 2026
+
+Seis pendências respondidas pelo produto e registradas como ADR.
+
+| # | Decisão | ADR |
+|---|---|---|
+| Q-02 | Storage de documentos em **volume da Railway**, sem provedor externo. Original imutável endereçado por SHA-256 | ADR-008, ADR-010, ADR-014 |
+| Q-03 | IA pela Anthropic, modelo padrão `claude-sonnet-5-5`. Token validado contra a API em 18/12/2026 | ADR-012 |
+| Q-04 | OCR com Tesseract 5 (`por`) auto-hospedado no worker, atrás da interface `OCREngine` | ADR-009 |
+| Q-06 | Marca vetorizada a partir do raster; divergência medida de 0,118% da área | DESIGN_SYSTEM §9 |
+| Q-08 | Retenção de 5 anos (fiscal) e 10 anos (contratual), conferida contra fonte primária, com expurgo real e revalidação semestral automática | ADR-013, ADR-015 |
+| E-mail | Resend com remetente `no-reply@sylux.com.br`; domínio `sylux.com.br` verificado, envio habilitado em `sa-east-1` | ADR-011 |
+
+### Verificações executadas
+
+| Verificação | Resultado |
+|---|---|
+| Chave da Resend aceita pela API (`GET /domains`) | HTTP 200 |
+| Domínio `sylux.com.br` verificado e com envio habilitado | confirmado, região `sa-east-1` |
+| Token da Anthropic aceito pela API (`GET /v1/models`) | HTTP 200 |
+| Marca vetorizada contra o raster, pixel a pixel | 310 de 261.954 divergentes (0,118%) |
+| Marca renderizada em 15/17/24/92px nos dois temas no Chrome | lâminas nítidas; letreiro ilegível abaixo de ~24px |
+| `go build ./...` e `go vet` após a extensão de configuração | limpos |
+
+### Ressalva sobre o escopo do e-mail
+
+Envio de e-mail **não consta do prompt inicial** — não aparece em nenhuma das 28 seções nem nos oito documentos mestres. Entra como escopo novo, ancorado no módulo Notificações (Fase 4) e no envio de contestações (Fase 7). Registrado aqui para que a adição seja rastreável e não se confunda com requisito original.
+
+### Ressalva sobre OCR
+
+A orientação recebida foi guardar os documentos como imagem de alta qualidade e reconvertê-los quando o cliente precisar. Isso foi adotado em ADR-010 para a camada de **preservação e exibição**, mas não substitui OCR: converter formato não produz texto legível por máquina, e sem texto o motor de auditoria não consegue ler o valor de uma taxa num extrato digitalizado. Por isso ADR-009 mantém um motor de OCR real sobre a renderização de alta qualidade.
+
+---
+
+## Base legal da retenção · verificada em 18/12/2026
+
+Oito dispositivos conferidos contra fonte oficial e gravados em `legal_references` (migração `0008`), cada um com texto, URL, marco de contagem e `next_review_at` em seis meses.
+
+| Código | Dispositivo | Prazo | Efeito no produto |
+|---|---|---|---|
+| `CTN-173` | Decadência do lançamento | 5 anos | Define o prazo fiscal; marco é o 1º dia do exercício seguinte |
+| `CTN-174` | Prescrição da cobrança | 5 anos | Confirma o mesmo horizonte |
+| `CTN-195-PU` | Guarda de livros e comprovantes | até a prescrição | **O prazo se mede por operação, não por arquivo** |
+| `CC-205` | Prescrição geral | 10 anos | Define o prazo contratual |
+| `CC-206-P5-I` | Cobrança de dívida líquida | 5 anos | Prazo da pretensão; não reduz a guarda do contrato |
+| `CC-1194` | Conservação da escrituração | até prescrição/decadência | Reforça a guarda por ato |
+| `ADI-RFB-4-2019` | Destruição do original após digitalização | — | **Sustenta ADR-010**: a renderização serve como guarda |
+| `LGPD-15-16` | Eliminação ao fim da finalidade | — | Torna o expurgo obrigatório, não opcional |
+
+Três achados mudaram a implementação: o prazo se conta por competência do documento e não por data de upload; o marco do art. 173 empurra a guarda fiscal para cerca de seis anos a partir do fato gerador; e o original pode ser descartado após digitalização, o que valida a estratégia de renderização.
+
+A revalidação é automática a cada seis meses (ADR-015): o job relê a fonte, compara o texto e registra `unchanged`, `amended`, `superseded` ou `unreachable` em `legal_reference_reviews`. Qualquer resultado diferente de `unchanged` abre tarefa, notifica e sinaliza os achados que usaram a regra.
+
+**Ressalva mantida:** conferência documental contra fonte oficial não é parecer jurídico. A responsabilidade pelo expurgo segue sendo da LF.
+
+---
+
+## Bloqueios de infraestrutura · 18/12/2026
+
+Dois bloqueios que **não são decisão de produto** e impedem verificação, não desenvolvimento.
+
+| Bloqueio | Efeito | Ação necessária |
+|---|---|---|
+| CLI da Railway autenticada como `Git_BRL (ti@brleducacao.com.br)`, sem acesso ao projeto `hermes` do workspace Sylux | Não é possível criar o volume, aplicar migração na nuvem nem fazer deploy | `railway login` com a conta Sylux, ou liberar o projeto para a conta atual |
+| Docker Desktop parado na máquina de desenvolvimento | Não é possível subir PostgreSQL local nem aplicar/validar a migração `0008` | Iniciar o Docker Desktop |
+
+Consequência registrada com honestidade: a migração `0008_legal_references` está **escrita mas não executada**. Nenhum ambiente a aplicou ainda, e ela não pode ser declarada funcional até que rode contra um PostgreSQL real.
 
 ---
 
@@ -145,7 +213,11 @@ Conforme a Seção 2 da especificação, limitações são registradas explicita
 |---|---|---|
 | 2026-12-17 | Nenhuma documentação oficial de provedor consultada | Matriz de integrações é plano de investigação, não levantamento concluído |
 | 2026-12-17 | Nenhuma credencial de provedor disponível | Nenhuma integração pode ser declarada funcional |
-| 2026-12-17 | Marca apenas em raster | Conformidade visual total com o Design System ainda não é possível; a nav usa marca textual provisória |
+| ~~2026-12-17~~ | ~~Marca apenas em raster~~ — **resolvida em 18/12/2026** por vetorização verificada | — |
+| ~~2026-12-18~~ | ~~Letreiro da marca ilegível abaixo de ~24px~~ — **aceito pelo produto em 18/12/2026**: a marca é usada como está | — |
+| 2026-12-18 | Chave da Anthropic é de usuário (`sk-ant-usr-`), não de organização | Mantida por decisão do produto. Sem teto de gasto por workspace e vinculada a uma conta pessoal: se o acesso dessa conta cair, a camada de IA para |
+| 2026-12-18 | Volume da Railway monta em uma réplica e não tem backup próprio | A API de documentos não escala horizontalmente, e a perda do volume é definitiva sem a rotina de ADR-014 |
+| 2026-12-18 | Migração `0008` escrita mas nunca executada | Sem Docker local nem acesso à Railway, não há PostgreSQL onde validá-la |
 | 2026-12-17 | Repositório `sylux` original indisponível | O PDF é a autoridade vigente do Design System |
 | 2026-12-17 | Ambiente development sem usuário cadastrado | A aplicação na nuvem só é utilizável após `create-user`; nenhuma credencial foi definida por terceiros |
 | 2026-12-17 | Dashboard sem indicadores | Proposital: nenhum número é exibido antes de existir registro real (BR-110) |

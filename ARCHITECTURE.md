@@ -180,6 +180,47 @@ Angular 22 já usa esbuild e Vite internamente no servidor de desenvolvimento. C
 ### ADR-007 — Determinismo primeiro, IA depois
 Cálculo monetário, correspondência de valores e aplicação de cláusula contratual são código determinístico e testável. A IA opera em interpretação, classificação e sugestão, sempre com saída revisável e nunca gravando em tabela financeira.
 
+### ADR-008 — Documentos em volume da Railway, sem provedor externo
+Decisão de produto de 18/12/2026: **toda a infraestrutura fica na Railway**, sem serviço de terceiro para arquivos. Os documentos vão para um volume persistente montado no serviço, gravados pela interface `DocumentStore` com implementação única de sistema de arquivos. O original é imutável e endereçado por hash SHA-256 em caminho fatiado (`ab/cd/<sha256>`), o que torna a gravação idempotente e dispensa renomeação. `HERMES_STORAGE_ROOT` aponta para o ponto de montagem (`/data/documents` na Railway) e é obrigatoriamente absoluto fora de `development`.
+
+**Consequências aceitas, registradas para que não surpreendam depois.** Um volume da Railway monta em **uma réplica**: enquanto os documentos viverem nele, o serviço que os serve não escala horizontalmente — a API de leitura/escrita de documento fica presa a uma instância. O volume também **não tem backup automático independente** do serviço; a rotina de backup precisa ser explícita (ADR-014) e é a única proteção contra perda de prova jurídica. A interface `DocumentStore` permanece de propósito: se um dia o volume deixar de bastar, troca-se a implementação sem tocar no domínio.
+
+### ADR-009 — OCR auto-hospedado com Tesseract, atrás de interface substituível
+Conversão de formato não produz dado legível por máquina: para auditar uma taxa num extrato digitalizado, o sistema precisa do **texto e dos valores**, não de uma imagem melhor. O motor é Tesseract 5 com `por`, executado no worker: sem custo por página, sem enviar documento financeiro de cliente a terceiro (relevante para a LGPD). A interface `OCREngine` permite trocar por serviço gerenciado (Google Document AI, AWS Textract) se a acurácia em extratos reais for insuficiente. Independentemente do motor, vale R-05: **nenhum valor vindo de OCR entra no núcleo financeiro sem confirmação humana no staging de importação.**
+
+### ADR-010 — Original imutável mais renderização de alta qualidade por página
+Todo documento é guardado duas vezes: o arquivo original byte a byte, que nunca é alterado, e uma renderização PNG de 300 DPI por página, usada para OCR e para exibir evidência na tela sem reabrir o original. A exportação de evidência remonta as páginas no formato pedido (PDF por padrão) a partir da renderização, preservando o original intacto como âncora de autenticidade.
+
+### ADR-011 — E-mail transacional pela Resend, remetente único
+Envio por `no-reply@sylux.com.br` através da Resend, domínio verificado em 28/11/2026 na região `sa-east-1`. Todo disparo passa por uma interface `Mailer`, registra `activity_log` e respeita o escopo do destinatário. Em `development` a ausência de chave degrada para log, nunca para envio silencioso; em `production` a chave é obrigatória e a partida falha sem ela.
+
+### ADR-012 — Anthropic como provedor de IA, modelo configurável
+Provedor Anthropic, modelo padrão `claude-sonnet-5-5`, configurável por `HERMES_AI_MODEL`. Vale ADR-007 sem exceção: a camada de IA não grava em tabela financeira, toda saída entra como proposta revisável e toda chamada é registrada em `activity_logs`.
+
+### ADR-014 — Backup do volume de documentos é explícito e verificado
+O volume não tem backup próprio. Um job periódico empacota o volume e envia a cópia para o próprio ambiente Railway, com verificação de integridade por hash e **restauração testada** antes de a Fase 10 ser declarada concluída (Seção 24). Sem essa rotina, a perda do volume é perda definitiva de prova.
+
+### ADR-015 — Base legal versionada com revalidação automática a cada seis meses
+Os prazos de retenção não ficam apenas em prosa de documento: cada um aponta para um dispositivo em `legal_references`, com texto, URL da fonte, marco de contagem, data de verificação e `next_review_at`. Um trigger recalcula `next_review_at` como `verified_at + review_interval_months`, padrão **6 meses**. Vencido o prazo, o job de revalidação relê a fonte oficial, compara o texto com o armazenado e registra o resultado em `legal_reference_reviews` como `unchanged`, `amended`, `superseded` ou `unreachable`; qualquer resultado diferente de `unchanged` abre tarefa, notifica e **sinaliza os achados de auditoria que usaram a regra alterada**. A tabela de revisões é append-only.
+
+### ADR-013 — Retenção: 5 anos fiscal, 10 anos contratual, exclusão real depois
+Prazos conferidos contra fonte primária em 18/12/2026 e registrados em `legal_references` (migração `0008`).
+
+| Classe | Prazo | Conta a partir de | Base |
+|---|---|---|---|
+| Documento fiscal e financeiro | **5 anos** | primeiro dia do exercício seguinte ao fato gerador | CTN arts. 173 e 174 |
+| Contrato, aditivo e anexos | **10 anos** | fim da vigência | CC art. 205 |
+
+Três refinamentos que a pesquisa impôs e que valem como requisito de implementação:
+
+1. **O prazo se mede por operação, não por arquivo** (CTN art. 195, parágrafo único). O expurgo é calculado a partir da competência do documento, nunca da data de upload.
+2. **O marco do art. 173 é o primeiro dia do exercício seguinte**, não a data do fato gerador. Na prática a guarda fiscal chega a cerca de seis anos a partir do evento, e o cálculo precisa refletir isso.
+3. **O original pode ser destruído após digitalização** (ADI RFB nº 4/2019), o que sustenta ADR-010: a renderização de alta qualidade serve como guarda, e o expurgo do eletrônico é lícito após a prescrição.
+
+Vencido o prazo e não havendo litígio, contestação aberta ou achado de auditoria que dependa do documento, o expurgo é **real**: o objeto é apagado do volume e resta apenas um registro de lápide em `activity_logs` com hash, tipo, datas e motivo — nunca o conteúdo. Guardar além do prazo é tratamento sem finalidade e viola os arts. 15 e 16 da LGPD.
+
+**Ressalva que não deve ser apagada:** esta verificação é conferência documental contra fonte oficial, não parecer jurídico. A responsabilidade legal pelo expurgo continua sendo da LF Gestão Financeira. A revalidação semestral (ADR-015) reduz o risco de a regra envelhecer, mas não substitui advogado.
+
 ---
 
 ## 6. Camada de integrações
@@ -222,7 +263,7 @@ Logs estruturados em JSON com `request_id`, `user_id`, `client_id` e `module`, c
 |---|---|---|---|---|
 | ~~R-01~~ | ~~Go ausente~~ — **resolvido em 17/12/2026**: Go 1.27.5 instalado | — | — | — |
 | R-02 | Credenciais de provedores inexistentes | Integrações não validáveis | Alta | Fase 5 entrega adaptador e suíte de contrato; `connected` só com credencial real |
-| R-03 | Logo disponível apenas em JPEG raster | Perda de qualidade em nav, loader e favicon | Certa | Solicitar SVG vetorial à Sylux (ver DESIGN_SYSTEM.md §9) |
+| ~~R-03~~ | ~~Logo apenas em JPEG raster~~ — **resolvido em 18/12/2026**: marca vetorizada a partir do raster, divergência de 0,118% da área medida pixel a pixel | — | — | — |
 | R-04 | Design System monocromático vs. densidade de dados financeiros | Legibilidade de gráficos | Alta | Diferenciação por alfa, traço e textura; acentos apenas para estado |
 | R-05 | OCR de extratos digitalizados com baixa acurácia | Dado financeiro incorreto | Média | Staging obrigatório e conferência humana; nenhum valor de OCR entra no núcleo sem validação |
 | R-06 | Open Finance exige homologação e papel regulatório | Conectividade bancária direta pode ser inviável | Alta | Investigar agregadores como caminho primário; documentar em INTEGRATIONS.md |
@@ -238,12 +279,12 @@ Logs estruturados em JSON com `request_id`, `user_id`, `client_id` e `module`, c
 | # | Pergunta | Necessária até |
 |---|---|---|
 | ~~Q-01~~ | ~~Conta Railway~~ — **resolvida em 17/12/2026**: conta Sylux criada e liberada; CLI autenticada | — |
-| Q-02 | Armazenamento de documentos: volume Railway ou serviço S3-compatível? | Fase 4 |
-| Q-03 | Provedor de IA e orçamento associado | Fase 9 |
-| Q-04 | Motor de OCR: biblioteca local ou serviço gerenciado | Fase 4 |
-| Q-05 | A LF Gestão Financeira já possui contratos ou credenciais com Conta Azul e Asaas? | Fase 5 |
-| Q-06 | Existe versão vetorial (SVG ou AI) da logo Hermes? | Fase 3 |
+| ~~Q-02~~ | ~~Armazenamento de documentos~~ — **resolvida em 18/12/2026**: volume da Railway, sem provedor externo (ADR-008) | — |
+| ~~Q-03~~ | ~~Provedor de IA~~ — **resolvida em 18/12/2026**: Anthropic, `claude-sonnet-5-5` (ADR-012) | — |
+| ~~Q-04~~ | ~~Motor de OCR~~ — **resolvida em 18/12/2026**: Tesseract 5 auto-hospedado atrás de interface substituível (ADR-009) | — |
+| Q-05 | Credenciais Conta Azul e Asaas — aba de credenciais prevista na Fase 5; as credenciais em si seguem pendentes | Fase 5 |
+| ~~Q-06~~ | ~~Vetor da logo~~ — **resolvida em 18/12/2026**: `apps/web/public/brand/` | — |
 | ~~Q-07~~ | ~~Modelo de tenancy~~ — **resolvida em 17/12/2026**: instância única da LF (ver ADR-004) | — |
-| Q-08 | Retenção documental exigida (prazo fiscal ou contratual) | Fase 4 |
+| ~~Q-08~~ | ~~Retenção documental~~ — **resolvida em 18/12/2026**: 5 anos fiscal, 10 anos contratual, expurgo real depois (ADR-013) | — |
 
-Com Q-01 e Q-07 resolvidas em 17/12/2026, **nenhuma pendência bloqueia a Fase 2**.
+Com Q-02, Q-03, Q-04, Q-06 e Q-08 resolvidas em 18/12/2026, **nenhuma decisão de produto bloqueia as Fases 3 e 4**. Resta Q-05, que bloqueia apenas a declaração de integração funcional na Fase 5. Dois bloqueios passaram a ser de **acesso de infraestrutura**, não de decisão: a CLI da Railway autenticada numa conta sem acesso ao projeto `hermes`, e o Docker Desktop parado na máquina de desenvolvimento.
