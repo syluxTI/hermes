@@ -237,13 +237,28 @@ Todo componente entrega obrigatoriamente: estado de carregamento, estado vazio, 
 
 ---
 
-## 9. Marca — limitação registrada
+## 9. Marca — vetorizada em 18/12/2026
 
-Os arquivos disponíveis são **JPEG raster** (527×576 e 512×581), com compressão visível nas bordas das lâminas.
+Os arquivos de origem eram **JPEG raster** (527×576 e 512×581), com compressão visível nas bordas das lâminas. A marca foi vetorizada a partir do raster positivo (`image_a688b37c - Cópia.jpg`) por traçado de contorno sobre a máscara binária, com simplificação de colineares, Ramer–Douglas–Peucker (ε = 1,5px) e alinhamento de segmentos quase ortogonais.
 
-O PDF (p. 10) especifica para a marca Sylux: altura na nav de 15–17px, 24px no rodapé, `clamp(44px, 9vw, 92px)` no loader, e favicon como quadrado Ink com raio 13/64. **Nessas dimensões, um JPEG comprimido produz serrilhado e fundo opaco visível sobre o vidro.**
+**Fidelidade medida, não estimada:** rasterizando o SVG resultante de volta a 486×539 e comparando pixel a pixel com a máscara de origem, divergem **310 de 261.954 pixels — 0,118% da área e 0,24% da tinta**. A geometria é a do original.
 
-Limitação: **não é possível atender ao Design System com os arquivos atuais.** Necessário SVG vetorial da logo Hermes nas duas versões (lâminas Paper sobre Ink; lâminas Ink sobre Paper), sem outras cores. Enquanto não houver vetor, a Fase 3 usará um traçado SVG derivado do raster apenas como placeholder, explicitamente marcado como provisório — nunca apresentado como a marca final.
+### 9.1 Arquivos
+
+| Arquivo | Uso |
+|---|---|
+| `apps/web/public/brand/hermes-mark.svg` | Padrão. `fill="currentColor"` — herda a cor do tema, serve Ink e Paper com um só arquivo |
+| `apps/web/public/brand/hermes-mark-ink.svg` | Lâminas Paper, para fundo Ink |
+| `apps/web/public/brand/hermes-mark-paper.svg` | Lâminas Ink, para fundo Paper |
+| `apps/web/public/brand/hermes-favicon.svg` | Quadrado Ink, raio 13/64, marca Paper centralizada |
+
+`viewBox` de 901,67 × 1000, sem `width`/`height` intrínsecos, sem fundo opaco — a marca assenta sobre vidro sem retângulo visível. 2,8 KB por arquivo, uma única `path` com `fill-rule="evenodd"`.
+
+### 9.2 Observação de legibilidade
+
+Verificado no Chrome em 15, 17, 24 e 92px nos dois temas: as lâminas do **H** ficam nítidas em todos os tamanhos, mas o letreiro `HERMES` dentro da moldura central **deixa de ser legível abaixo de ~24px** e vira um borrão horizontal. Isso é propriedade da composição da marca, não do traçado — o mesmo acontece com o JPEG original.
+
+Consequência para a nav, que o PDF (p. 10) especifica em 15–17px: ou se aceita o letreiro ilegível nesse tamanho, ou se adota uma **variante reduzida** com apenas as quatro lâminas do H e a barra central sólida, reservando a marca completa para loader, rodapé e telas de autenticação. A variante reduzida **ainda não foi produzida** — exige decisão da Sylux, por alterar a marca.
 
 ---
 
