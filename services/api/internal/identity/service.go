@@ -35,6 +35,7 @@ type Service struct {
 	refreshTTL    time.Duration
 	lockThreshold int
 	lockDuration  time.Duration
+	mfaEnforced   bool
 }
 
 func NewService(repo *Repository, tokens *TokenIssuer, cipher *crypto.Cipher, refreshTTL time.Duration) *Service {
@@ -45,7 +46,33 @@ func NewService(repo *Repository, tokens *TokenIssuer, cipher *crypto.Cipher, re
 		refreshTTL:    refreshTTL,
 		lockThreshold: defaultLockThreshold,
 		lockDuration:  defaultLockDuration,
+		mfaEnforced:   true,
 	}
+}
+
+func (s *Service) SetMFAEnforced(enforced bool) {
+	s.mfaEnforced = enforced
+}
+
+func (s *Service) mustEnrol(principal *Principal) bool {
+	return s.mfaEnforced && principal.RequiresMFA()
+}
+
+func (s *Service) issueRecoveryCodes(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	codes := make([]string, 0, recoveryCodeQty)
+	hashes := make([]string, 0, recoveryCodeQty)
+	for i := 0; i < recoveryCodeQty; i++ {
+		code, err := crypto.RandomDigits(10)
+		if err != nil {
+			return nil, err
+		}
+		codes = append(codes, code)
+		hashes = append(hashes, crypto.HashToken(code))
+	}
+	if err := s.repo.ReplaceRecoveryCodes(ctx, userID, hashes); err != nil {
+		return nil, err
+	}
+	return codes, nil
 }
 
 func (s *Service) SetLockPolicy(threshold int, duration time.Duration) {
@@ -98,7 +125,7 @@ func (s *Service) Login(ctx context.Context, email, password string, meta Reques
 	if err != nil {
 		return nil, err
 	}
-	if principal.RequiresMFA() && !user.MFAEnabled {
+	if s.mustEnrol(principal) && !user.MFAEnabled {
 		token, err := s.tokens.IssueSetup(user.ID)
 		if err != nil {
 			return nil, err
@@ -113,7 +140,23 @@ func (s *Service) Login(ctx context.Context, email, password string, meta Reques
 		}
 		return &LoginResult{MFARequired: true, MFAToken: token}, nil
 	}
-	return s.issueSession(ctx, user.ID, meta)
+
+	result, err := s.issueSession(ctx, user.ID, meta)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := s.repo.CountRecoveryCodes(ctx, user.ID)
+	if err != nil {
+		return result, nil
+	}
+	if pending == 0 {
+		codes, err := s.issueRecoveryCodes(ctx, user.ID)
+		if err == nil {
+			result.RecoveryCodes = codes
+			_ = s.repo.LogActivity(ctx, &user.ID, "user", "auth.recovery_codes_issued", "user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
+		}
+	}
+	return result, nil
 }
 
 func (s *Service) VerifyMFA(ctx context.Context, mfaToken, code string, meta RequestMeta) (*LoginResult, error) {

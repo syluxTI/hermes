@@ -128,6 +128,13 @@ func (r *Repository) ReplaceRecoveryCodes(ctx context.Context, id uuid.UUID, has
 	return tx.Commit(ctx)
 }
 
+func (r *Repository) CountRecoveryCodes(ctx context.Context, id uuid.UUID) (int, error) {
+	var total int
+	err := r.pool.QueryRow(ctx,
+		`SELECT count(*) FROM mfa_recovery_codes WHERE user_id = $1 AND used_at IS NULL`, id).Scan(&total)
+	return total, err
+}
+
 func (r *Repository) ConsumeRecoveryCode(ctx context.Context, id uuid.UUID, hash string) (bool, error) {
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE mfa_recovery_codes SET used_at = now()

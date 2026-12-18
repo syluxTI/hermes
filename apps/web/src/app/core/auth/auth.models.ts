@@ -21,6 +21,7 @@ export interface TokenResponse {
   access_token: string;
   token_type: string;
   expires_in: number;
+  recovery_codes?: string[];
 }
 
 export interface MfaChallenge {

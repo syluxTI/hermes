@@ -4,13 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { ParticleField } from '../../shared/particle-field/particle-field';
 import { Problem, isMfaChallenge, isMfaSetupChallenge } from '../../core/auth/auth.models';
+import { drawRecoveryCard } from '../../shared/recovery-card/recovery-card';
 
-type Step = 'credentials' | 'setup' | 'verify';
+type Step = 'credentials' | 'setup' | 'verify' | 'codes';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule],
+  imports: [FormsModule, ParticleField],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -27,6 +29,7 @@ export class Login {
   email = '';
   password = '';
   code = '';
+  readonly saved = signal(false);
 
   private setupToken: string | null = null;
   private mfaToken: string | null = null;
@@ -44,6 +47,11 @@ export class Login {
         if (isMfaChallenge(response)) {
           this.mfaToken = response.mfa_token;
           this.step.set('verify');
+          return;
+        }
+        if (response.recovery_codes?.length) {
+          this.recoveryCodes.set(response.recovery_codes);
+          this.step.set('codes');
           return;
         }
         this.finish();
@@ -66,6 +74,20 @@ export class Login {
       },
       error: (error) => this.fail(error),
     });
+  }
+
+  downloadCodes(): void {
+    const url = drawRecoveryCard(this.email, this.recoveryCodes());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hermes-codigos-recuperacao-${new Date().toISOString().slice(0, 10)}.png`;
+    link.click();
+    this.saved.set(true);
+  }
+
+  continueToApp(): void {
+    this.start();
+    this.finish();
   }
 
   private enroll(): void {

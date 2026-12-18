@@ -34,6 +34,8 @@ func main() {
 		err = runResetPassword(ctx, os.Args[2:])
 	case "unlock-user":
 		err = runUnlockUser(ctx, os.Args[2:])
+	case "disable-mfa":
+		err = runDisableMFA(ctx, os.Args[2:])
 	case "set-app-password":
 		err = runSetAppPassword(ctx, os.Args[2:])
 	default:
@@ -55,6 +57,7 @@ func usage() {
   create-user -email x@y.z -name "Nome" -password "..." [-role owner] [-url ...]
   reset-password -email x@y.z -password "..." [-url ...]
   unlock-user -email x@y.z [-url ...]
+  disable-mfa -email x@y.z [-url ...]
   set-app-password -password "..." [-role hermes_app] [-url ...]`)
 }
 
@@ -286,6 +289,60 @@ func runResetPassword(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Println("senha redefinida:", userID, "sessões revogadas:", revoked.RowsAffected())
+	return nil
+}
+
+func runDisableMFA(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("disable-mfa", flag.ExitOnError)
+	email := fs.String("email", "", "e-mail")
+	url := fs.String("url", "", "url de conexão")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" {
+		return errors.New("-email é obrigatório")
+	}
+	connURL, err := adminURL(*url)
+	if err != nil {
+		return err
+	}
+	conn, err := connect(ctx, connURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		UPDATE users
+		SET mfa_enabled = false, mfa_secret = NULL, mfa_key_version = NULL, mfa_enrolled_at = NULL, updated_at = now()
+		WHERE lower(email) = lower($1) AND deleted_at IS NULL
+		RETURNING id`, strings.TrimSpace(*email)).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("usuário %s não encontrado", *email)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM mfa_recovery_codes WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO activity_logs (actor_user_id, actor_type, action, entity_type, entity_id)
+		VALUES ($1, 'system', 'auth.mfa_disabled', 'user', $2)`, userID, userID); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	fmt.Println("MFA desativado:", userID)
 	return nil
 }
 

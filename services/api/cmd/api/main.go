@@ -71,6 +71,7 @@ func main() {
 	identityRepo := identity.NewRepository(database.Pool())
 	identityService := identity.NewService(identityRepo, issuer, cipher, cfg.RefreshTokenTTL)
 	identityService.SetLockPolicy(cfg.LoginLockLimit, cfg.LoginLockWindow)
+	identityService.SetMFAEnforced(cfg.MFAEnforced)
 	identityHandler := identity.NewHandler(identityService, identity.HandlerOptions{
 		CookieDomain: cfg.CookieDomain,
 		CookieSecure: cfg.CookieSecure,

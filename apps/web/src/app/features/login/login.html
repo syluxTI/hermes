@@ -1,3 +1,5 @@
+<app-particle-field />
+
 <main class="auth">
   <section class="panel surface">
     <p class="eyebrow">Sylux Technologies · Hermes</p>
@@ -55,6 +57,37 @@
           {{ loading() ? 'Ativando...' : 'Ativar e entrar' }}
         </button>
       </form>
+    }
+
+    @if (step() === 'codes') {
+      <h3>Guarde seus códigos de recuperação</h3>
+      <p class="lead">São a única forma de recuperar o acesso se você perder a senha. Cada um serve uma vez só e eles não serão exibidos de novo.</p>
+
+      <ul class="codes mono">
+        @for (recovery of recoveryCodes(); track recovery) {
+          <li>{{ recovery }}</li>
+        }
+      </ul>
+
+      <button class="ghost download" type="button" (click)="downloadCodes()">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        Baixar imagem com os códigos
+      </button>
+
+      @if (saved()) {
+        <p class="note saved">Imagem baixada. Confira o arquivo antes de continuar.</p>
+      }
+
+      @if (error()) {
+        <p class="alert">{{ error() }}</p>
+      }
+
+      <button class="primary" type="button" [disabled]="loading()" (click)="continueToApp()">
+        {{ loading() ? 'Entrando...' : 'Já guardei, entrar' }}
+      </button>
     }
 
     @if (step() === 'verify') {

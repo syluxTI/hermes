@@ -1,4 +1,6 @@
 .auth {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
   display: grid;
   grid-template-rows: 1fr auto;
@@ -59,4 +61,23 @@ footer {
   color: var(--fg-label);
   letter-spacing: 0.1em;
   padding-top: 24px;
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+
+.download:hover {
+  border-color: var(--fg-body);
+}
+
+.saved {
+  color: var(--ok);
 }

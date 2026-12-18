@@ -25,6 +25,7 @@ type Config struct {
 	LoginRateWindow time.Duration
 	LoginLockLimit  int
 	LoginLockWindow time.Duration
+	MFAEnforced     bool
 	TrustedProxies  []string
 	CookieDomain    string
 	CookieSecure    bool
@@ -47,6 +48,7 @@ func Load() (Config, error) {
 		LoginRateWindow: durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
 		LoginLockLimit:  intOr("HERMES_LOGIN_LOCK_LIMIT", 5),
 		LoginLockWindow: durationOr("HERMES_LOGIN_LOCK_WINDOW", 15*time.Minute),
+		MFAEnforced:     boolOr("HERMES_MFA_ENFORCED", true),
 		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
 		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
 		CookieSecure:    boolOr("HERMES_COOKIE_SECURE", true),

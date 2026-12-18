@@ -77,6 +77,8 @@ type LoginResult struct {
 	RefreshToken     string `json:"-"`
 	ExpiresIn        int    `json:"expires_in,omitempty"`
 	TokenType        string `json:"token_type,omitempty"`
+
+	RecoveryCodes []string `json:"recovery_codes,omitempty"`
 }
 
 type EnrollResult struct {
