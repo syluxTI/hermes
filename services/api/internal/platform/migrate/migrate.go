@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,7 +20,12 @@ type Migration struct {
 	Name     string
 	UpSQL    string
 	DownSQL  string
+	// Checksum é o SHA-256 do arquivo up com os finais de linha normalizados para LF: o mesmo
+	// arquivo tem o mesmo checksum num checkout Windows (CRLF) e num build Linux (LF).
 	Checksum string
+	// RawChecksum é o SHA-256 dos bytes do arquivo como estão no disco. Só difere de Checksum
+	// quando o arquivo tem CRLF; é aceito na conferência para bancos migrados antes da normalização.
+	RawChecksum string
 }
 
 var filePattern = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.(up|down)\.sql$`)
@@ -50,8 +56,10 @@ func Load(dir string) ([]Migration, error) {
 		}
 		if direction == "up" {
 			m.UpSQL = string(content)
-			sum := sha256.Sum256(content)
-			m.Checksum = hex.EncodeToString(sum[:])
+			raw := sha256.Sum256(content)
+			m.RawChecksum = hex.EncodeToString(raw[:])
+			canonical := sha256.Sum256(bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n")))
+			m.Checksum = hex.EncodeToString(canonical[:])
 		} else {
 			m.DownSQL = string(content)
 		}
@@ -111,7 +119,7 @@ func Up(ctx context.Context, conn *pgx.Conn, dir string) ([]string, error) {
 	var executed []string
 	for _, m := range migrations {
 		if checksum, ok := applied[m.Version]; ok {
-			if checksum != m.Checksum {
+			if checksum != m.Checksum && checksum != m.RawChecksum {
 				return executed, fmt.Errorf("migração %s foi alterada após aplicada: checksum divergente", m.Version)
 			}
 			continue
