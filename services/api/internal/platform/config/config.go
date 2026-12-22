@@ -24,8 +24,6 @@ type Config struct {
 	CORSOrigins     []string
 	LoginRateLimit  int
 	LoginRateWindow time.Duration
-	LoginLockLimit  int
-	LoginLockWindow time.Duration
 	MFAEnforced     bool
 	TrustedProxies  []string
 	CookieDomain    string
@@ -46,6 +44,9 @@ type Config struct {
 	RetentionFiscalYears   int
 	RetentionContractYears int
 	RetentionPurgeEnabled  bool
+
+	WorkerInline      bool
+	WorkerConcurrency int
 }
 
 func Load() (Config, error) {
@@ -63,8 +64,6 @@ func Load() (Config, error) {
 		CORSOrigins:     listOr("HERMES_CORS_ORIGINS", []string{"http://localhost:4200"}),
 		LoginRateLimit:  intOr("HERMES_LOGIN_RATE_LIMIT", 10),
 		LoginRateWindow: durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
-		LoginLockLimit:  intOr("HERMES_LOGIN_LOCK_LIMIT", 5),
-		LoginLockWindow: durationOr("HERMES_LOGIN_LOCK_WINDOW", 15*time.Minute),
 		MFAEnforced:     boolOr("HERMES_MFA_ENFORCED", true),
 		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
 		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
@@ -85,6 +84,9 @@ func Load() (Config, error) {
 		RetentionFiscalYears:   intOr("HERMES_RETENTION_FISCAL_YEARS", 5),
 		RetentionContractYears: intOr("HERMES_RETENTION_CONTRACT_YEARS", 10),
 		RetentionPurgeEnabled:  boolOr("HERMES_RETENTION_PURGE_ENABLED", true),
+
+		WorkerInline:      boolOr("HERMES_WORKER_INLINE", envOr("HERMES_ENV", "development") == "development"),
+		WorkerConcurrency: intOr("HERMES_WORKER_CONCURRENCY", 4),
 	}
 
 	var missing []string

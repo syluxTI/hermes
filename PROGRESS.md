@@ -13,8 +13,8 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
 | 3 — Design System | **Concluída** | Biblioteca, AppShell, catálogo e tela de usuários |
-| 4 — Núcleo financeiro | Não iniciada | Próxima |
-| 5 — Integrações | Não iniciada | — |
+| 4 — Núcleo financeiro | **Implementada** | Backend verificado; telas sem validação contra API real |
+| 5 — Integrações | Não iniciada | Próxima |
 | 6 — Conciliação | Não iniciada | — |
 | 7 — Auditoria e vazamento | Não iniciada | — |
 | 8 — Documentos e tributação | Não iniciada | — |
@@ -187,10 +187,97 @@ A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.
 
 | Pendência | Observação |
 |---|---|
-| Migrar login e clientes para os componentes novos | Ainda usam as classes globais; funcionam, mas não passam pelos componentes |
-| Cursor custom de 34–52px | Previsto no PDF §6.3, não implementado |
-| Transição de página em cortina | `MotionService.enterPage` existe, mas não está ligado ao router |
+| Transição de página em cortina | Na Fase 4 `enterPage` foi ligado ao router (fade com deslocamento); a cortina de cinco faixas do PDF §6.2 não foi feita |
 
+
+---
+
+## Fase 4 — Núcleo financeiro · implementada, validação em navegador contra API real pendente
+
+Executada em 22/12/2026 na branch `fase-4-nucleo-financeiro`, por agentes em paralelo com integração e verificação centralizadas. Nada foi commitado.
+
+### O que foi implementado
+
+| Área | Entrega |
+|---|---|
+| Banco | Migrações 0009–0014: `financial_accounts`, `ingestions`, `raw_records` (imutável por gatilho e por privilégio), `staging_records`, `bank_statements`, `transactions`, `payment_fees`, `financial_movements`, `reports`; RLS em todas; papel da aplicação sem DELETE nas tabelas financeiras |
+| Cadastro | CRUD de clientes, empresas e contas financeiras com isolamento por carteira; visão 360° do cliente; CNPJ numérico e alfanumérico; número de conta cifrado, só o mascarado é devolvido |
+| Ingestão | Upload múltiplo, detecção de formato por conteúdo, leitores OFX, CSV, XLSX, XLS e PDF (com OCR Tesseract), prévia, sugestão e mapeamento de colunas, validação, duplicidade (no arquivo e contra o promovido), staging, promoção em transação única, reprocessamento, descarte |
+| Razão | Transações, movimentações, extratos com conferência de saldo, taxas, prova de origem com verificação de hash, lançamento manual com justificativa, histórico de saldo |
+| Exportação | CSV, XLSX e PDF de transações, movimentações, taxas e staging, com histórico, fontes, metodologia e limitações; download autenticado |
+| Dashboard | Indicadores e gráficos calculados só de dados reais, por moeda, com drilldown; estados vazio, parcial e indisponível |
+| Operação | Fila de tarefas em PostgreSQL com Redis só como despertador, worker (`cmd/worker` e embutido na API em desenvolvimento), notificações, trilha de auditoria, configurações da instância |
+| Interface | 17 rotas novas: clientes, empresas, contas, transações, movimentações, extratos, importação, relatórios, tarefas, notificações, logs, configurações e visão geral reescrita; biblioteca de UI ampliada (formulários, navegação, gráficos, exibição) |
+
+### Critérios de aceite
+
+| Critério | Situação | Evidência |
+|---|---|---|
+| Importar o mesmo arquivo duas vezes não duplica | Atendido | Testes de ponta a ponta em `internal/ingestion`: mesmo checksum devolve `duplicate_file`; arquivo reexportado com linha a mais promove só o novo |
+| Arquivo inválido não contamina a base | Atendido | Corrompido, formato não suportado, sem linha válida e falha forçada no meio do commit deixam zero linhas no núcleo |
+| Toda transação aponta para o `raw_record` | Atendido | Hash do registro bruto conferido pelo razão (`integrity: verified`) em todo registro importado nos testes |
+| Precisão decimal com valores de borda | Atendido | `0.000001`, `99999999999999.999999`, sete casas recusadas (nunca arredondadas), dez vezes 0,10 = `1.000000` lido de volta do banco |
+| Dashboard sem dados mostra estado vazio | Atendido em teste | Testes do pacote `dashboard` e da lógica da tela; **não visto no navegador contra a API real** |
+| Exportação reflete os filtros aplicados | Atendido | 15 conjuntos de filtros em três formatos comparados com a mesma consulta em SQL; a tela envia os mesmos filtros da listagem (teste de ida e volta) |
+
+### Testes executados
+
+- Backend: `go build ./...`, `go vet ./...` e `go test ./... -count=1` contra o PostgreSQL real — 17 pacotes, todos passando.
+- Frontend: `ngc` sem erros, `ng test` com 457 testes em 28 arquivos passando, `ng build` sem avisos (449 kB iniciais, limite 500 kB).
+- Migrações 0009–0014: aplicar, reverter e reaplicar.
+- Volume: 20 mil linhas validadas em cerca de 2 s e promovidas em cerca de 9 s, inclusive com estatísticas frias (após a migração 0013).
+- Revisão independente do backend, somente leitura: nenhum defeito crítico; 1 alto, 4 médios e 12 baixos. Corrigidos com teste de regressão, exceto os três registrados abaixo como decisão.
+
+### O que NÃO foi verificado
+
+| Item | Motivo |
+|---|---|
+| Telas autenticadas contra a API real | O usuário `revisao.visual@hermes.local` do runbook não existe no banco local e a criação de um usuário de desenvolvimento não foi autorizada. As telas foram vistas no navegador só com respostas simuladas (fora do código) |
+| Escritas pela interface (criar, editar, importar, confirmar) | Mesmo motivo; cobertas por teste unitário e pelos testes de backend |
+| OCR em documento real | Não há Tesseract nesta máquina Windows; rodou só em contêiner Linux sobre extrato sintético. BR-014 testada com leitor dublê |
+| `cmd/worker` em execução e imagem `infra/docker/worker.Dockerfile` | Compilam; a imagem não foi construída |
+| XLS antigo (BIFF5) e XLS com senha | Só com arquivos sintéticos |
+| Detector de corrida do Go (`-race`) | Sem cgo no Windows; rodou só nos pacotes `jobs`, `storage` e `pdfocr`, em contêiner |
+| Deploy no Railway | Bloqueio de autenticação da CLI, anterior a esta fase |
+
+### Decisões e desvios registrados
+
+| Tema | Decisão |
+|---|---|
+| Valores desconhecidos | `net_amount`, taxa, imposto e desconto são anuláveis; o `DATABASE_SCHEMA.md` §7 dizia "padrão 0" |
+| Receita no dashboard | Transações canceladas ficam fora de receita bruta, líquida e despesas |
+| Download de relatório | Streaming autenticado pelo backend, não URL assinada |
+| Filtros do dashboard | Instituição, plataforma e categoria não existem; "despesas por categoria" é por tipo de transação |
+| Leitores XLSX/XLS | Lêem o formato diretamente; `excelize` e `extrame/xls` ficam só nos testes |
+| Valores ambíguos | `1.234` e `01/02/2026` sem formato definido deixam a linha inválida até o operador escolher |
+| Deduções | Taxa, imposto e desconto são gravados em módulo |
+| Identificador reutilizado | Mesmo id externo com data, valor, sentido ou moeda diferentes vira conflito explícito (`external_id_conflict`), não duplicata |
+| Saldo do dia | Sem evidência da ordem dos lançamentos no mesmo instante, o ponto não é emitido (`meta.unreliable_dates`) |
+| Mapeamento | Arquivo tabular sempre para em `awaiting_mapping`, mesmo com sugestão completa |
+| Escrita em clientes | Carteira restrita não escreve em `clients` (política da migração 0005) |
+
+### Pendências
+
+| Pendência | Observação |
+|---|---|
+| Validar as telas no navegador com um usuário real | Depende de credencial local |
+| Notificação coletiva lida por um usuário some para todos | Decisão de produto; exige leitura por usuário |
+| Usuário que perde um cliente ainda baixa relatórios antigos que gerou | Coerente com o instantâneo de escopo; confirmar |
+| 409 de CNPJ duplicado confirma existência em outra carteira | Confirmar |
+| 6 linhas `reports.failed` de teste em `activity_logs` no banco local | A trilha é imutável; remoção exige conexão administrativa e autorização |
+| Exportação de movimentações aceita menos filtros que a listagem | A tela bloqueia a exportação nesses casos |
+| `Ingestion` sem nome de empresa/conta e sem `bank_statement_id` | A tela busca à parte |
+| Unidade de `payment_fees.charged_rate` | Não definida (fração ou percentual) |
+| Permissões `fees.read` e `leakage.read` | Não existem no RBAC; necessárias antes da Fase 7 |
+| `.xls` em XML (SpreadsheetML 2003), OFX de investimento, XLSB | Recusados com motivo |
+| ADR-010: guardar a renderização por página do OCR | Não implementado |
+| Índice para a nova chave de ordenação (`source_sequence`) | Não criado nem medido |
+| Tag `golang:1.27` nos Dockerfiles | Confirmar que existe; o código usa Go 1.26 |
+| Testes não podem rodar com API ou worker ativos no mesmo banco | O worker captura tarefas dos testes; registrado no runbook |
+
+### Próxima etapa
+
+Validar as telas com usuário real, decidir as pendências de produto acima e iniciar a Fase 5 (integrações), que depende de credenciais reais (Q-05).
 
 ---
 

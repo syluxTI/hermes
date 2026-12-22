@@ -1,18 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ParticleField } from '../../shared/particle-field/particle-field';
+import { problemOf } from '../../core/api/problem';
 import { Problem, isMfaChallenge, isMfaSetupChallenge } from '../../core/auth/auth.models';
 import { drawRecoveryCard } from '../../shared/recovery-card/recovery-card';
+import { HxField } from '../../ui/forms';
 
 type Step = 'credentials' | 'setup' | 'verify' | 'codes';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, ParticleField],
+  imports: [HxField, ParticleField],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -26,17 +27,21 @@ export class Login {
   readonly secret = signal<string | null>(null);
   readonly recoveryCodes = signal<string[]>([]);
 
-  email = '';
-  password = '';
-  code = '';
+  readonly email = signal('');
+  readonly password = signal('');
+  readonly code = signal('');
   readonly saved = signal(false);
 
   private setupToken: string | null = null;
   private mfaToken: string | null = null;
 
-  submitCredentials(): void {
+  submitCredentials(event?: Event): void {
+    event?.preventDefault();
+    if (this.loading() || !this.email() || !this.password()) {
+      return;
+    }
     this.start();
-    this.auth.login(this.email, this.password).subscribe({
+    this.auth.login(this.email(), this.password()).subscribe({
       next: (response) => {
         this.loading.set(false);
         if (isMfaSetupChallenge(response)) {
@@ -60,12 +65,16 @@ export class Login {
     });
   }
 
-  submitCode(): void {
+  submitCode(event?: Event): void {
+    event?.preventDefault();
+    if (this.loading() || !this.code()) {
+      return;
+    }
     this.start();
     const request =
       this.step() === 'setup' && this.setupToken
-        ? this.auth.activateWithSetupToken(this.setupToken, this.code)
-        : this.auth.verifyMfa(this.mfaToken ?? '', this.code);
+        ? this.auth.activateWithSetupToken(this.setupToken, this.code())
+        : this.auth.verifyMfa(this.mfaToken ?? '', this.code());
 
     request.subscribe({
       next: () => {
@@ -77,7 +86,7 @@ export class Login {
   }
 
   downloadCodes(): void {
-    const url = drawRecoveryCard(this.email, this.recoveryCodes());
+    const url = drawRecoveryCard(this.email(), this.recoveryCodes());
     const link = document.createElement('a');
     link.href = url;
     link.download = `hermes-codigos-recuperacao-${new Date().toISOString().slice(0, 10)}.png`;
@@ -121,6 +130,6 @@ export class Login {
   private fail(error: unknown): void {
     this.loading.set(false);
     const problem = (error as HttpErrorResponse)?.error as Problem | undefined;
-    this.error.set(problem?.detail ?? problem?.title ?? 'Falha na comunicação com o servidor.');
+    this.error.set(problem?.detail ?? problem?.title ?? problemOf(error).detail);
   }
 }

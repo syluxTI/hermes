@@ -287,3 +287,17 @@ GET /version    build, commit, versões de engine e ruleset
 ## 14. Nomenclatura
 
 Coleções no plural, kebab-case em caminho, snake_case em campo. Ações que não são CRUD são subrecursos imperativos (`/approve`, `/authorize`, `/test-connection`). Nenhum verbo em caminho de coleção. Nenhum endpoint retorna segredo, credencial ou valor derivado sem a origem correspondente.
+
+---
+
+## Adendo da Fase 4 · rotas implementadas e desvios
+
+O código dos handlers em `services/api/internal/` é a referência.
+
+- **Cadastro**: `/clients` (CRUD e `/clients/{id}/overview`), `/clients/{id}/companies`, `/companies` (inclui `GET /companies` e `DELETE /companies/{id}`), `/financial-accounts` (inclui `DELETE` e `/{id}/balance-history`, com `meta.unreliable_dates`). `Company` traz `client_name`.
+- **Razão**: `/transactions` (lista, `summary`, detalhe, `source`, `fees`, `timeline`, `POST` manual com `Idempotency-Key`, `PATCH`, `DELETE` de manual), `/financial-movements` (lista, `summary`, `source`; filtros incluem `currency` e `source_kind`), `/bank-statements`, `/payment-fees`.
+- **Ingestão**: `POST /ingestions` (multipart; resultado por arquivo `accepted`, `duplicate_file` ou `rejected` com `code`), `GET /ingestions`, `GET /ingestions/{id}`, `/preview`, `PUT /mapping`, `POST /validate`, `GET /staging`, `POST /commit` (com `Idempotency-Key`; `confirm_ocr` obrigatório quando houve OCR), `POST /reprocess`, `DELETE`.
+- **Exportação e relatórios**: `POST /exports`, `GET /exports/{id}`, `GET /reports`, `GET /reports/{id}`, `DELETE /reports/{id}`. **O download é streaming autenticado** (`/exports/{id}/download` e `/reports/{id}/download`), não URL assinada como previa a §5; relatório expirado responde 410. `POST /reports` não existe: `POST /exports` cobre o caso.
+- **Dashboard**: `/dashboard/summary`, `/dashboard/charts/{chart_key}`, `/dashboard/filters`. Indicadores de fases futuras vêm com `available: false` e o motivo.
+- **Operação**: `/tasks` (lista, `/queues/status`, detalhe, `retry`, `cancel`), `/notifications` (lista com `meta.unread_count`, `read`, `read-all`), `/activity-logs`, `/settings` (`GET` e `PATCH` atômico com motivo).
+- **Erros de domínio novos (422)**: `external_id_conflict` (staging), `company_mismatch` e `currency_mismatch` (lançamento manual), `ocr_unconfirmed` e `nothing_to_promote` (commit).

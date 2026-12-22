@@ -72,7 +72,7 @@ railway ssh --service hermes-api /app/hermesctl create-user \
 
 O papel `owner` exige MFA: o primeiro login devolve token de matrícula e a interface conduz a configuração do TOTP.
 
-Gere a senha **sem caracteres ambíguos** (`0`/`O`, `1`/`l`/`I`). Senha digitada errada conta como tentativa falha, e cinco falhas consecutivas bloqueiam a conta por 15 minutos (`lockThreshold` e `lockDuration` em `services/api/internal/identity/service.go`).
+Gere a senha **sem caracteres ambíguos** (`0`/`O`, `1`/`l`/`I`). Senha digitada errada não bloqueia a conta: não há limite de tentativas no login.
 
 ## Recuperação de acesso
 
@@ -81,7 +81,7 @@ railway ssh --service hermes-api /app/hermesctl reset-password -email voce@empre
 railway ssh --service hermes-api /app/hermesctl unlock-user -email voce@empresa.com
 ```
 
-`reset-password` troca o hash, zera o contador de falhas, remove o bloqueio e revoga as sessões ativas. `unlock-user` apenas remove o bloqueio, sem tocar na senha. Ambos registram em `activity_logs` com ator `system`.
+`reset-password` troca o hash e revoga as sessões ativas. `unlock-user` limpa bloqueios gravados por versões anteriores; a API atual não bloqueia contas. Ambos registram em `activity_logs` com ator `system`.
 
 A senha viaja como argumento de linha de comando e fica visível na lista de processos do container durante a execução. Aceitável em `development`; antes de `production`, trocar por leitura em stdin.
 

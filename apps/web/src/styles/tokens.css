@@ -42,6 +42,7 @@
   --z-drawer: 70;
   --z-modal: 80;
   --z-toast: 90;
+  --z-cursor: 100;
 
   --bg: var(--paper);
   --bg-2: var(--p2);

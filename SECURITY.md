@@ -16,7 +16,7 @@ O Hermes processa dados financeiros de terceiros, credenciais de acesso a instit
 | Refresh token | Opaco, 128 bits, armazenado apenas como hash, rotação a cada uso, reuso detectado revoga a família inteira |
 | Sessão | `sessions` com IP, user-agent, expiração e revogação; o usuário vê e encerra sessões ativas |
 | MFA | TOTP (RFC 6238) obrigatório para `owner`, `admin` e qualquer papel com `disputes.authorize`; segredo cifrado; códigos de recuperação de uso único |
-| Força bruta | Backoff progressivo por conta e por IP; bloqueio temporário após 5 falhas; registro em `activity_logs` |
+| Força bruta | Sem bloqueio de conta nem limite de tentativas de senha (removidos por decisão do projeto em 2026-12-22); Argon2id, MFA com limite de tentativas por IP e registro de falhas em `activity_logs` |
 
 Tokens nunca vão para `localStorage`. Refresh em cookie `HttpOnly`, `Secure`, `SameSite=Strict`; access token em memória do SPA.
 
@@ -80,7 +80,7 @@ Usuário com papel de carteira restrita recebe em `app.client_scope` apenas os `
 | XXE / bomba de zip | Parsers com entidades externas desabilitadas e limites de expansão |
 | SSRF | Sem URLs arbitrárias fornecidas pelo usuário em requisição de servidor; lista branca de hosts de provedor |
 | Enumeração | Respostas uniformes em login e recuperação de senha |
-| Rate limiting | Por IP e por usuário; limites mais rígidos em login, MFA, upload e exportação |
+| Rate limiting | Por IP e por usuário; limites mais rígidos em MFA, upload e exportação; o login por senha não tem limite |
 | Massa de dados | Paginação obrigatória; exportações grandes vão para fila e geram notificação |
 
 Validação de entrada em toda borda: tipo, faixa, formato, tamanho. Valores monetários chegam como string e são convertidos para decimal — **nunca** por `parseFloat`.

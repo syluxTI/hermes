@@ -1,21 +1,169 @@
 <hx-page-header eyebrow="Visão geral" [title]="'Olá, ' + (principal()?.full_name ?? '')" [lead]="scopeLabel()">
+  @if (canRead()) {
+    <button type="button" class="ghost compact" [disabled]="summary.loading()" (click)="reload()">Atualizar</button>
+  }
   <a class="btn ghost compact" routerLink="/catalogo">Catálogo de componentes</a>
 </hx-page-header>
 
-<hx-section label="Indicadores financeiros">
+@if (!canRead()) {
+  <hx-section label="Indicadores financeiros">
+    <hx-card>
+      <hx-empty
+        label="Sem permissão para os indicadores"
+        message="O dashboard resume transações e exige a permissão de visualizar transações (transactions.read). Peça o acesso a um administrador."
+      />
+    </hx-card>
+  </hx-section>
+} @else {
   <hx-card>
-    <div class="kpis">
-      <hx-kpi label="Transações importadas" [value]="null" absentReason="nenhuma importação realizada" />
-      <hx-kpi label="Divergências abertas" [value]="null" absentReason="conciliação ainda não executada" />
-      <hx-kpi label="Valor sob auditoria" [value]="null" absentReason="auditoria ainda não executada" />
-      <hx-kpi label="Valor recuperado" [value]="null" absentReason="nenhuma recuperação registrada" />
+    <hx-filter-bar [activeCount]="filters.activeCount()" [busy]="summary.loading()" (cleared)="filters.reset()">
+      <app-filter-fields
+        [keys]="filterKeys"
+        [value]="filters.value()"
+        [options]="options.value()"
+        [loading]="options.loading()"
+        [errors]="summary.error()?.fields ?? {}"
+        (patch)="filters.set($event)"
+      />
+    </hx-filter-bar>
+    <div class="cluster" role="group" aria-label="Atalhos de período">
+      <span class="micro">Período:</span>
+      @for (shortcut of shortcuts; track shortcut.key) {
+        <button
+          type="button"
+          class="ghost compact"
+          [class.on]="activeShortcut() === shortcut.key"
+          [attr.aria-pressed]="activeShortcut() === shortcut.key"
+          (click)="applyShortcut(shortcut.key)"
+        >
+          {{ shortcut.label }}
+        </button>
+      }
     </div>
-    <p class="disclaimer">
-      Nenhum número é exibido antes de existir registro real com origem identificável. Os indicadores passam a ser
-      alimentados na Fase 4.
-    </p>
   </hx-card>
-</hx-section>
+
+  @if (summary.loading() && !summary.value()) {
+    <hx-card><hx-skeleton [count]="6" /></hx-card>
+  } @else if (summary.error(); as problem) {
+    <hx-card>
+      <hx-error [title]="problem.title" [detail]="problem.detail">
+        <button type="button" class="ghost compact" (click)="summary.reload()">Tentar de novo</button>
+      </hx-error>
+    </hx-card>
+  } @else if (meta(); as m) {
+    <dl class="meta" aria-label="Contexto dos números">
+      <div>
+        <dt>Período</dt>
+        <dd>{{ periodLabel() }}</dd>
+      </div>
+      <div>
+        <dt>Filtros aplicados</dt>
+        <dd>
+          @for (line of appliedFilters(); track line.key) {
+            <span class="chip">{{ line.label }}: {{ line.value }}</span>
+          } @empty {
+            nenhum além do período
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Calculado em</dt>
+        <dd class="mono">{{ generatedAt() }}</dd>
+      </div>
+      <div>
+        <dt>Último dado recebido</dt>
+        <dd class="mono">{{ lastDataAt() ?? 'nenhum dado recebido' }}</dd>
+      </div>
+      <div>
+        <dt>Fuso</dt>
+        <dd class="mono">{{ m.timezone }}</dd>
+      </div>
+    </dl>
+
+    @if (completeness() === 'empty') {
+      <hx-card>
+        <hx-empty
+          label="Sem dados para os filtros aplicados"
+          message="Nenhum indicador é exibido antes de existir registro real com origem identificável. Zero não é mostrado no lugar de dado ausente."
+        >
+          <ul class="reasons">
+            @for (reason of reasons(); track reason) {
+              <li>{{ reason }}</li>
+            }
+          </ul>
+          <div class="cluster next">
+            @if (filters.activeCount() > 0) {
+              <button type="button" class="ghost compact" (click)="filters.reset()">Limpar filtros</button>
+            }
+            @if (can('companies.read')) {
+              <a class="btn ghost compact" routerLink="/empresas">Cadastrar empresa</a>
+            }
+            @if (can('accounts.read')) {
+              <a class="btn ghost compact" routerLink="/contas">Cadastrar conta financeira</a>
+            }
+            @if (can('ingestion.read')) {
+              <a class="btn primary compact" routerLink="/importacao">Importar arquivo</a>
+            }
+          </div>
+        </hx-empty>
+      </hx-card>
+    } @else {
+      @if (completeness() === 'partial') {
+        <div class="alert warn" role="status">
+          <p><strong>Dados parciais.</strong> Os números abaixo cobrem só parte do recorte:</p>
+          <ul class="reasons">
+            @for (reason of reasons(); track reason) {
+              <li>{{ reason }}</li>
+            }
+          </ul>
+        </div>
+      }
+
+      <hx-section label="Indicadores financeiros">
+        <div class="kpis" [attr.aria-busy]="summary.loading()">
+          @for (indicator of indicators(); track indicator.key) {
+            <app-indicator-card [indicator]="indicator" />
+          }
+        </div>
+        <p class="disclaimer">
+          Um valor por moeda, nunca somados entre si. Clique em um valor para ver os registros que o compõem. Travessão
+          significa valor desconhecido ou indicador ainda indisponível — nunca zero.
+        </p>
+      </hx-section>
+
+      <hx-section label="Gráficos">
+        <div class="cluster granularity">
+          <hx-segmented
+            label="Granularidade das séries temporais"
+            [options]="granularities()"
+            [value]="filters.value().granularity"
+            (valueChange)="filters.set({ granularity: $event })"
+          />
+        </div>
+        <div class="charts">
+          @for (chart of charts; track chart.key) {
+            <app-dashboard-chart
+              [chartKey]="chart.key"
+              [draw]="chart.draw"
+              [time]="chart.time"
+              [params]="params()"
+              [granularity]="filters.value().granularity"
+              [refresh]="refresh()"
+            />
+          }
+        </div>
+      </hx-section>
+
+      <hx-section label="Dependem de fases futuras">
+        <div class="charts">
+          @for (key of futureCharts; track key) {
+            <app-dashboard-chart [chartKey]="key" />
+          }
+        </div>
+      </hx-section>
+    }
+  }
+}
 
 <hx-section label="Módulos da plataforma">
   <hx-card>

@@ -46,6 +46,9 @@ func Logger(base *slog.Logger) gin.HandlerFunc {
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 			slog.String("ip", c.ClientIP()),
 		}
+		if len(c.Errors) > 0 {
+			attrs = append(attrs, slog.String("erro", c.Errors.Last().Error()))
+		}
 		switch {
 		case c.Writer.Status() >= 500:
 			logger.Error("requisição falhou", attrs...)

@@ -290,3 +290,18 @@ tasks                  (queue, status, scheduled_for)
 users                  UNIQUE (lower(email)) WHERE deleted_at IS NULL
 raw_records            (client_id, provider_key, external_id)
 ```
+
+---
+
+## Adendo da Fase 4 · o que as migrações 0009–0014 implementam
+
+As migrações são a referência; onde este documento divergir delas, valem as migrações.
+
+- **Valores desconhecidos são NULL**: em `transactions`, `net_amount`, `fee_amount`, `tax_amount` e `discount_amount` são anuláveis (a §7 dizia "padrão 0"). Valores são magnitudes ≥ 0 com `direction` (`inflow`/`outflow`); `balance_after` tem sinal.
+- **Chaves compostas** `(id, client_id)` nas referências entre tabelas do núcleo, para o isolamento valer também nas FKs.
+- **`raw_records`** é imutável: gatilho `forbid_mutation` e ausência de UPDATE/DELETE para `hermes_app`, que tem apenas MAINTAIN (0013) para poder rodar ANALYZE.
+- **`ingestions`**: `target` (`bank_statement`, `transactions`), estados `uploaded`, `parsing`, `awaiting_mapping`, `validating`, `staged`, `imported`, `rejected`, `failed`, `discarded`; índice único parcial por `(client_id, checksum_sha256)` entre as ingestões ativas.
+- **`staging_records`**: `validation_status` (`pending`, `valid`, `warning`, `invalid`, `duplicate`), identidade idempotente e ponteiros para o registro promovido.
+- **Identidade de linha**: `source_system = file:<conta ou empresa>`, `source_record_id = id:<id externo>` ou `h:<hash do conteúdo>#<ordinal>`, `idempotency_key = sha256(source_system + "\n" + source_record_id)`.
+- **`reports`** também é o histórico de exportações, com instantâneo do escopo de quem gerou.
+- **0014**: `financial_movements.source_sequence` e `transactions.source_sequence` (posição no arquivo, com sinal conforme a ordem do extrato) e `bank_statements.entry_order` (`ascending`, `descending` ou NULL quando não comprovada).

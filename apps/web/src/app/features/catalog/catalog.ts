@@ -1,6 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 
 import { ThemeService } from '../../core/theme/theme.service';
+import { CatalogCharts } from './sections/catalog-charts';
+import { CatalogForms } from './sections/catalog-forms';
+import { CatalogStructure } from './sections/catalog-structure';
 import {
   HxCard,
   HxColumn,
@@ -56,6 +59,9 @@ interface DemoRow {
     HxDropzone,
     HxLogView,
     HxTooltip,
+    CatalogForms,
+    CatalogStructure,
+    CatalogCharts,
   ],
   templateUrl: './catalog.html',
   styleUrl: './catalog.css',

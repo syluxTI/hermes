@@ -1,5 +1,5 @@
 <hx-page-header
-  eyebrow="Fase 3 · Design System"
+  eyebrow="Design System · Fases 3 e 4"
   title="Catálogo de componentes"
   lead="Toda a biblioteca Sylux em um lugar, com estados de carregamento, vazio, erro, desabilitado e foco por teclado. Alterne o tema para revisar Ink e Paper."
 >
@@ -50,7 +50,7 @@
   </hx-card>
 </hx-section>
 
-<hx-section label="Formulários">
+<hx-section label="Formulários · primitivos CSS">
   <hx-card>
     <div class="grid2">
       <label class="field">
@@ -82,12 +82,18 @@
   </hx-card>
 </hx-section>
 
+<app-catalog-forms />
+
 <hx-section label="Valores financeiros">
   <hx-card>
+    <p class="sample tag grid">amostra de catálogo</p>
     <div class="row">
       <hx-money value="1284.30" />
       <hx-money value="-9731.056" />
+      <hx-money value="-9731.056" [scale]="6" />
+      <hx-money value="128.4" sign="always" [showCurrency]="false" />
       <hx-money [value]="null" />
+      <hx-money [value]="null" absentReason="Taxa não informada pela adquirente" />
       <hx-diff value="128.40" />
       <hx-diff value="-42.10" />
       <hx-diff value="0" />
@@ -101,8 +107,9 @@
   </hx-card>
 </hx-section>
 
-<hx-section label="Tabela de dados">
+<hx-section label="Tabela de dados · modo local">
   <hx-card>
+    <p class="sample tag grid">amostra de catálogo</p>
     <hx-data-table
       [columns]="demoColumns"
       [rows]="demoRows"
@@ -112,6 +119,10 @@
     />
   </hx-card>
 </hx-section>
+
+<app-catalog-structure />
+
+<app-catalog-charts />
 
 <hx-section label="Estados obrigatórios">
   <div class="grid2">
@@ -144,6 +155,7 @@
       <button type="button" class="ghost compact" (click)="nextStep()">Próximo passo</button>
     </div>
     <hx-dropzone />
+    <p class="sample tag grid">amostra de catálogo</p>
     <hx-logview [lines]="logs" />
   </hx-card>
 </hx-section>

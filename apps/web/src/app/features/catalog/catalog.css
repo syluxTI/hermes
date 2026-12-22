@@ -37,6 +37,25 @@ hx-logview {
   display: block;
 }
 
+.sample {
+  display: inline-flex;
+  margin: 0 0 var(--s-3);
+}
+
+hx-dropzone + .sample {
+  margin-top: var(--s-5);
+}
+
+hx-dropzone + .sample + hx-logview {
+  margin-top: 0;
+}
+
+app-catalog-forms,
+app-catalog-structure,
+app-catalog-charts {
+  display: block;
+}
+
 .alert {
   flex: 1;
   min-width: 200px;

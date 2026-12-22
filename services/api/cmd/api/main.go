@@ -13,14 +13,25 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
+	"github.com/sylux/hermes/services/api/internal/accounts"
+	"github.com/sylux/hermes/services/api/internal/dashboard"
 	"github.com/sylux/hermes/services/api/internal/identity"
+	"github.com/sylux/hermes/services/api/internal/ingestion"
+	"github.com/sylux/hermes/services/api/internal/ingestion/parsers"
+	"github.com/sylux/hermes/services/api/internal/ingestion/pdfocr"
+	"github.com/sylux/hermes/services/api/internal/ledger"
+	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
+	"github.com/sylux/hermes/services/api/internal/platform/housekeeping"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
+	"github.com/sylux/hermes/services/api/internal/platform/jobs"
 	"github.com/sylux/hermes/services/api/internal/platform/logx"
 	"github.com/sylux/hermes/services/api/internal/platform/migrate"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
+	"github.com/sylux/hermes/services/api/internal/platform/storage"
+	"github.com/sylux/hermes/services/api/internal/reports"
 	"github.com/sylux/hermes/services/api/internal/tenancy"
 )
 
@@ -70,7 +81,6 @@ func main() {
 
 	identityRepo := identity.NewRepository(database.Pool())
 	identityService := identity.NewService(identityRepo, issuer, cipher, cfg.RefreshTokenTTL)
-	identityService.SetLockPolicy(cfg.LoginLockLimit, cfg.LoginLockWindow)
 	identityService.SetMFAEnforced(cfg.MFAEnforced)
 	identityHandler := identity.NewHandler(identityService, identity.HandlerOptions{
 		CookieDomain: cfg.CookieDomain,
@@ -81,6 +91,59 @@ func main() {
 		RedisClient:  cache,
 	})
 	clientHandler := tenancy.NewHandler(tenancy.NewRepository(database))
+
+	store, err := storage.New(cfg.StorageRoot, cfg.StorageMaxSize)
+	if err != nil {
+		logger.Error("armazenamento de documentos indisponível", slog.String("erro", err.Error()))
+		os.Exit(1)
+	}
+	queue := jobs.NewQueue(database, cache.Raw(), logger)
+
+	settings := ops.NewSettings(database)
+	opsHandler := ops.NewHandler(ops.NewRepository(database), settings)
+	opsHandler.SetWaker(queue)
+	accountHandler := accounts.NewHandler(accounts.NewRepository(database), cipher)
+	ledgerHandler := ledger.NewHandler(ledger.NewRepository(database))
+	reportService := reports.NewService(reports.NewRepository(database), store, queue)
+	reportHandler := reports.NewHandler(reportService)
+	dashboardHandler := dashboard.NewHandler(dashboard.NewRepository(database))
+
+	ingestionParser := parsers.New(pdfocr.NewPDF(pdfocr.NewTesseract(pdfocr.TesseractOptions{}), pdfocr.Options{}))
+	ingestionService := ingestion.NewService(ingestion.NewRepository(database), store, queue, ingestionParser, settings)
+	ingestionHandler := ingestion.NewHandler(ingestionService)
+	ingestionHandler.SetMaxRequestBytes(int64(ingestion.MaxUploadFiles)*cfg.StorageMaxSize + 1<<20)
+
+	workerDone := make(chan struct{})
+	if cfg.WorkerInline {
+		runner := jobs.NewRunner(queue, jobs.RunnerOptions{
+			Queues:      []string{reports.QueueName, ingestion.QueueName},
+			Concurrency: cfg.WorkerConcurrency,
+		})
+		runner.Handle(reports.TaskType, func(ctx context.Context, job jobs.Job) error {
+			return reportService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+		})
+		ingestionService.RegisterJobs(runner)
+		// As mesmas rotinas periódicas do cmd/worker: sem elas, com o worker embutido, relatório
+		// vencido não expira e ingestão ou relatório com tarefa morta fica preso.
+		housekeepingDone := make(chan struct{})
+		go func() {
+			defer close(housekeepingDone)
+			housekeeping.Run(ctx, logger,
+				housekeeping.Routine{Name: "expiração de relatórios", Interval: time.Hour, Run: reportService.ExpireDue},
+				housekeeping.Routine{Name: "reconciliação de ingestões presas", Interval: time.Minute, Run: ingestionService.ReconcileStuck},
+				housekeeping.Routine{Name: "reconciliação de relatórios presos", Interval: time.Minute, Run: reportService.ReconcileStuck})
+		}()
+		go func() {
+			defer close(workerDone)
+			if err := runner.Run(ctx); err != nil {
+				logger.Error("worker embutido encerrou com erro", slog.String("erro", err.Error()))
+			}
+			// As rotinas usam o banco: o pool só pode fechar depois que elas pararem.
+			<-housekeepingDone
+		}()
+	} else {
+		close(workerDone)
+	}
 
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -148,13 +211,19 @@ func main() {
 	private.Use(identity.Authenticate(identityService))
 	identityHandler.RegisterPrivate(private)
 	clientHandler.Register(private)
+	accountHandler.Register(private)
+	ledgerHandler.Register(private)
+	reportHandler.Register(private)
+	dashboardHandler.Register(private)
+	opsHandler.Register(private)
+	ingestionHandler.Register(private)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		ReadTimeout:       5 * time.Minute,
+		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       120 * time.Second,
 	}
 
@@ -177,4 +246,6 @@ func main() {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Error("encerramento forçado", slog.String("erro", err.Error()))
 	}
+	// O worker devolve à fila o que não terminou usando o banco: só depois disso o pool pode fechar.
+	<-workerDone
 }

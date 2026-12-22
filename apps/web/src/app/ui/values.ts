@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { UNKNOWN_TITLE, absDecimal, formatMoney, isNegativeDecimal, isZeroDecimal, parseDecimal } from '../core/format';
+
 export type AccentState = 'neutral' | 'ok' | 'warn' | 'hot' | 'cold';
 
+/**
+ * Formatação textual por truncamento, mantida por compatibilidade. Para dinheiro use `formatMoney`
+ * (`core/format`), que valida a entrada e arredonda meio para cima na apresentação (BR-003).
+ */
 export function formatDecimalString(raw: string, scale: number): string {
   const trimmed = raw.trim();
   if (trimmed === '') {
@@ -20,11 +26,13 @@ export function formatDecimalString(raw: string, scale: number): string {
   selector: 'hx-money',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (value() === null) {
-      <span class="absent" title="Valor não informado">—</span>
+    @if (unknown()) {
+      <span class="absent" [attr.title]="absentReason()" [attr.aria-label]="absentReason()">—</span>
     } @else {
-      <span class="currency">{{ currency() }}</span>
-      <span class="amount">{{ formatted() }}</span>
+      @if (showCurrency()) {
+        <span class="currency">{{ currency() }}</span>
+      }
+      <span class="amount" [attr.title]="exact()">{{ formatted() }}</span>
     }
   `,
   styles: `
@@ -50,14 +58,23 @@ export function formatDecimalString(raw: string, scale: number): string {
   `,
 })
 export class HxMoney {
-  readonly value = input<string | null>(null);
+  /** String decimal da API. `null`/`undefined` (ou texto que não é decimal) = desconhecido → travessão. */
+  readonly value = input<string | null | undefined>(null);
   readonly currency = input('BRL');
+  /** Casas exibidas: 2 por padrão (arredondamento meio para cima, só na apresentação); 6 = valor integral. */
   readonly scale = input(2);
+  readonly showCurrency = input(true);
+  /** `always` antepõe `+` a valores positivos (variações). */
+  readonly sign = input<'auto' | 'always'>('auto');
+  /** Explicação exibida como `title` do travessão. */
+  readonly absentReason = input(UNKNOWN_TITLE);
 
-  readonly formatted = computed(() => {
-    const raw = this.value();
-    return raw === null ? '—' : formatDecimalString(raw, this.scale());
-  });
+  readonly unknown = computed(() => parseDecimal(this.value()) === null);
+  readonly formatted = computed(() => formatMoney(this.value(), { scale: this.scale(), sign: this.sign() }));
+  /** Valor integral armazenado, mostrado ao passar o mouse quando a exibição arredonda. */
+  protected readonly exact = computed(() =>
+    this.scale() >= 6 ? null : `${this.currency()} ${formatMoney(this.value(), { scale: 6 })}`,
+  );
 }
 
 @Component({
@@ -94,18 +111,15 @@ export class HxMoney {
   `,
 })
 export class HxDiff {
-  readonly value = input<string | null>(null);
+  readonly value = input<string | null | undefined>(null);
   readonly scale = input(2);
 
   readonly direction = computed<'up' | 'down' | 'flat'>(() => {
     const raw = this.value();
-    if (raw === null || raw.trim() === '') {
+    if (parseDecimal(raw) === null || isZeroDecimal(raw)) {
       return 'flat';
     }
-    if (raw.trim().startsWith('-')) {
-      return 'down';
-    }
-    return Number(raw) === 0 ? 'flat' : 'up';
+    return isNegativeDecimal(raw) ? 'down' : 'up';
   });
 
   readonly symbol = computed(() => {
@@ -113,14 +127,7 @@ export class HxDiff {
     return dir === 'up' ? '▲' : dir === 'down' ? '▼' : '=';
   });
 
-  readonly formatted = computed(() => {
-    const raw = this.value();
-    if (raw === null) {
-      return '—';
-    }
-    const abs = raw.trim().startsWith('-') ? raw.trim().slice(1) : raw.trim();
-    return formatDecimalString(abs, this.scale());
-  });
+  readonly formatted = computed(() => formatMoney(absDecimal(this.value()), { scale: this.scale() }));
 }
 
 @Component({

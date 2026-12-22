@@ -35,7 +35,7 @@ form {
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--r-tight);
+  border-radius: var(--r-grid);
   word-break: break-all;
   color: var(--fg);
 }
@@ -45,7 +45,7 @@ form {
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--r-tight);
+  border-radius: var(--r-grid);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 4px 12px;

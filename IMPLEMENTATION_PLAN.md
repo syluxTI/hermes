@@ -59,6 +59,8 @@ Segue a estratégia de dez fases da Seção 25 e a ordem de prioridade da Seçã
 
 ## FASE 4 — Núcleo financeiro (Prioridade 1)
 
+> Situação em 22/12/2026: implementada na branch `fase-4-nucleo-financeiro`; critérios de aceite cobertos por testes automatizados. Falta validar as telas no navegador contra a API real. Detalhes em `PROGRESS.md`.
+
 **Objetivo:** dado financeiro entra, é preservado, normalizado e rastreável. **A fase mais importante do produto.**
 
 **Escopo:** migrações do cadastro, do núcleo e da ingestão; CRUD de clientes, empresas e contas financeiras com isolamento; upload múltiplo; parsers OFX, CSV, XLSX, XLS e PDF; OCR para digitalizados; detecção de formato; pré-visualização; mapeamento de colunas; validação; detecção de duplicidade; staging com promoção transacional; `raw_records` imutável; idempotência; exportação CSV, XLSX e PDF; histórico e reprocessamento; dashboard executivo alimentado **apenas** por dado real, com estados vazios.

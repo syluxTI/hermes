@@ -13,15 +13,10 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 )
 
-const (
-	defaultLockThreshold = 5
-	defaultLockDuration  = 15 * time.Minute
-	recoveryCodeQty      = 10
-)
+const recoveryCodeQty = 10
 
 var (
 	ErrInvalidCredentials = errors.New("credenciais inválidas")
-	ErrAccountLocked      = errors.New("conta temporariamente bloqueada")
 	ErrAccountInactive    = errors.New("conta inativa")
 	ErrMFARequired        = errors.New("MFA obrigatório para este papel")
 	ErrInvalidMFACode     = errors.New("código MFA inválido")
@@ -29,24 +24,20 @@ var (
 )
 
 type Service struct {
-	repo          *Repository
-	tokens        *TokenIssuer
-	cipher        *crypto.Cipher
-	refreshTTL    time.Duration
-	lockThreshold int
-	lockDuration  time.Duration
-	mfaEnforced   bool
+	repo        *Repository
+	tokens      *TokenIssuer
+	cipher      *crypto.Cipher
+	refreshTTL  time.Duration
+	mfaEnforced bool
 }
 
 func NewService(repo *Repository, tokens *TokenIssuer, cipher *crypto.Cipher, refreshTTL time.Duration) *Service {
 	return &Service{
-		repo:          repo,
-		tokens:        tokens,
-		cipher:        cipher,
-		refreshTTL:    refreshTTL,
-		lockThreshold: defaultLockThreshold,
-		lockDuration:  defaultLockDuration,
-		mfaEnforced:   true,
+		repo:        repo,
+		tokens:      tokens,
+		cipher:      cipher,
+		refreshTTL:  refreshTTL,
+		mfaEnforced: true,
 	}
 }
 
@@ -75,24 +66,6 @@ func (s *Service) issueRecoveryCodes(ctx context.Context, userID uuid.UUID) ([]s
 	return codes, nil
 }
 
-func (s *Service) SetLockPolicy(threshold int, duration time.Duration) {
-	s.lockThreshold = threshold
-	if duration > 0 {
-		s.lockDuration = duration
-	}
-}
-
-func (s *Service) lockEnabled() bool {
-	return s.lockThreshold > 0
-}
-
-func (s *Service) registerFailure(ctx context.Context, userID uuid.UUID) {
-	if !s.lockEnabled() {
-		return
-	}
-	_ = s.repo.RegisterFailedLogin(ctx, userID, s.lockDuration, s.lockThreshold)
-}
-
 type RequestMeta struct {
 	IP        *string
 	UserAgent *string
@@ -108,12 +81,8 @@ func (s *Service) Login(ctx context.Context, email, password string, meta Reques
 		}
 		return nil, err
 	}
-	if s.lockEnabled() && user.lockedUntil != nil && user.lockedUntil.After(time.Now()) {
-		return nil, ErrAccountLocked
-	}
 	ok, err := crypto.VerifyPassword(password, user.passwordHash)
 	if err != nil || !ok {
-		s.registerFailure(ctx, user.ID)
 		_ = s.repo.LogActivity(ctx, &user.ID, "user", "auth.login_failed", "user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 		return nil, ErrInvalidCredentials
 	}
@@ -176,7 +145,6 @@ func (s *Service) VerifyMFA(ctx context.Context, mfaToken, code string, meta Req
 		return nil, err
 	}
 	if !valid {
-		s.registerFailure(ctx, user.ID)
 		_ = s.repo.LogActivity(ctx, &user.ID, "user", "auth.mfa_failed", "user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 		return nil, ErrInvalidMFACode
 	}

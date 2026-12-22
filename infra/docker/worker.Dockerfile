@@ -1,0 +1,35 @@
+# Worker do Hermes: executa as filas de ingestão (leitura, OCR, validação) e de relatórios.
+# Contexto de build: raiz do repositório, como o Dockerfile da API (services/api/Dockerfile).
+#   docker build -f infra/docker/worker.Dockerfile -t hermes-worker .
+FROM golang:1.27-bookworm AS build
+
+WORKDIR /src
+
+COPY services/api/go.mod services/api/go.sum ./
+RUN go mod download
+
+COPY services/api/ ./
+
+ARG BUILD_VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags "-s -w -X main.buildVersion=${BUILD_VERSION}" \
+    -o /out/worker ./cmd/worker
+
+# Base Debian: o Tesseract empacotado para Alpine teve qualidade de reconhecimento pior nas medições do OCR.
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata \
+        tesseract-ocr tesseract-ocr-por poppler-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home hermes
+
+WORKDIR /app
+
+COPY --from=build /out/worker /app/worker
+
+ENV TZ=UTC
+
+USER hermes
+
+ENTRYPOINT ["/app/worker"]
