@@ -47,6 +47,11 @@ type Config struct {
 
 	WorkerInline      bool
 	WorkerConcurrency int
+
+	// MetricsToken protege /metrics (Authorization: Bearer). Vazio desliga a rota.
+	MetricsToken string
+	// WorkerHTTPPort é a porta do servidor de saúde e métricas do worker; "off" desliga o servidor.
+	WorkerHTTPPort string
 }
 
 func Load() (Config, error) {
@@ -87,6 +92,9 @@ func Load() (Config, error) {
 
 		WorkerInline:      boolOr("HERMES_WORKER_INLINE", envOr("HERMES_ENV", "development") == "development"),
 		WorkerConcurrency: intOr("HERMES_WORKER_CONCURRENCY", 4),
+
+		MetricsToken:   strings.TrimSpace(os.Getenv("HERMES_METRICS_TOKEN")),
+		WorkerHTTPPort: envOr("HERMES_WORKER_HTTP_PORT", "8090"),
 	}
 
 	var missing []string
@@ -108,11 +116,20 @@ func Load() (Config, error) {
 	if cfg.Env != "development" && cfg.Env != "staging" && cfg.Env != "production" {
 		return cfg, errors.New("HERMES_ENV deve ser development, staging ou production")
 	}
+	for _, origin := range cfg.CORSOrigins {
+		// A API responde com credenciais: a lista de origens é fechada, sem curinga.
+		if strings.Contains(origin, "*") {
+			return cfg, errors.New("HERMES_CORS_ORIGINS não aceita curinga: liste as origens exatas")
+		}
+	}
 	if cfg.StorageRoot == "" {
 		return cfg, errors.New("HERMES_STORAGE_ROOT não pode ser vazio")
 	}
 	if !cfg.IsDevelopment() && !filepath.IsAbs(cfg.StorageRoot) {
 		return cfg, errors.New("HERMES_STORAGE_ROOT deve ser caminho absoluto do volume fora de development")
+	}
+	if cfg.MetricsToken != "" && len(cfg.MetricsToken) < 32 {
+		return cfg, errors.New("HERMES_METRICS_TOKEN deve ter pelo menos 32 caracteres (ou ficar vazio para desligar /metrics)")
 	}
 	if cfg.IsProduction() && cfg.MailAPIKey == "" {
 		return cfg, errors.New("HERMES_RESEND_API_KEY é obrigatório em production")

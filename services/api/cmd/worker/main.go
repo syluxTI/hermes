@@ -9,21 +9,29 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/sylux/hermes/services/api/internal/audits"
+	"github.com/sylux/hermes/services/api/internal/documents"
 	"github.com/sylux/hermes/services/api/internal/ingestion"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsers"
 	"github.com/sylux/hermes/services/api/internal/ingestion/pdfocr"
+	"github.com/sylux/hermes/services/api/internal/integrations"
+	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
+	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/housekeeping"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
 	"github.com/sylux/hermes/services/api/internal/platform/logx"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
 	"github.com/sylux/hermes/services/api/internal/platform/storage"
+	"github.com/sylux/hermes/services/api/internal/reconciliation"
 	"github.com/sylux/hermes/services/api/internal/reports"
+	"github.com/sylux/hermes/services/api/internal/tax"
 )
 
 var buildVersion = "dev"
@@ -78,11 +86,49 @@ func main() {
 	ingestionService := ingestion.NewService(ingestion.NewRepository(database), store, queue, parser, settings)
 	reportService := reports.NewService(reports.NewRepository(database), store, queue)
 
+	// Raiz própria para a biblioteca de documentos: o armazenamento é endereçado por conteúdo, e o
+	// descarte de ingestão ou a expiração de relatório nunca pode alcançar o original de um documento.
+	documentStore, err := storage.New(filepath.Join(cfg.StorageRoot, "documents"), cfg.StorageMaxSize)
+	if err != nil {
+		logger.Error("armazenamento da biblioteca de documentos indisponível", slog.String("erro", err.Error()))
+		os.Exit(1)
+	}
+	documentService := documents.NewService(
+		documents.NewRepository(database, documents.RetentionPolicy{
+			FiscalYears:   cfg.RetentionFiscalYears,
+			ContractYears: cfg.RetentionContractYears,
+			PurgeEnabled:  cfg.RetentionPurgeEnabled,
+		}),
+		documentStore, queue, parser)
+	taxService := tax.NewService(tax.NewRepository(database))
+	reconciliationService := reconciliation.NewService(reconciliation.NewRepository(database), settings, queue)
+	auditsService := audits.NewService(database, settings, queue)
+	leakageService := leakage.NewService(database, settings, queue)
+
+	// A mesma chave da API: o worker decifra as credenciais de integração para sincronizar.
+	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
+	if err != nil {
+		logger.Error("chave de criptografia inválida", slog.String("erro", err.Error()))
+		os.Exit(1)
+	}
+	integrationsService := integrations.NewService(database, cipher, queue, integrations.DefaultRegistry(), settings, logger)
+
 	runner := jobs.NewRunner(queue, jobs.RunnerOptions{
-		Queues:      []string{ingestion.QueueName, reports.QueueName},
+		Queues:      []string{ingestion.QueueName, reports.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName},
 		Concurrency: cfg.WorkerConcurrency,
 	})
 	ingestionService.RegisterJobs(runner)
+	documentService.RegisterJobs(runner)
+	integrationsService.RegisterJobs(runner)
+	runner.Handle(audits.TaskType, func(ctx context.Context, job jobs.Job) error {
+		return auditsService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+	})
+	runner.Handle(leakage.TaskType, func(ctx context.Context, job jobs.Job) error {
+		return leakageService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+	})
+	runner.Handle(reconciliation.TaskType, func(ctx context.Context, job jobs.Job) error {
+		return reconciliationService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+	})
 	runner.Handle(reports.TaskType, func(ctx context.Context, job jobs.Job) error {
 		return reportService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
 	})
@@ -95,6 +141,14 @@ func main() {
 		housekeeping.Run(ctx, logger,
 			housekeeping.Routine{Name: "expiração de relatórios", Interval: expireInterval, Run: reportService.ExpireDue},
 			housekeeping.Routine{Name: "reconciliação de ingestões presas", Interval: reconcileInterval, Run: ingestionService.ReconcileStuck},
+			housekeeping.Routine{Name: "encerramento de auditorias presas", Interval: reconcileInterval, Run: auditsService.ReconcileStuck},
+			housekeeping.Routine{Name: "encerramento de detecções de vazamento presas", Interval: reconcileInterval, Run: leakageService.ReconcileStuck},
+			housekeeping.Routine{Name: "reconciliação de integrações presas", Interval: reconcileInterval, Run: integrationsService.ReconcileStuck},
+			housekeeping.Routine{Name: "agendamento de sincronizações", Interval: reconcileInterval, Run: integrationsService.ScheduleDue},
+			housekeeping.Routine{Name: "encerramento de execuções de conciliação presas", Interval: reconcileInterval, Run: reconciliationService.ReconcileStuck},
+			housekeeping.Routine{Name: "reconciliação de leituras de documento presas", Interval: reconcileInterval, Run: documentService.ReconcileStuck},
+			housekeeping.Routine{Name: "expurgo de retenção de documentos", Interval: 24 * time.Hour, Run: documentService.PurgeExpired},
+			housekeeping.Routine{Name: "expiração de regras tributárias", Interval: time.Hour, Run: taxService.DetectExpired},
 			housekeeping.Routine{Name: "reconciliação de relatórios presos", Interval: reconcileInterval, Run: reportService.ReconcileStuck})
 	}()
 

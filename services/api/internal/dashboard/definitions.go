@@ -187,36 +187,12 @@ type futureSpec struct {
 	Reason     string
 }
 
-// futureIndicators dependem de motores que ainda não existem. Saem indisponíveis, com o motivo,
-// e nunca com zero: zero afirmaria que não há divergência nem valor a recuperar.
-var futureIndicators = []futureSpec{
-	{"divergent_amounts", "Valores divergentes",
-		"Soma das diferenças entre registros que deveriam coincidir, apontadas pela conciliação.",
-		"Depende do motor de conciliação (Fase 6)."},
-	{"audited_amounts", "Valores auditados",
-		"Soma dos valores cobertos por auditoria concluída.",
-		"Depende do motor de auditoria (Fase 7)."},
-	{"disputed_amounts", "Valores em contestação",
-		"Soma dos valores com contestação aberta junto ao provedor.",
-		"Depende do fluxo de contestações (Fase 7)."},
-	{"potentially_recoverable_amounts", "Valores potencialmente recuperáveis",
-		"Estimativa dos valores apontados pela auditoria como recuperáveis; nunca somada ao efetivamente recuperado.",
-		"Depende dos achados de auditoria e dos detectores de vazamento (Fase 7)."},
-	{"recovered_amounts", "Valores efetivamente recuperados",
-		"Soma dos valores cuja devolução foi confirmada por registro financeiro.",
-		"Depende do fluxo de contestações e recuperação (Fase 7)."},
-}
+// futureIndicators e futureCharts dependem de motores que ainda não existem. Saem indisponíveis, com o
+// motivo, e nunca com zero: zero afirmaria que não há valor. Hoje não há nenhum: as divergências
+// passaram a sair da conciliação (phase6.go).
+var futureIndicators = []futureSpec{}
 
-var futureCharts = []futureSpec{
-	{"divergences", "Divergências", "Evolução das divergências apontadas pela conciliação.",
-		"Depende do motor de conciliação (Fase 6)."},
-	{"audits", "Auditorias", "Achados de auditoria por classificação.",
-		"Depende do motor de auditoria (Fase 7)."},
-	{"recovery", "Recuperação financeira", "Valores potencialmente recuperáveis e efetivamente recuperados, sempre separados.",
-		"Depende do fluxo de contestações e recuperação (Fase 7)."},
-	{"recurring_losses", "Perdas recorrentes", "Padrões de perda que se repetem ao longo do tempo.",
-		"Depende dos detectores de vazamento (Fase 7)."},
-}
+var futureCharts = []futureSpec{}
 
 type chartSpec struct {
 	Key        string
@@ -263,6 +239,10 @@ func IndicatorKeys() []string {
 	for _, spec := range futureIndicators {
 		keys = append(keys, spec.Key)
 	}
+	keys = append(keys, divergentIndicatorKey)
+	for _, spec := range phase7Indicators {
+		keys = append(keys, spec.Key)
+	}
 	return keys
 }
 
@@ -272,6 +252,10 @@ func ChartKeys() []string {
 		keys = append(keys, spec.Key)
 	}
 	for _, spec := range futureCharts {
+		keys = append(keys, spec.Key)
+	}
+	keys = append(keys, divergencesChartKey)
+	for _, spec := range phase7Charts {
 		keys = append(keys, spec.Key)
 	}
 	return keys

@@ -11,6 +11,8 @@ import {
 
 /** Chaves de `db/migrations/0006_seed_rbac.up.sql` mais `notifications.read` (0012). */
 const RBAC_PERMISSIONS = new Set([
+  'fees.read',
+  'leakage.read',
   'clients.read',
   'clients.write',
   'clients.delete',
@@ -82,14 +84,22 @@ describe('modules.registry', () => {
     }
   });
 
-  it('liga as rotas da Fase 4 e mantém fechados os módulos de fases futuras', () => {
+  it('liga as rotas de todos os módulos (Fases 4 a 8)', () => {
     const rotas = Object.fromEntries(PLATFORM_MODULES.filter((m) => m.route !== null).map((m) => [m.key, m.route]));
     expect(rotas).toEqual({
       overview: '/visao-geral',
       clients: '/clientes',
       companies: '/empresas',
       accounts: '/contas',
+      integrations: '/integracoes',
       imports: '/importacao',
+      reconciliation: '/conciliacao',
+      audits: '/auditorias',
+      fees: '/taxas',
+      leakage: '/vazamento',
+      contracts: '/contratos',
+      documents: '/documentos',
+      tax: '/tributacao',
       reports: '/relatorios',
       tasks: '/tarefas',
       notifications: '/notificacoes',
@@ -97,8 +107,7 @@ describe('modules.registry', () => {
       logs: '/logs',
       settings: '/configuracoes',
     });
-    expect(PLATFORM_MODULES.filter((m) => m.route !== null && m.phase > 4)).toEqual([]);
-    expect(PLATFORM_MODULES.filter((m) => m.route === null && m.phase <= 4)).toEqual([]);
+    expect(PLATFORM_MODULES.filter((m) => m.route === null)).toEqual([]);
   });
 
   it('só exige, em módulo com rota, permissão que existe no RBAC', () => {

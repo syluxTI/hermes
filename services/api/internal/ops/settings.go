@@ -56,10 +56,13 @@ const (
 	KeySettlementWindowDays      = "reconciliation.settlement_window_days"
 	KeyAutoMatchConfidence       = "reconciliation.auto_match_confidence"
 	KeyReviewConfidenceFloor     = "reconciliation.review_confidence_floor"
+	KeyMaterialDifference        = "reconciliation.material_difference"
 	KeyIngestionOCRMinConfidence = "ingestion.ocr_min_confidence"
 	KeyIngestionIdentityTol      = "ingestion.identity_tolerance"
 	KeyIngestionPreviewRows      = "ingestion.preview_rows"
 	KeyReportsExpirationDays     = "reports.expiration_days"
+	KeyIntegrationsSyncInterval  = "integrations.sync_interval_seconds"
+	KeyIntegrationsBackfillDays  = "integrations.backfill_days"
 )
 
 // catalog é a única fonte das chaves alteráveis; os padrões repetem os valores semeados nas migrações.
@@ -93,6 +96,10 @@ var catalog = []SettingDef{
 		Label:       "Piso de confiança para ressalva",
 		Description: "Abaixo deste valor, entre 0 e 1, o registro aguarda revisão humana (BR-024). Deve ser menor que a confiança de conciliação automática.",
 		Default:     "0.70", Min: "0", Max: "1"},
+	{Key: KeyMaterialDifference, Type: SettingDecimal, Group: "reconciliation",
+		Label:       "Diferença material",
+		Description: "Diferença de valor, na moeda do lançamento, a partir da qual uma divergência é tratada como inconsistência crítica, com notificação imediata (BR-030).",
+		Default:     "100.00", Min: "0", Max: "1000000000"},
 	{Key: KeyIngestionOCRMinConfidence, Type: SettingDecimal, Group: "ingestion",
 		Label:       "Confiança mínima de OCR",
 		Description: "Confiança mínima, entre 0 e 1, da leitura por OCR. Valor lido por OCR nunca é promovido sem confirmação humana (BR-014).",
@@ -107,6 +114,26 @@ var catalog = []SettingDef{
 	{Key: KeyReportsExpirationDays, Type: SettingInteger, Group: "reports", Label: "Validade dos relatórios (dias)",
 		Description: "Dias em que o arquivo de um relatório gerado permanece disponível para download.",
 		Default:     "30", Min: "1", Max: "365"},
+	{Key: KeyIntegrationsSyncInterval, Type: SettingInteger, Group: "integrations",
+		Label:       "Intervalo padrão de sincronização (segundos)",
+		Description: "Intervalo entre sincronizações automáticas de uma conexão que não define o próprio intervalo.",
+		Default:     "3600", Min: "300", Max: "604800"},
+	{Key: KeyIntegrationsBackfillDays, Type: SettingInteger, Group: "integrations",
+		Label:       "Profundidade da primeira sincronização (dias)",
+		Description: "Quantos dias para trás a primeira sincronização de uma conexão busca, respeitado o limite que o provedor declara.",
+		Default:     "365", Min: "1", Max: "1825"},
+	{Key: "audits.amount_tolerance", Type: SettingDecimal, Group: "audits", Label: "Tolerância de valor da auditoria",
+		Description: "Diferença máxima, na moeda da cobrança, entre o valor cobrado e o esperado para a cobrança ser considerada regular. Vale para auditorias criadas depois da alteração: cada auditoria guarda os parâmetros com que foi criada (BR-047).",
+		Default:     "0.01", Min: "0", Max: "1000000"},
+	{Key: "leakage.receipt_grace_days", Type: SettingInteger, Group: "leakage", Label: "Carência de recebimento (dias)",
+		Description: "Dias após a venda ou o estorno antes de a falta de recebimento ser tratada como possível vazamento.",
+		Default:     "30", Min: "0", Max: "365"},
+	{Key: "leakage.recurrence_min_months", Type: SettingInteger, Group: "leakage", Label: "Recorrência mínima de tarifa (meses)",
+		Description: "Número mínimo de meses distintos em que a mesma tarifa precisa aparecer para ser apontada como recorrente.",
+		Default:     "3", Min: "2", Max: "24"},
+	{Key: "leakage.amount_tolerance", Type: SettingDecimal, Group: "leakage", Label: "Tolerância de valor do vazamento",
+		Description: "Diferença mínima, na moeda do lançamento, para um valor retido ou uma antecipação inconsistente ser apontado.",
+		Default:     "0.01", Min: "0", Max: "1000000"},
 }
 
 var catalogIndex = func() map[string]SettingDef {

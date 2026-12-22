@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { TX_FILTER_DEFAULTS, exportPlan, txFilterParams } from '../ledger/ledger.filters';
 import { readFilters } from '../../ui/navigation';
 import {
+  CHARTS,
   DASHBOARD_DEFAULTS,
   EMPTY_INDICATOR_REASON,
+  FUTURE_CHARTS,
   Indicator,
   Series,
   activeShortcut,
@@ -196,6 +198,92 @@ describe('séries por moeda, sem preencher lacunas com zero', () => {
       [null, '3.000000', '4.000000'],
     ]);
     expect(panel.breakdown).toEqual([]);
+  });
+});
+
+describe('drilldown das fases 6 e 7: parâmetros que cada tela lê', () => {
+  it('vazamento: a tela lê os mesmos filtros, o link reproduz o número', () => {
+    const link = drillLink(
+      { resource: 'leakage/findings', filters: { stage: ['validated'], client_id: 'c-1', company_id: 'e-1', date_from: '2026-01-01', date_to: '2026-01-31' }, amount_field: 'amount' },
+      'BRL',
+    );
+    expect(link).toEqual({
+      route: '/vazamento',
+      queryParams: { stage: 'validated', client_id: 'c-1', company_id: 'e-1', date_from: '2026-01-01', date_to: '2026-01-31', currency: 'BRL' },
+    });
+    expect(link?.caveat).toBeUndefined();
+  });
+
+  it('conciliação: leva os estados divergentes e avisa que a fila não filtra por período nem lista os já revisados', () => {
+    const link = drillLink(
+      {
+        resource: 'reconciliation/items',
+        filters: { status: ['divergent', 'critical_inconsistency'], client_id: 'c-1', financial_account_id: 'a-1', date_from: '2026-01-01', date_to: '2026-01-31' },
+        amount_field: 'amount_difference',
+      },
+      'USD',
+    );
+    expect(link?.route).toBe('/conciliacao');
+    expect(link?.queryParams).toEqual({
+      status: 'divergent,critical_inconsistency',
+      client_id: 'c-1',
+      financial_account_id: 'a-1',
+      date_from: '2026-01-01',
+      date_to: '2026-01-31',
+      currency: 'USD',
+    });
+    expect(link?.caveat).toContain('não filtra por: período.');
+    expect(link?.caveat).toContain('aguardam decisão');
+    // Sem período, sobra só o limite fixo da fila.
+    const plain = drillLink({ resource: 'reconciliation/items', filters: { status: ['divergent'] }, amount_field: 'amount_difference' }, 'BRL');
+    expect(plain?.caveat).not.toContain('não filtra por');
+    expect(plain?.caveat).toContain('aguardam decisão');
+  });
+
+  it('contestações: o estado vira dispute_status e os filtros que a tela não tem são declarados', () => {
+    const disputed = drillLink(
+      { resource: 'disputes', filters: { status: ['submitted', 'in_progress'], client_id: 'c-1', sent_from: '2026-01-01', sent_to: '2026-01-31' }, amount_field: 'claimed_amount' },
+      'BRL',
+    );
+    expect(disputed?.route).toBe('/auditorias');
+    expect(disputed?.queryParams).toEqual({ dispute_status: 'submitted,in_progress', client_id: 'c-1' });
+    expect(disputed?.caveat).toBe('A tela de destino não filtra por: moeda, período de envio.');
+
+    const recovered = drillLink({ resource: 'disputes', filters: { has_recovery: true }, amount_field: 'recovered_amount' }, 'BRL');
+    expect(recovered?.queryParams).toEqual({});
+    expect(recovered?.caveat).toBe('A tela de destino não filtra por: apenas contestações com recuperação, moeda.');
+  });
+
+  it('achados de auditoria: só o cliente segue; o resto é declarado, nunca enviado com outro nome', () => {
+    const link = drillLink(
+      { resource: 'findings', filters: { audit_status: ['approved', 'closed'], client_id: 'c-1', company_id: 'e-1', date_from: '2026-01-01' }, amount_field: 'charged_value' },
+      'BRL',
+    );
+    expect(link?.route).toBe('/auditorias');
+    // `status` da tela é o estado de UMA auditoria (valor único na API): a lista não vai nele.
+    expect(link?.queryParams).toEqual({ client_id: 'c-1' });
+    expect(link?.caveat).toContain('não filtra por: empresa, moeda, período, situação da auditoria.');
+    expect(link?.caveat).toContain('dentro de cada auditoria');
+  });
+
+  it('o cartão recebe o aviso junto com o link', () => {
+    const view = interpretIndicator(
+      indicator({
+        key: 'divergent_amounts',
+        values: [{ currency: 'BRL', amount: '10.500000', record_count: 2, known_count: 1 }],
+        drilldown: { resource: 'reconciliation/items', filters: { status: ['divergent', 'critical_inconsistency'] }, amount_field: 'amount_difference' },
+      }),
+    );
+    expect(view.values[0].kind).toBe('partial');
+    expect(view.values[0].link?.route).toBe('/conciliacao');
+    expect(view.values[0].link?.queryParams).toEqual({ status: 'divergent,critical_inconsistency', currency: 'BRL' });
+    expect(view.values[0].link?.caveat).toBeTruthy();
+  });
+
+  it('todo gráfico que a API calcula tem forma de desenho; nenhum fica como fase futura', () => {
+    expect(FUTURE_CHARTS).toEqual([]);
+    expect(CHARTS.map((c) => c.key)).toEqual(expect.arrayContaining(['divergences', 'audits', 'recovery', 'recurring_losses']));
+    expect(new Set(CHARTS.map((c) => c.key)).size).toBe(CHARTS.length);
   });
 });
 

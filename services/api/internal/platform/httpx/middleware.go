@@ -30,6 +30,10 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
 		c.Header("Cross-Origin-Opener-Policy", "same-origin")
+		// A API só devolve dados: nenhuma resposta pode carregar recurso nem ser emoldurada.
+		c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		// Ignorado pelo navegador em HTTP puro (desenvolvimento); vale atrás do TLS da borda.
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		c.Next()
 	}
 }

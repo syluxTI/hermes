@@ -14,10 +14,10 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
 | 3 — Design System | **Concluída** | Biblioteca, AppShell, catálogo e tela de usuários |
 | 4 — Núcleo financeiro | **Implementada** | Backend verificado; telas sem validação contra API real |
-| 5 — Integrações | Não iniciada | Próxima |
-| 6 — Conciliação | Não iniciada | — |
-| 7 — Auditoria e vazamento | Não iniciada | — |
-| 8 — Documentos e tributação | Não iniciada | — |
+| 5 — Integrações | **Implementada, não validada com provedor** | Adaptadores testados só contra a suíte de contrato; Q-05 segue bloqueante |
+| 6 — Conciliação | **Implementada** | Backend verificado; telas sem validação em navegador |
+| 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
+| 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | Não iniciada | — |
 | 10 — Produção | Não iniciada | — |
 
@@ -278,6 +278,74 @@ Executada em 22/12/2026 na branch `fase-4-nucleo-financeiro`, por agentes em par
 ### Próxima etapa
 
 Validar as telas com usuário real, decidir as pendências de produto acima e iniciar a Fase 5 (integrações), que depende de credenciais reais (Q-05).
+
+---
+
+## Fases 5, 6 e 8 · implementadas em 22/12/2026
+
+Executadas em paralelo, uma por agente líder, e integradas em `cmd/api/main.go` e `cmd/worker/main.go`. Migrações 0015–0020 aplicadas, revertidas e reaplicadas. Suíte completa após a integração: 26 pacotes Go passando contra o PostgreSQL real; 743 testes de frontend em 40 arquivos; build sem avisos (453 kB iniciais). Nada commitado.
+
+### Fase 5 — Integrações
+
+**Declaração obrigatória:** sem credenciais reais (Q-05), nada foi validado contra os provedores. Asaas e Conta Azul estão "implementados e testados contra a suíte de contrato", contra emuladores HTTP escritos a partir da leitura da documentação pública. O catálogo e a tela dizem isso.
+
+| Critério de aceite | Evidência |
+|---|---|
+| Suíte de contrato passa para todo adaptador | `TestContract` em `providers/asaas` e `providers/contaazul` |
+| `connected` só após `TestConnection` real | `TestConnectedOnlyAfterRealTestConnection`; o banco recusa `connected` sem verificação |
+| Sincronização interrompida retoma sem perder nem duplicar | `TestInterruptedSyncResumesWithoutLossOrDuplication` (250 cobranças, duas quedas) |
+| Webhook com assinatura inválida é rejeitado | 401, registro sem corpo, nenhuma tarefa nem lançamento |
+| Capacidade não suportada aparece indisponível com a razão | API e tela |
+| Nenhuma credencial em log ou resposta | `TestNoSecretInResponsesLogsOrTrail` varre respostas, logs e 9 tabelas |
+
+Decisões: webhook do Asaas é token fixo no cabeçalho (como a documentação descreve), não HMAC; `fee_amount` do Asaas fica NULL (a API só traz bruto e líquido); moeda BRL nos dois adaptadores é inferência; mudança de valor/data vinda do provedor em registro já existente vira conflito para revisão humana; nenhuma operação de escrita em provedor foi implementada. Fichas de investigação em `services/api/internal/integrations/providers/*/INVESTIGACAO.md` (itens não confirmados estão marcados; agregadores e Open Finance têm só a ficha).
+
+Pendências: validar com sandbox do Asaas e aplicação da Conta Azul; parecer regulatório sobre Open Finance; URL pública do webhook quando API e frontend estiverem em origens diferentes; tela de edição da conexão.
+
+### Fase 6 — Conciliação
+
+| Critério de aceite | Evidência |
+|---|---|
+| BR-020 a BR-030 cobertas | Um teste nomeado por regra em `internal/reconciliation` |
+| Ambíguo nunca associado automaticamente | `TestBR024AmbiguousIsNeverAutoAssociated` e teste do motor puro |
+| Reexecução com a mesma versão é idêntica | Três execuções comparadas por conjunto, pontuações e hashes; 25 embaralhamentos da entrada |
+| Associação com justificativa e reversível com histórico | `TestBR029...`; justificativa `NOT NULL` no banco; eventos imutáveis |
+
+Volume: 3.000 × 3.000 registros entre 2,4 s e 9 s. Decisão a confirmar com o negócio: **`reconciliation.material_difference` = 100,00** como "valor material" da BR-030 (padrão escolhido na implementação, configurável). Não feito: conferência de saldo de extrato na BR-030; tolerância por cliente (é da instância); teste de concorrência entre decisões simultâneas; a fila real não foi exercitada (testes com dublê).
+
+### Fase 8 — Documentos e tributação
+
+| Critério de aceite | Evidência |
+|---|---|
+| Original nunca alterado | `TestOriginalIsNeverAltered`; papel da aplicação sem UPDATE de conteúdo nem DELETE; gatilho barra até o dono do esquema |
+| Extração referencia documento e trecho | Documento, versão, página, trecho literal e posição; só vira fato por decisão humana |
+| Regra sem vigência válida não produz conclusão | `TestRuleOutsideValidityProducesNoConclusion` |
+| Nenhum regime tributário presumido | `TestRegimeIsNeverPresumed` |
+| Alteração de cláusula sinaliza dependentes | `TestClauseChangeFlagsDependents` |
+
+Decisões: a biblioteca de documentos usa raiz de armazenamento própria (`<storage>/documents`), para que descarte de importação ou expiração de relatório nunca alcance um original; extrator determinístico por regras (`regras-pt-1.0.0`), sem IA; nenhuma regra tributária foi semeada — a base nasce vazia; `POST /tax/analysis` exige só `tax.read`. Não feito: nenhuma tela foi aberta em navegador; OCR real depende de Tesseract instalado; não há tela para resolver dependente desatualizado de cláusula; CNPJ alfanumérico de contraparte é recusado em contratos.
+
+---
+
+## Fase 7 — Auditoria e vazamento · implementada em 22/12/2026
+
+Migrações 0021–0024 aplicadas, revertidas e reaplicadas. Após a integração: 30 pacotes Go passando contra o PostgreSQL real; 957 testes de frontend em 49 arquivos; build sem avisos (454 kB iniciais). Nada commitado.
+
+| Critério de aceite | Evidência |
+|---|---|
+| BR-040 a BR-065 cobertas | Um teste nomeado por regra em `internal/audits` e `internal/leakage`; BR-090 a BR-096 em `internal/disputes` |
+| `irregular_confirmed` impossível sem evidência e revisão | `TestBR044_...`: recusado pelo serviço e por UPDATE direto com o papel da aplicação (CHECK e gatilho) |
+| Nenhuma soma cruza estágios | `TestBR062_...`: sete estágios e três moedas, cada total conferido |
+| Contestação não envia sem autorização | `TestBR092_...`: serviço, UPDATE direto e canal diferente de `manual` recusados |
+| Sem base documental nunca é "indevido" | `TestBR041_...` e teste do motor puro |
+
+Decisões: o motor só emite quatro das nove classificações (regular, divergência, sem base documental, requer especialista) — as demais são sempre humanas; quem revisa um achado não o confirma como irregular; quem prepara uma contestação não a autoriza, e a autorização exige MFA; **não existe envio automático de contestação** — "enviar" é o registro de que um humano autorizado a enviou, com canal, data e protocolo; norma legal não é aplicada automaticamente como fonte de valor esperado; no dashboard, "potencialmente recuperável" é só o estágio validado do vazamento.
+
+Corrigido na integração: a migração 0024 congela no banco os achados e o valor reclamado de contestação autorizada (antes só o serviço recusava) e acrescenta sequência às tabelas de histórico — eventos gravados na mesma transação tinham o mesmo instante e a ordem dependia de UUID aleatório, o que fazia um teste de contestação falhar de forma intermitente.
+
+Não feito: tipo de relatório de achados para exportação; upload de evidência pela tela (os alvos são identificadores digitados); edição do conjunto de achados de uma contestação pela tela; os handlers de auditoria e vazamento não têm teste HTTP próprio (são exercitados pelo teste de contestações); fila e worker reais não exercitados; nenhuma tela vista em navegador.
+
+Observação operacional: rodadas seguidas da suíte acumulam tuplas mortas no banco local e deixam o teste de volume da importação lento a ponto de falhar; `VACUUM (ANALYZE)` resolve (20 mil linhas voltaram a 2,5 s de validação e 9,9 s de promoção).
 
 ---
 

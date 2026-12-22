@@ -53,6 +53,10 @@ type RunnerOptions struct {
 	BackoffMax time.Duration
 	// JobTimeout limita a duração de cada execução (o contexto do handler expira). Padrão: sem limite.
 	JobTimeout time.Duration
+	// Observer, se definido, é chamado ao fim de cada execução com fila, tipo, resultado
+	// ("sucesso", "nova_tentativa", "dead_letter", "devolvida", "trava_perdida") e duração.
+	// Serve às métricas; não pode bloquear nem influencia o resultado da tarefa.
+	Observer func(queue, taskType, outcome string, duration time.Duration)
 }
 
 func (o RunnerOptions) withDefaults() RunnerOptions {
@@ -392,10 +396,16 @@ func (r *Runner) execute(handlersCtx context.Context, c claimed) {
 		attrs = append(attrs, slog.String("cliente_id", c.job.ClientID.String()))
 	}
 	log := r.q.logger
+	observe := func(outcome string) {
+		if r.opts.Observer != nil {
+			r.opts.Observer(c.job.Queue, c.job.Type, outcome, duration)
+		}
+	}
 
 	if lockLost.Load() {
 		// Outro worker já assumiu a tarefa (ou ela foi alterada por fora): o resultado daqui não vale.
 		log.Warn("tarefa executada", append(attrs, slog.String("resultado", "trava_perdida"))...)
+		observe("trava_perdida")
 		return
 	}
 	if err == nil {
@@ -404,6 +414,7 @@ func (r *Runner) execute(handlersCtx context.Context, c claimed) {
 			   SET status = 'succeeded', finished_at = now(), lock_token = NULL, last_error = NULL
 			 WHERE id = $1 AND lock_token = $2 AND status = 'running'`, c.job.ID, c.token)
 		r.logOutcome(log, slog.LevelInfo, "sucesso", attrs, ok, dbErr)
+		observe("sucesso")
 		return
 	}
 
@@ -414,6 +425,7 @@ func (r *Runner) execute(handlersCtx context.Context, c claimed) {
 		// O handler foi interrompido pelo fim do prazo de desligamento: a tentativa não conta.
 		ok, dbErr := r.releaseTask(c)
 		r.logOutcome(log, slog.LevelWarn, "devolvida", attrs, ok, dbErr)
+		observe("devolvida")
 		return
 	}
 
@@ -423,6 +435,7 @@ func (r *Runner) execute(handlersCtx context.Context, c claimed) {
 			   SET status = 'dead_letter', finished_at = now(), lock_token = NULL, last_error = $3
 			 WHERE id = $1 AND lock_token = $2 AND status = 'running'`, c.job.ID, c.token, message)
 		r.logOutcome(log, slog.LevelError, "dead_letter", attrs, ok, dbErr)
+		observe("dead_letter")
 		return
 	}
 
@@ -434,6 +447,7 @@ func (r *Runner) execute(handlersCtx context.Context, c claimed) {
 		       lock_token = NULL, last_error = $3
 		 WHERE id = $1 AND lock_token = $2 AND status = 'running'`, c.job.ID, c.token, message, delay.Seconds())
 	r.logOutcome(log, slog.LevelWarn, "nova_tentativa", attrs, ok, dbErr)
+	observe("nova_tentativa")
 }
 
 func (r *Runner) logOutcome(log *slog.Logger, level slog.Level, outcome string, attrs []any, applied bool, dbErr error) {

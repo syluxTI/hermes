@@ -73,7 +73,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'integrations',
     name: 'Integrações',
-    route: null,
+    route: '/integracoes',
     permission: 'integrations.read',
     phase: 5,
     group: 'dados',
@@ -92,7 +92,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'reconciliation',
     name: 'Conciliação',
-    route: null,
+    route: '/conciliacao',
     permission: 'reconciliation.read',
     phase: 6,
     group: 'inteligência',
@@ -101,7 +101,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'audits',
     name: 'Auditorias',
-    route: null,
+    route: '/auditorias',
     permission: 'audits.read',
     phase: 7,
     group: 'inteligência',
@@ -110,7 +110,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'fees',
     name: 'Taxas e cobranças',
-    route: null,
+    route: '/taxas',
     permission: 'fees.read',
     phase: 7,
     group: 'inteligência',
@@ -119,7 +119,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'leakage',
     name: 'Vazamento de receita',
-    route: null,
+    route: '/vazamento',
     permission: 'leakage.read',
     phase: 7,
     group: 'inteligência',
@@ -128,7 +128,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'contracts',
     name: 'Contratos',
-    route: null,
+    route: '/contratos',
     permission: 'contracts.read',
     phase: 8,
     group: 'fundamentação',
@@ -137,7 +137,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'documents',
     name: 'Documentos',
-    route: null,
+    route: '/documentos',
     permission: 'documents.read',
     phase: 8,
     group: 'fundamentação',
@@ -146,7 +146,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   {
     key: 'tax',
     name: 'Inteligência tributária',
-    route: null,
+    route: '/tributacao',
     permission: 'tax.read',
     phase: 8,
     group: 'fundamentação',

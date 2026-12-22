@@ -23,3 +23,6 @@ Thumbs.db
 !.vscode/extensions.json
 
 infra/docker/data/
+
+# Backups locais contêm dado de cliente: nunca versionar
+infra/backup/out/

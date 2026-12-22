@@ -149,27 +149,115 @@ export function interpretValue(value: DashValue): ValueView {
 export interface DrillLink {
   readonly route: string;
   readonly queryParams: Record<string, string>;
+  /**
+   * O que a tela de destino NÃO reproduz do recorte do número (filtro que ela não tem, lista que
+   * mostra só parte do conjunto). Ausente quando o destino reproduz o número por inteiro.
+   */
+  readonly caveat?: string;
 }
 
-const DRILL_ROUTES: Readonly<Record<string, string>> = {
-  transactions: '/transacoes',
-  financial_movements: '/movimentacoes',
+interface DrillTarget {
+  readonly route: string;
+  /**
+   * Filtro do drilldown → parâmetro de query que a tela de destino lê. Ausente = a tela usa os
+   * mesmos nomes do backend (telas do razão). Filtro fora do mapa não vai no link e entra no aviso.
+   */
+  readonly params?: Readonly<Record<string, string>>;
+  /** Filtros que vão no link mas que a lista de destino não aplica. */
+  readonly unapplied?: readonly string[];
+  /** Limite fixo do destino, independente dos filtros. */
+  readonly note?: string;
+}
+
+const SAME = (...keys: string[]): Record<string, string> => Object.fromEntries(keys.map((key) => [key, key]));
+
+/**
+ * Recurso de drilldown do backend → tela. Os nomes dos parâmetros são os que cada tela lê por
+ * `routeFilters`: `/vazamento` (FILTER_DEFAULTS de leakage.logic), `/conciliacao` e `/auditorias`
+ * (DEFAULTS das respectivas telas).
+ */
+const DRILL_TARGETS: Readonly<Record<string, DrillTarget>> = {
+  transactions: { route: '/transacoes' },
+  financial_movements: { route: '/movimentacoes' },
+  'leakage/findings': {
+    route: '/vazamento',
+    params: SAME('client_id', 'company_id', 'currency', 'date_from', 'date_to', 'stage'),
+  },
+  'reconciliation/items': {
+    route: '/conciliacao',
+    params: SAME('client_id', 'company_id', 'financial_account_id', 'status', 'currency', 'date_from', 'date_to'),
+    unapplied: ['date_from', 'date_to'],
+    note: 'A fila de revisão lista só os resultados que ainda aguardam decisão; os já revisados ficam na execução que os gerou.',
+  },
+  // A tela lista auditorias; os achados (e a soma deles) ficam dentro de cada auditoria.
+  findings: {
+    route: '/auditorias',
+    params: SAME('client_id'),
+    note: 'Os achados que compõem o número ficam dentro de cada auditoria aprovada ou encerrada; a tela não os lista de uma vez.',
+  },
+  disputes: {
+    route: '/auditorias',
+    params: { client_id: 'client_id', status: 'dispute_status' },
+  },
+};
+
+const DROPPED_LABELS: Readonly<Record<string, string>> = {
+  client_id: 'cliente',
+  company_id: 'empresa',
+  financial_account_id: 'conta financeira',
+  currency: 'moeda',
+  date_from: 'período',
+  date_to: 'período',
+  sent_from: 'período de envio',
+  sent_to: 'período de envio',
+  recovered_from: 'período da recuperação',
+  recovered_to: 'período da recuperação',
+  audit_status: 'situação da auditoria',
+  has_recovery: 'apenas contestações com recuperação',
+  status: 'situação',
+  stage: 'estágio',
 };
 
 /**
  * Link para os registros que compõem um número (BR-113). Com `currency`, o link leva só aos
- * registros daquela moeda — o total exibido na tela de destino reproduz o valor do cartão.
+ * registros daquela moeda — o total exibido na tela de destino reproduz o valor do cartão. Quando a
+ * tela de destino não tem algum filtro do número, o link vai sem ele e `caveat` diz o que faltou,
+ * para que o recorte diferente não passe por igual.
  */
 export function drillLink(drilldown: Drilldown | null | undefined, currency?: string): DrillLink | null {
-  const route = drilldown ? DRILL_ROUTES[drilldown.resource] : undefined;
-  if (!drilldown || !route) {
+  const target = drilldown ? DRILL_TARGETS[drilldown.resource] : undefined;
+  if (!drilldown || !target) {
     return null;
   }
-  const queryParams = filtersToQuery(drilldown.filters);
-  if (currency && !('currency' in queryParams)) {
-    queryParams['currency'] = currency;
+  const source = filtersToQuery(drilldown.filters);
+  if (currency && !('currency' in source)) {
+    source['currency'] = currency;
   }
-  return { route, queryParams };
+  if (!target.params) {
+    return { route: target.route, queryParams: source };
+  }
+  const queryParams: Record<string, string> = {};
+  const dropped: string[] = [];
+  for (const [key, value] of Object.entries(source)) {
+    const param = target.params[key];
+    if (param !== undefined) {
+      queryParams[param] = value;
+    }
+    if (param === undefined || target.unapplied?.includes(key)) {
+      const label = DROPPED_LABELS[key] ?? key;
+      if (!dropped.includes(label)) {
+        dropped.push(label);
+      }
+    }
+  }
+  const parts: string[] = [];
+  if (dropped.length > 0) {
+    parts.push(`A tela de destino não filtra por: ${dropped.sort((a, b) => a.localeCompare(b, 'pt-BR')).join(', ')}.`);
+  }
+  if (target.note) {
+    parts.push(target.note);
+  }
+  return parts.length > 0 ? { route: target.route, queryParams, caveat: parts.join(' ') } : { route: target.route, queryParams };
 }
 
 export interface ValueLine extends ValueView {
@@ -411,7 +499,7 @@ export const GRANULARITY_LABELS: Readonly<Record<string, string>> = {
   month: 'por mês',
 };
 
-/** Gráficos calculáveis nesta fase e a forma de desenhar cada um. */
+/** Gráficos calculáveis e a forma de desenhar cada um. */
 export const CHARTS: readonly { key: string; draw: 'bar' | 'line' | 'category'; time: boolean }[] = [
   { key: 'cash_flow', draw: 'bar', time: true },
   { key: 'gross_vs_net', draw: 'line', time: true },
@@ -420,7 +508,11 @@ export const CHARTS: readonly { key: string; draw: 'bar' | 'line' | 'category'; 
   { key: 'expenses_by_kind', draw: 'category', time: false },
   { key: 'by_client', draw: 'category', time: false },
   { key: 'by_company', draw: 'category', time: false },
+  { key: 'divergences', draw: 'bar', time: true },
+  { key: 'audits', draw: 'category', time: false },
+  { key: 'recovery', draw: 'bar', time: true },
+  { key: 'recurring_losses', draw: 'bar', time: true },
 ];
 
-/** Gráficos que dependem de fases futuras: a API os devolve indisponíveis, com o motivo. */
-export const FUTURE_CHARTS: readonly string[] = ['divergences', 'audits', 'recovery', 'recurring_losses'];
+/** Gráficos que dependem de fases futuras: a API os devolve indisponíveis, com o motivo. Hoje, nenhum. */
+export const FUTURE_CHARTS: readonly string[] = [];

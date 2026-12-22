@@ -39,8 +39,13 @@ func NewHandler(service *Service, opts HandlerOptions) *Handler {
 	return &Handler{service: service, opts: opts}
 }
 
+// maxAuthBody é o teto do corpo das rotas públicas de autenticação: são alcançáveis sem credencial
+// e recebem só e-mail, senha, token e código.
+const maxAuthBody = 16 << 10
+
 func (h *Handler) RegisterPublic(r gin.IRouter) {
 	auth := r.Group("/auth")
+	auth.Use(httpx.BodyLimit(maxAuthBody, maxAuthBody))
 	auth.POST("/login", h.login)
 	auth.POST("/mfa/verify", h.rateLimit("mfa"), h.verifyMFA)
 	auth.POST("/mfa/setup/enroll", h.rateLimit("mfa"), h.setupEnroll)

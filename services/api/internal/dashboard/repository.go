@@ -341,6 +341,16 @@ func (r *Repository) Summary(ctx context.Context, scope db.Scope, f txfilter.Fil
 				Values: []Value{}, Reason: strPtr(spec.Reason), Components: []Component{},
 			})
 		}
+		divergent, err := phase6IndicatorValues(ctx, tx, f)
+		if err != nil {
+			return err
+		}
+		indicators = append(indicators, divergent...)
+		phase7, err := phase7IndicatorValues(ctx, tx, f)
+		if err != nil {
+			return err
+		}
+		indicators = append(indicators, phase7...)
 		summary = &Summary{Indicators: indicators, Meta: buildMeta(f, over, now)}
 		return nil
 	})
@@ -562,6 +572,43 @@ func (r *Repository) Chart(ctx context.Context, scope db.Scope, key string, f tx
 			})
 			return chart, err
 		}
+	}
+	if key == divergencesChartKey {
+		var chart *Chart
+		err := r.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
+			built, _, err := phase6Chart(ctx, tx, key, f, granularity)
+			if err != nil {
+				return err
+			}
+			over, err := loadOverview(ctx, tx, f)
+			if err != nil {
+				return err
+			}
+			built.Meta = buildMeta(f, over, now)
+			chart = built
+			return nil
+		})
+		return chart, err
+	}
+	for _, candidate := range phase7Charts {
+		if candidate.Key != key {
+			continue
+		}
+		var chart *Chart
+		err := r.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
+			built, _, err := phase7Chart(ctx, tx, key, f, granularity)
+			if err != nil {
+				return err
+			}
+			over, err := loadOverview(ctx, tx, f)
+			if err != nil {
+				return err
+			}
+			built.Meta = buildMeta(f, over, now)
+			chart = built
+			return nil
+		})
+		return chart, err
 	}
 	var spec *chartSpec
 	for i := range chartSpecs {

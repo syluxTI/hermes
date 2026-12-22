@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -14,11 +15,17 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/sylux/hermes/services/api/internal/accounts"
+	"github.com/sylux/hermes/services/api/internal/audits"
+	"github.com/sylux/hermes/services/api/internal/contracts"
 	"github.com/sylux/hermes/services/api/internal/dashboard"
+	"github.com/sylux/hermes/services/api/internal/disputes"
+	"github.com/sylux/hermes/services/api/internal/documents"
 	"github.com/sylux/hermes/services/api/internal/identity"
 	"github.com/sylux/hermes/services/api/internal/ingestion"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsers"
 	"github.com/sylux/hermes/services/api/internal/ingestion/pdfocr"
+	"github.com/sylux/hermes/services/api/internal/integrations"
+	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ledger"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
@@ -31,7 +38,9 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/migrate"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
 	"github.com/sylux/hermes/services/api/internal/platform/storage"
+	"github.com/sylux/hermes/services/api/internal/reconciliation"
 	"github.com/sylux/hermes/services/api/internal/reports"
+	"github.com/sylux/hermes/services/api/internal/tax"
 	"github.com/sylux/hermes/services/api/internal/tenancy"
 )
 
@@ -113,16 +122,53 @@ func main() {
 	ingestionHandler := ingestion.NewHandler(ingestionService)
 	ingestionHandler.SetMaxRequestBytes(int64(ingestion.MaxUploadFiles)*cfg.StorageMaxSize + 1<<20)
 
+	// Raiz própria para a biblioteca de documentos: o armazenamento é endereçado por conteúdo, e o
+	// descarte de ingestão ou a expiração de relatório nunca pode alcançar o original de um documento.
+	documentStore, err := storage.New(filepath.Join(cfg.StorageRoot, "documents"), cfg.StorageMaxSize)
+	if err != nil {
+		logger.Error("armazenamento da biblioteca de documentos indisponível", slog.String("erro", err.Error()))
+		os.Exit(1)
+	}
+	documentService := documents.NewService(
+		documents.NewRepository(database, documents.RetentionPolicy{
+			FiscalYears:   cfg.RetentionFiscalYears,
+			ContractYears: cfg.RetentionContractYears,
+			PurgeEnabled:  cfg.RetentionPurgeEnabled,
+		}),
+		documentStore, queue, ingestionParser)
+	taxService := tax.NewService(tax.NewRepository(database))
+	documentHandler := documents.NewHandler(documentService, cfg.StorageMaxSize)
+	contractHandler := contracts.NewHandler(contracts.NewService(database))
+	taxHandler := tax.NewHandler(taxService)
+	reconciliationService := reconciliation.NewService(reconciliation.NewRepository(database), settings, queue)
+	reconciliationHandler := reconciliation.NewHandler(reconciliationService)
+	integrationsService := integrations.NewService(database, cipher, queue, integrations.DefaultRegistry(), settings, logger)
+	integrationsHandler := integrations.NewHandler(integrationsService, logger)
+	auditsService := audits.NewService(database, settings, queue)
+	leakageService := leakage.NewService(database, settings, queue)
+	disputesService := disputes.NewService(database)
+
 	workerDone := make(chan struct{})
 	if cfg.WorkerInline {
 		runner := jobs.NewRunner(queue, jobs.RunnerOptions{
-			Queues:      []string{reports.QueueName, ingestion.QueueName},
+			Queues:      []string{reports.QueueName, ingestion.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName},
 			Concurrency: cfg.WorkerConcurrency,
 		})
 		runner.Handle(reports.TaskType, func(ctx context.Context, job jobs.Job) error {
 			return reportService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
 		})
 		ingestionService.RegisterJobs(runner)
+		documentService.RegisterJobs(runner)
+		integrationsService.RegisterJobs(runner)
+		runner.Handle(audits.TaskType, func(ctx context.Context, job jobs.Job) error {
+			return auditsService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+		})
+		runner.Handle(leakage.TaskType, func(ctx context.Context, job jobs.Job) error {
+			return leakageService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+		})
+		runner.Handle(reconciliation.TaskType, func(ctx context.Context, job jobs.Job) error {
+			return reconciliationService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+		})
 		// As mesmas rotinas periódicas do cmd/worker: sem elas, com o worker embutido, relatório
 		// vencido não expira e ingestão ou relatório com tarefa morta fica preso.
 		housekeepingDone := make(chan struct{})
@@ -131,6 +177,14 @@ func main() {
 			housekeeping.Run(ctx, logger,
 				housekeeping.Routine{Name: "expiração de relatórios", Interval: time.Hour, Run: reportService.ExpireDue},
 				housekeeping.Routine{Name: "reconciliação de ingestões presas", Interval: time.Minute, Run: ingestionService.ReconcileStuck},
+				housekeeping.Routine{Name: "encerramento de auditorias presas", Interval: time.Minute, Run: auditsService.ReconcileStuck},
+				housekeeping.Routine{Name: "encerramento de detecções de vazamento presas", Interval: time.Minute, Run: leakageService.ReconcileStuck},
+				housekeeping.Routine{Name: "reconciliação de integrações presas", Interval: time.Minute, Run: integrationsService.ReconcileStuck},
+				housekeeping.Routine{Name: "agendamento de sincronizações", Interval: time.Minute, Run: integrationsService.ScheduleDue},
+				housekeeping.Routine{Name: "encerramento de execuções de conciliação presas", Interval: time.Minute, Run: reconciliationService.ReconcileStuck},
+				housekeeping.Routine{Name: "reconciliação de leituras de documento presas", Interval: time.Minute, Run: documentService.ReconcileStuck},
+				housekeeping.Routine{Name: "expurgo de retenção de documentos", Interval: 24 * time.Hour, Run: documentService.PurgeExpired},
+				housekeeping.Routine{Name: "expiração de regras tributárias", Interval: time.Hour, Run: taxService.DetectExpired},
 				housekeeping.Routine{Name: "reconciliação de relatórios presos", Interval: time.Minute, Run: reportService.ReconcileStuck})
 		}()
 		go func() {
@@ -206,6 +260,7 @@ func main() {
 
 	v1 := router.Group("/api/v1")
 	identityHandler.RegisterPublic(v1)
+	integrationsHandler.RegisterPublic(v1)
 
 	private := v1.Group("")
 	private.Use(identity.Authenticate(identityService))
@@ -217,6 +272,14 @@ func main() {
 	dashboardHandler.Register(private)
 	opsHandler.Register(private)
 	ingestionHandler.Register(private)
+	documentHandler.Register(private)
+	contractHandler.Register(private)
+	taxHandler.Register(private)
+	reconciliationHandler.Register(private)
+	integrationsHandler.Register(private)
+	audits.NewHandler(auditsService).Register(private)
+	disputes.NewHandler(disputesService).Register(private)
+	leakage.NewHandler(leakageService).Register(private)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,

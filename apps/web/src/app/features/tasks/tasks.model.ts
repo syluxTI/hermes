@@ -54,11 +54,20 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   'ingestion.parse': 'Leitura de arquivo importado',
   'ingestion.validate': 'Validação de importação',
   'reports.generate': 'Geração de relatório',
+  'integrations.sync': 'Sincronização de integração',
+  'integrations.webhook': 'Processamento de webhook',
+  'reconciliation.run': 'Execução de conciliação',
+  'audits.run': 'Execução de auditoria',
+  'leakage.detect': 'Detecção de vazamento',
 };
 
 const QUEUE_LABELS: Readonly<Record<string, string>> = {
   ingestion: 'Importação',
   reports: 'Relatórios',
+  integrations: 'Integrações',
+  reconciliation: 'Conciliação',
+  audits: 'Auditoria',
+  leakage: 'Vazamento',
 };
 
 export const KNOWN_TASK_TYPES: readonly string[] = Object.keys(TYPE_LABELS);

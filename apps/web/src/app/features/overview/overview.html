@@ -154,13 +154,15 @@
         </div>
       </hx-section>
 
-      <hx-section label="Dependem de fases futuras">
-        <div class="charts">
-          @for (key of futureCharts; track key) {
-            <app-dashboard-chart [chartKey]="key" />
-          }
-        </div>
-      </hx-section>
+      @if (futureCharts.length > 0) {
+        <hx-section label="Dependem de fases futuras">
+          <div class="charts">
+            @for (key of futureCharts; track key) {
+              <app-dashboard-chart [chartKey]="key" />
+            }
+          </div>
+        </hx-section>
+      }
     }
   }
 }

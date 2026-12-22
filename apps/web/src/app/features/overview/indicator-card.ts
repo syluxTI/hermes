@@ -17,7 +17,7 @@ import { IndicatorView } from './dashboard.logic';
     @switch (view.kind) {
       @case ('unavailable') {
         <hx-kpi [label]="view.label" [value]="null" [absentReason]="view.reason ?? ''" />
-        <span class="tag">indisponível nesta fase</span>
+        <span class="tag">indisponível</span>
       }
       @case ('empty') {
         <hx-kpi [label]="view.label" [value]="null" [absentReason]="view.reason ?? ''" />
@@ -30,6 +30,9 @@ import { IndicatorView } from './dashboard.logic';
               <hx-kpi [label]="view.label" [value]="value.text" [caption]="value.note" [absentReason]="value.note" />
               <span class="micro go">ver registros →</span>
             </a>
+            @if (link.caveat; as caveat) {
+              <span class="micro caveat" data-test="drill-caveat">Ao abrir os registros: {{ caveat }}</span>
+            }
           } @else {
             <hx-kpi [label]="view.label" [value]="value.text" [caption]="value.note" [absentReason]="value.note" />
           }
@@ -47,6 +50,9 @@ import { IndicatorView } from './dashboard.logic';
                   <span class="micro">{{ value.note }}</span>
                   @if (value.link; as link) {
                     <a class="micro" [routerLink]="link.route" [queryParams]="link.queryParams">ver registros →</a>
+                    @if (link.caveat; as caveat) {
+                      <span class="micro caveat">{{ caveat }}</span>
+                    }
                   }
                 </li>
               }
@@ -96,6 +102,10 @@ import { IndicatorView } from './dashboard.logic';
 
     .tag {
       align-self: flex-start;
+    }
+
+    .caveat {
+      padding: 0 var(--s-2);
     }
 
     .parts {
