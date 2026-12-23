@@ -25,6 +25,11 @@ h2 strong {
   max-width: 52ch;
 }
 
+hx-stepper {
+  display: block;
+  margin-bottom: 2px;
+}
+
 form {
   display: grid;
   gap: 14px;
@@ -32,11 +37,9 @@ form {
 }
 
 .secret {
-  margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--r-grid);
-  word-break: break-all;
   color: var(--fg);
 }
 

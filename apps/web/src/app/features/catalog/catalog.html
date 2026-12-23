@@ -160,6 +160,28 @@
   </hx-card>
 </hx-section>
 
+<hx-section label="Movimento">
+  <hx-card>
+    <p class="eyebrow">Transição de página</p>
+    <p>
+      Cortina de cinco faixas, <span class="mono">.78s</span> com defasagem de
+      <span class="mono">.055s</span> por faixa, disparada a cada troca de rota do shell. Sob
+      <span class="mono">prefers-reduced-motion</span> a duração cai para <span class="mono">0,01ms</span>.
+    </p>
+    <div class="row gap">
+      <button type="button" class="ghost compact" (click)="playCurtain()">Rodar a cortina</button>
+    </div>
+    <p class="eyebrow">Cursor</p>
+    <p>
+      Anel de <span class="mono">40px</span> com borda de 1px a 45% e ponto de <span class="mono">5px</span>, que
+      cresce para <span class="mono">84px</span> sobre elemento interativo e aceita rótulo por
+      <span class="mono">data-cursor-label</span>. Existe apenas com ponteiro fino, hover real e sem
+      <span class="mono">prefers-reduced-motion</span>; some em <span class="mono">hover: none</span>.
+    </p>
+  </hx-card>
+  <hx-curtain #curtain />
+</hx-section>
+
 <hx-section label="Superfícies e notificação">
   <hx-card>
     <div class="row">

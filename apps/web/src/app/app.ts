@@ -24,6 +24,7 @@ import { NotificationsService } from './core/notifications/notifications.service
 import { ThemeService } from './core/theme/theme.service';
 // Importações diretas, não pelo barril `./ui`: o shell está no bundle inicial e o barril
 // arrastaria a biblioteca inteira (gráficos, formulários) para fora do lazy loading.
+import { HxCurtain } from './ui/curtain';
 import { HxCursor } from './ui/cursor';
 import { HxGrain, HxVignette } from './ui/overlays';
 import { HxDrawer } from './ui/surfaces';
@@ -34,7 +35,7 @@ function pathOf(url: string): string {
 }
 
 @Component({
-  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxDrawer, HxToastHost, HxCursor],
+  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxDrawer, HxToastHost, HxCursor, HxCurtain],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -48,6 +49,7 @@ export class App {
 
   private readonly linkRow = viewChild<ElementRef<HTMLElement>>('linkRow');
   private readonly page = viewChild<ElementRef<HTMLElement>>('page');
+  private readonly curtain = viewChild<HxCurtain>('curtain');
 
   readonly principal = this.auth.principal;
   readonly isAuthenticated = this.auth.isAuthenticated;
@@ -162,6 +164,7 @@ export class App {
   }
 
   private enterPage(): void {
+    this.curtain()?.play();
     requestAnimationFrame(() => {
       const host = this.page()?.nativeElement;
       if (host) {

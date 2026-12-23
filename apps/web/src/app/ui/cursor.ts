@@ -2,7 +2,39 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRen
 
 const INTERACTIVE = 'a[href], button:not(:disabled), [role="button"], [role="tab"], [role="menuitem"], summary, label.check, label.toggle, [data-cursor]';
 const TEXTUAL = 'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, [contenteditable="true"]';
-const QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
+
+export const CURSOR_QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
+
+export const CURSOR_GEOMETRY = {
+  ring: 40,
+  grow: 84,
+  point: 5,
+  label: 9.5,
+} as const;
+
+const CURSOR_PROPERTIES: readonly (readonly [string, number])[] = [
+  ['--c-ring', CURSOR_GEOMETRY.ring],
+  ['--c-grow', CURSOR_GEOMETRY.grow],
+  ['--c-point', CURSOR_GEOMETRY.point],
+  ['--c-label', CURSOR_GEOMETRY.label],
+];
+
+export interface CursorTarget {
+  readonly textual: boolean;
+  readonly interactive: boolean;
+  readonly label: string;
+}
+
+export function cursorTarget(target: EventTarget | null): CursorTarget {
+  const element = target instanceof Element ? target : null;
+  const textual = element?.closest(TEXTUAL) ?? null;
+  const interactive = textual ? null : (element?.closest(INTERACTIVE) ?? null);
+  return {
+    textual: textual !== null,
+    interactive: interactive !== null,
+    label: interactive?.closest('[data-cursor-label]')?.getAttribute('data-cursor-label') ?? '',
+  };
+}
 
 /**
  * Cursor do Design System (PDF §6.3): anel de 40px com ponto central, que cresce para 84px sobre
@@ -44,9 +76,9 @@ const QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: n
     }
 
     .ring {
-      width: 40px;
-      height: 40px;
-      margin: -20px 0 0 -20px;
+      width: var(--c-ring);
+      height: var(--c-ring);
+      margin: calc(var(--c-ring) / -2) 0 0 calc(var(--c-ring) / -2);
       border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
       display: grid;
       place-items: center;
@@ -59,9 +91,9 @@ const QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: n
     }
 
     .point {
-      width: 5px;
-      height: 5px;
-      margin: -2.5px 0 0 -2.5px;
+      width: var(--c-point);
+      height: var(--c-point);
+      margin: calc(var(--c-point) / -2) 0 0 calc(var(--c-point) / -2);
       background: var(--fg);
       transition: opacity var(--d-color) var(--ease);
     }
@@ -72,9 +104,9 @@ const QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: n
     }
 
     :host(.grow) .ring {
-      width: 84px;
-      height: 84px;
-      margin: -42px 0 0 -42px;
+      width: var(--c-grow);
+      height: var(--c-grow);
+      margin: calc(var(--c-grow) / -2) 0 0 calc(var(--c-grow) / -2);
       border-color: color-mix(in srgb, var(--fg) 30%, transparent);
     }
 
@@ -90,7 +122,7 @@ const QUERY = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: n
 
     .tip {
       font-family: 'Chakra Petch', 'Inter', sans-serif;
-      font-size: 9.5px;
+      font-size: var(--c-label);
       font-weight: 500;
       letter-spacing: 0.2em;
       text-transform: uppercase;
@@ -135,12 +167,9 @@ export class HxCursor implements OnDestroy {
     }
     const classes = this.host.nativeElement.classList;
     classes.add('seen');
-    const target = event.target instanceof Element ? event.target : null;
-    const textual = target?.closest(TEXTUAL) ?? null;
-    const interactive = textual ? null : (target?.closest(INTERACTIVE) ?? null);
-    const label = interactive?.closest('[data-cursor-label]')?.getAttribute('data-cursor-label') ?? '';
-    classes.toggle('text', textual !== null);
-    classes.toggle('grow', interactive !== null);
+    const { textual, interactive, label } = cursorTarget(event.target);
+    classes.toggle('text', textual);
+    classes.toggle('grow', interactive);
     classes.toggle('labelled', label !== '');
     if (this.tip().nativeElement.textContent !== label) {
       this.tip().nativeElement.textContent = label;
@@ -169,10 +198,14 @@ export class HxCursor implements OnDestroy {
 
   constructor() {
     afterNextRender(() => {
+      const style = this.host.nativeElement.style;
+      for (const [name, value] of CURSOR_PROPERTIES) {
+        style.setProperty(name, `${value}px`);
+      }
       if (typeof matchMedia !== 'function') {
         return;
       }
-      this.media = matchMedia(QUERY);
+      this.media = matchMedia(CURSOR_QUERY);
       this.media.addEventListener('change', this.onMedia);
       this.toggle();
     });

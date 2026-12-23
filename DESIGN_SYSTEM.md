@@ -249,7 +249,7 @@ Revisão visual em `/catalogo`, que renderiza a biblioteca inteira e permite alt
 |---|---|
 | DatePicker, ColumnMapper, EvidenceList, Timeline, Chart, Breadcrumb | Dependem da forma do dado das Fases 4 a 7. Construí-los agora seria desenhar contra requisito imaginado |
 | Three.js | Nenhuma superfície pontual justifica ~600 KB hoje; R-09 adverte contra custo em dashboard denso |
-| Cursor custom de 34–52px (PDF §6.3) | Não implementado |
+| Cursor custom de 34–52px (PDF §6.3) | **Implementado** (`HxCursor`). Geometria em `CURSOR_GEOMETRY`, publicada no host como `--c-ring`, `--c-grow`, `--c-point` e `--c-label`; ativo só sob `(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)` |
 
 `HxMoney` recebe o valor como **string**, nunca `number`: a precisão decimal é requisito financeiro (R-08) e `formatDecimalString` é testado com valor acima de `Number.MAX_SAFE_INTEGER`.
 

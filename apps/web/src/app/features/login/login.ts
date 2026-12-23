@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -7,13 +7,17 @@ import { ParticleField } from '../../shared/particle-field/particle-field';
 import { problemOf } from '../../core/api/problem';
 import { Problem, isMfaChallenge, isMfaSetupChallenge } from '../../core/auth/auth.models';
 import { drawRecoveryCard } from '../../shared/recovery-card/recovery-card';
+import { HxCopy } from '../../ui/display';
 import { HxField } from '../../ui/forms';
+import { HxStepper } from '../../ui/flow';
+import { HxError, HxSkeleton } from '../../ui/states';
+import { HxCard } from '../../ui/structure';
 
 type Step = 'credentials' | 'setup' | 'verify' | 'codes';
 
 @Component({
   selector: 'app-login',
-  imports: [HxField, ParticleField],
+  imports: [HxCard, HxCopy, HxError, HxField, HxSkeleton, HxStepper, ParticleField],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -31,6 +35,29 @@ export class Login {
   readonly password = signal('');
   readonly code = signal('');
   readonly saved = signal(false);
+
+  readonly steps = computed<readonly string[]>(() =>
+    this.step() === 'setup'
+      ? ['Credenciais', 'Matrícula do MFA']
+      : this.step() === 'codes'
+        ? ['Credenciais', 'Códigos de recuperação']
+        : ['Credenciais', 'Segundo fator'],
+  );
+
+  readonly stepIndex = computed(() => (this.step() === 'credentials' ? 0 : 1));
+
+  readonly errorTitle = computed(() => {
+    switch (this.step()) {
+      case 'setup':
+        return 'Não foi possível ativar o segundo fator';
+      case 'verify':
+        return 'Não foi possível confirmar o código';
+      case 'codes':
+        return 'Não foi possível concluir o acesso';
+      default:
+        return 'Não foi possível entrar';
+    }
+  });
 
   private setupToken: string | null = null;
   private mfaToken: string | null = null;
@@ -104,14 +131,18 @@ export class Login {
       return;
     }
     this.loading.set(true);
+    this.secret.set(null);
+    this.step.set('setup');
     this.auth.enrollWithSetupToken(this.setupToken).subscribe({
       next: (result) => {
         this.loading.set(false);
         this.secret.set(result.secret);
         this.recoveryCodes.set(result.recovery_codes);
-        this.step.set('setup');
       },
-      error: (error) => this.fail(error),
+      error: (error) => {
+        this.step.set('credentials');
+        this.fail(error);
+      },
     });
   }
 

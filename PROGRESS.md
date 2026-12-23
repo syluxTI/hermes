@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12; CI ainda não executou; `-race` nunca rodou |
+| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12; **CI executando pela primeira vez** no PR #2, inclusive `-race` e o ensaio de backup |
 
 ---
 
@@ -187,7 +187,9 @@ A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.
 
 | Pendência | Observação |
 |---|---|
-| Transição de página em cortina | Na Fase 4 `enterPage` foi ligado ao router (fade com deslocamento); a cortina de cinco faixas do PDF §6.2 não foi feita |
+| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo` |
+| ~~Login e clientes nos componentes novos~~ | **Resolvida em 23/12/2026**: clientes já estava migrado desde o `big-update`; o login passou a `hx-card` + `hx-stepper` + `hx-field` + `hx-copy` + `hx-error`, com o tratamento de `:-webkit-autofill` travado por teste |
+| ~~Cursor custom de 34–52px~~ | **Resolvida em 23/12/2026**: a geometria virou `CURSOR_GEOMETRY` publicada como variáveis CSS, com teste conferindo as faixas do PDF §6.3 e o desligamento sob `hover: none` e `prefers-reduced-motion` |
 
 
 ---

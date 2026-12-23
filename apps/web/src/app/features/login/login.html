@@ -1,8 +1,10 @@
 <app-particle-field />
 
 <main class="auth">
-  <section class="panel surface">
+  <hx-card class="panel" [attr.aria-busy]="loading()">
     <p class="eyebrow">Sylux Technologies · Hermes</p>
+
+    <hx-stepper [steps]="steps()" [current]="stepIndex()" />
 
     @if (step() === 'credentials') {
       <h2>Inteligência financeira <strong>auditável</strong>.</h2>
@@ -12,8 +14,8 @@
         <hx-field label="E-mail corporativo" name="email" type="email" autocomplete="username" [(value)]="email" />
         <hx-field label="Senha" name="password" type="password" autocomplete="current-password" [(value)]="password" />
 
-        @if (error()) {
-          <p class="alert" role="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
         <button class="primary" type="submit" [disabled]="loading() || !email() || !password()">
@@ -27,7 +29,13 @@
       <p class="lead">Seu papel exige MFA. Cadastre o segredo abaixo no aplicativo autenticador e confirme com o código gerado.</p>
 
       <p class="eyebrow">Segredo TOTP</p>
-      <p class="mono secret">{{ secret() }}</p>
+      <div class="secret">
+        @if (secret(); as totp) {
+          <hx-copy [value]="totp" label="Copiar o segredo TOTP" />
+        } @else {
+          <hx-skeleton [count]="1" [height]="16" />
+        }
+      </div>
 
       <p class="eyebrow">Códigos de recuperação · uso único</p>
       <ul class="codes mono">
@@ -40,8 +48,8 @@
       <form (submit)="submitCode($event)">
         <hx-field label="Código de 6 dígitos" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />
 
-        @if (error()) {
-          <p class="alert" role="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
         <button class="primary" type="submit" [disabled]="loading() || !code()">
@@ -72,8 +80,8 @@
         <p class="note saved">Imagem baixada. Confira o arquivo antes de continuar.</p>
       }
 
-      @if (error()) {
-        <p class="alert" role="alert">{{ error() }}</p>
+      @if (error(); as detail) {
+        <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
       }
 
       <button class="primary" type="button" [disabled]="loading()" (click)="continueToApp()">
@@ -88,8 +96,8 @@
       <form (submit)="submitCode($event)">
         <hx-field label="Código" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />
 
-        @if (error()) {
-          <p class="alert" role="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
         <button class="primary" type="submit" [disabled]="loading() || !code()">
@@ -97,7 +105,7 @@
         </button>
       </form>
     }
-  </section>
+  </hx-card>
 
   <footer class="mono">© 2026 Sylux Technologies</footer>
 </main>
