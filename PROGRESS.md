@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12. **CI executado pela primeira vez**: Backend Go (com `-race` e ensaio de backup), Imagens Docker e Varredura de segredos **passaram** |
+| 10 — Produção | **`development` no ar e verificado** | Deploy executado e conferido de fora em 23/12; `readyz` **ready** na migração `0029`. **CI verde nos cinco jobs**, inclusive `-race`, ensaio de backup e vulnerabilidades. `staging` e `production` seguem sem serviços |
 
 ---
 
@@ -543,6 +543,58 @@ O levantamento mostrou que a ingestão **não era genérica**: alvo travado por 
 **Frontend:** botão "Importar" reutilizável nas telas de Clientes, Empresas e Contas, levando ao assistente com o destino já escolhido e voltando à tela de origem. O assistente ficou ciente do destino: seletor de valor e sentido some no cadastro, tipo padrão de conta aparece em contas, e a grade de conferência mostra nome, documento e enquadramento em vez de data, descrição e valor.
 
 **Deixado para a segunda leva, de propósito:** contratos, cláusulas, perfis tributários, regras tributárias e usuários — cada um precisa apenas de um descritor novo. E **atualizar cadastro existente por arquivo não foi feito**: hoje a importação só cria, e chave natural que já existe vira duplicata, nunca `UPDATE`. Mesclar exigiria decidir precedência campo a campo e trilha de antes e depois — decisão de produto, não de pipeline.
+
+### Deploy em `development` executado e verificado — 23/12/2026
+
+Era a pendência mais antiga da Fase 10: "nenhum deploy foi feito". Deixou de ser.
+
+**O deploy encontrou dois defeitos que nenhum teste pegaria**, ambos corrigidos no código e registrados em [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md):
+
+| # | Sintoma | Causa | Correção |
+|---|---|---|---|
+| 1 | API responde **502** logo após subir | As imagens rodam como usuário não-root (uid 10001) e o volume da Railway é montado como root; `mkdir` no diretório de armazenamento é negado. **`chown` em tempo de build não resolve** — o ponto de montagem substitui o que o build criou. A aplicação se recusa a subir, o que é correto: sem armazenamento ela não opera | Entrypoint que roda como root só para criar o diretório e ajustar o dono, e troca para uid 10001 antes de executar o binário (`su-exec` no Alpine da API, `setpriv` no Debian do worker). O processo segue rodando como não-root |
+| 2 | `/version` dizia `build: 9038001b2d0d` enquanto `schema_expected` ainda era `0008` — **deploy rotulado com um commit que não continha** | O rótulo entra na imagem por `ARG` em tempo de build. Alterar a variável do serviço **não reconstrói**: a Railway redistribui a imagem existente com o ambiente novo | Ordem obrigatória: definir `BUILD_VERSION` **antes** do `railway up`, e conferir que `build` e `schema_expected` sejam coerentes entre si antes de declarar o deploy concluído |
+
+**Verificação real de disponibilidade, obtida de fora da Railway**, como a regra sem exceção do runbook exige:
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0029`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 9baa393073fb`, `schema_expected 0029`, `engine_version 1.0.0`, `ruleset_version 2026.12.1` — rótulo e esquema coerentes |
+| `GET /` do `hermes-web` | **200** |
+| `GET /api/v1/auth/me` pelo proxy do web | **401** — a API responde pelo proxy e exige autenticação |
+| `GET /metrics` sem token | **404** — rota desligada por não haver `HERMES_METRICS_TOKEN`; nunca 200 |
+
+As **22 migrações pendentes** (`0008` a `0029`) foram aplicadas na nuvem pelo `hermesctl` do contêiner em execução, uma a uma, sem erro.
+
+### CI verde nos cinco jobs
+
+| Job | Resultado |
+|---|---|
+| Backend Go — fmt, vet, build, migrações, **`-race`**, **ensaio de backup com restauração** | **passou (4m43s)** |
+| Frontend Angular — tipos, testes, build com orçamento, varredura de segredos do bundle, `npm audit` | **passou (54s)** |
+| Imagens Docker — API, worker e frontend, mais varredura da imagem | **passou (2m18s)** |
+| Varredura de segredos versionados | **passou** |
+| **Vulnerabilidades conhecidas (Go)** | **passou** — era o último vermelho |
+
+As quatro vulnerabilidades alcançáveis foram corrigidas por atualização de dependência: `jackc/pgx/v5` 5.7.2 → 5.9.2 (injeção de SQL por confusão de placeholder com literal em *dollar-quoting*), `golang-jwt/jwt/v5` 5.2.1 → 5.2.2 (alocação excessiva ao analisar cabeçalho), `redis/go-redis/v9` 9.7.0 → 9.7.3 (respostas fora de ordem quando `CLIENT SETINFO` expira) e `golang.org/x/net` 0.62.0 → 0.64.0. `govulncheck` passou a responder **"No vulnerabilities found"**.
+
+### Validação em navegador contra a API real
+
+Era a lacuna declarada mais ampla: nenhuma tela das Fases 4 a 9 jamais havia sido aberta autenticada. Feita em 23/12/2026 contra a pilha local real (API em `0029`, `readyz` ready), com usuário de verdade:
+
+| Tela | O que foi confirmado |
+|---|---|
+| Visão geral | Estado vazio honesto: "Nenhum indicador é exibido antes de existir registro real com origem identificada. Zero não é mostrado no lugar de dado ausente" (BR-110) |
+| Transações | Clientes reais na lista; "Nenhuma transação foi importada ou lançada ainda" |
+| Integrações | A tela **declara a própria limitação**: "IMPLEMENTADO, NÃO VALIDADO COM CREDENCIAL REAL" |
+| Assistente | IA disponível, provedor `anthropic`, modelo `claude-sonnet-5-5` |
+| Auditorias | "O Hermes não envia contestações. O envio é feito por uma pessoa, fora do sistema, e apenas registrado aqui" |
+| Dois temas | Ink ↔ Paper trocam **só cor, nunca forma**; cursor custom com estado "grow" funcionando |
+| Console | **Zero erros** em toda a travessia |
+
+**Ressalva mantida:** a travessia usou papel `viewer`, de leitura. As escritas pela interface — criar, editar, importar, confirmar — continuam cobertas apenas por teste automatizado, não por navegador.
 
 ### Escopo novo pedido pelo produto em 23/12/2026
 
