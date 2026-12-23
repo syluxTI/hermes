@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/sylux/hermes/services/api/internal/ingestion/entity"
 	"github.com/sylux/hermes/services/api/internal/ingestion/model"
 	"github.com/sylux/hermes/services/api/internal/ingestion/normalize"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsed"
@@ -325,9 +326,13 @@ func (s *Service) afterParse(rec *record, file *parsed.File) (next, reason strin
 
 // bestSuggestion sugere o mapeamento da tabela mais provável: a completa de maior confiança.
 func bestSuggestion(file *parsed.File, target model.Target) *model.Suggestion {
+	descriptor := descriptorFor(target)
 	var best *model.Suggestion
 	for index, table := range file.Tables {
 		suggestion := normalize.Suggest(table, target)
+		if descriptor != nil {
+			suggestion = descriptor.Suggest(table)
+		}
 		suggestion.Mapping.Table = index
 		if suggestion.Mapping.DecimalStyle == "" && (file.Format == parsed.FormatXLSX || file.Format == parsed.FormatXLS) {
 			suggestion.Mapping.DecimalStyle = "us"
@@ -384,6 +389,7 @@ type stagingRow struct {
 	normalized string
 	issues     []model.Issue
 	identity   *model.Identity
+	entity     *entity.Record
 	failed     bool
 	duplicate  bool
 	dupRow     *int
@@ -452,10 +458,14 @@ func cleanCell(value string) string {
 	return strings.ReplaceAll(value, "\x00", "")
 }
 
-func tabularRaw(table parsed.Table, tableIndex, index, rowNumber int, headers []string) map[string]any {
+func tabularRaw(table parsed.Table, tableIndex, index, rowNumber int, headers []string,
+	redactions map[int]func(string) string) map[string]any {
 	cells := make([]string, len(table.Rows[index]))
 	for i, cell := range table.Rows[index] {
 		cells[i] = cleanCell(cell)
+		if redact := redactions[i]; redact != nil {
+			cells[i] = redact(cells[i])
+		}
 	}
 	source := map[string]any{"table_index": tableIndex, "table_name": cleanCell(table.Name), "row_number": rowNumber, "row_index": index}
 	if table.Page > 0 {
@@ -543,7 +553,7 @@ func buildStaging(rec *record, file *parsed.File, opts normalize.Options) ([]sta
 			number = index + 1
 		}
 		n, issues := normalize.Row(table.Rows[index], m, opts)
-		if err := b.add(m.Table, number, tabularRaw(table, m.Table, index, number, headers), n, issues); err != nil {
+		if err := b.add(m.Table, number, tabularRaw(table, m.Table, index, number, headers, nil), n, issues); err != nil {
 			return nil, err
 		}
 	}
@@ -684,6 +694,7 @@ type stagingItem struct {
 	IdempotencyKey *string         `json:"idempotency_key"`
 	DupTx          *uuid.UUID      `json:"dup_tx"`
 	DupMov         *uuid.UUID      `json:"dup_mov"`
+	DupEntity      *uuid.UUID      `json:"dup_entity"`
 	DupRow         *int            `json:"dup_row"`
 }
 
@@ -708,9 +719,12 @@ func insertStaging(ctx context.Context, tx pgx.Tx, rec *record, rows []stagingRo
 			if row.identity != nil {
 				item.SourceRecordID, item.IdempotencyKey = &row.identity.SourceRecordID, &row.identity.IdempotencyKey
 			}
-			if isStatement {
+			switch {
+			case entity.Known(rec.Target):
+				item.DupEntity = row.dupID
+			case isStatement:
 				item.DupMov = row.dupID
-			} else {
+			default:
 				item.DupTx = row.dupID
 			}
 			items = append(items, item)
@@ -722,12 +736,14 @@ func insertStaging(ctx context.Context, tx pgx.Tx, rec *record, rows []stagingRo
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO staging_records (client_id, ingestion_id, attempt, row_number, table_index, raw_payload,
 				normalized, validation_status, validation_errors, source_record_id, idempotency_key,
-				duplicate_of_transaction_id, duplicate_of_movement_id, duplicate_of_row_number)
+				duplicate_of_transaction_id, duplicate_of_movement_id, duplicate_of_entity_id,
+				duplicate_of_row_number)
 			 SELECT $2, $3, $4, x.row_number, x.table_index, x.raw_payload, x.normalized, x.validation_status,
-				x.validation_errors, x.source_record_id, x.idempotency_key, x.dup_tx, x.dup_mov, x.dup_row
+				x.validation_errors, x.source_record_id, x.idempotency_key, x.dup_tx, x.dup_mov, x.dup_entity,
+				x.dup_row
 			 FROM jsonb_to_recordset($1::jsonb) AS x(row_number int, table_index int, raw_payload jsonb,
 				normalized jsonb, validation_status text, validation_errors jsonb, source_record_id text,
-				idempotency_key text, dup_tx uuid, dup_mov uuid, dup_row int)`,
+				idempotency_key text, dup_tx uuid, dup_mov uuid, dup_entity uuid, dup_row int)`,
 			string(body), rec.ClientID, rec.ID, rec.Attempt); err != nil {
 			return err
 		}
@@ -778,13 +794,26 @@ func (s *Service) handleValidate(ctx context.Context, job jobs.Job) error {
 			return err
 		}
 	}
-	opts, err := s.normalizeOptions(ctx, scope, rec)
-	if err != nil {
-		return err
-	}
-	rows, err := buildStaging(rec, file, opts)
-	if err != nil {
-		return jobs.Permanent(err)
+	descriptor := descriptorFor(rec.Target)
+	var rows []stagingRow
+	if descriptor != nil {
+		entityOpts, err := s.entityOptions(ctx, scope, rec)
+		if err != nil {
+			return err
+		}
+		rows, err = buildEntityStaging(rec, descriptor, file, entityOpts)
+		if err != nil {
+			return jobs.Permanent(err)
+		}
+	} else {
+		opts, err := s.normalizeOptions(ctx, scope, rec)
+		if err != nil {
+			return err
+		}
+		rows, err = buildStaging(rec, file, opts)
+		if err != nil {
+			return jobs.Permanent(err)
+		}
 	}
 	tabular := isTabular(string(file.Format))
 	file = nil
@@ -802,39 +831,50 @@ func (s *Service) handleValidate(ctx context.Context, job jobs.Job) error {
 			return nil
 		}
 
-		// Segundo nível de duplicidade: o que já está promovido no núcleo com a mesma identidade.
-		ids := make([]string, 0, len(rows))
-		for i := range rows {
-			if rows[i].identity != nil && !rows[i].duplicate {
-				ids = append(ids, rows[i].identity.SourceRecordID)
-			}
-		}
-		existing, err := existingInCore(ctx, tx, current, system, ids)
-		if err != nil {
-			return err
-		}
 		var valid, warning, failed, duplicate, conflicting int
-		for i := range rows {
-			row := &rows[i]
-			if row.identity != nil && !row.duplicate {
-				if found, ok := existing[row.identity.SourceRecordID]; ok {
-					id := found.id
-					row.dupID = &id
-					if strings.HasPrefix(row.identity.SourceRecordID, "id:") && !found.sameContent(row) {
-						// Mesmo id externo, outro lançamento: nem duplicata silenciosa, nem promoção.
-						row.failed = true
-						conflicting++
-						row.issues = append(row.issues, conflictIssue(current.Target, tabular, row.identity.SourceRecordID))
-					} else {
-						row.duplicate = true
-						row.issues = append(row.issues, model.Issue{
-							Code: model.CodeDuplicateInLedger, Severity: model.SeverityError,
-							Message: "Este lançamento já foi importado antes para o mesmo destino e não será promovido de novo.",
-						})
-					}
+		if descriptor != nil {
+			if err := resolveEntityRows(ctx, tx, descriptor, current.ClientID, rows); err != nil {
+				return err
+			}
+		} else {
+			// Segundo nível de duplicidade: o que já está promovido no núcleo com a mesma identidade.
+			ids := make([]string, 0, len(rows))
+			for i := range rows {
+				if rows[i].identity != nil && !rows[i].duplicate {
+					ids = append(ids, rows[i].identity.SourceRecordID)
 				}
 			}
-			switch row.status() {
+			existing, err := existingInCore(ctx, tx, current, system, ids)
+			if err != nil {
+				return err
+			}
+			for i := range rows {
+				row := &rows[i]
+				if row.identity == nil || row.duplicate {
+					continue
+				}
+				found, ok := existing[row.identity.SourceRecordID]
+				if !ok {
+					continue
+				}
+				id := found.id
+				row.dupID = &id
+				if strings.HasPrefix(row.identity.SourceRecordID, "id:") && !found.sameContent(row) {
+					// Mesmo id externo, outro lançamento: nem duplicata silenciosa, nem promoção.
+					row.failed = true
+					conflicting++
+					row.issues = append(row.issues, conflictIssue(current.Target, tabular, row.identity.SourceRecordID))
+				} else {
+					row.duplicate = true
+					row.issues = append(row.issues, model.Issue{
+						Code: model.CodeDuplicateInLedger, Severity: model.SeverityError,
+						Message: "Este lançamento já foi importado antes para o mesmo destino e não será promovido de novo.",
+					})
+				}
+			}
+		}
+		for i := range rows {
+			switch rows[i].status() {
 			case RowValid:
 				valid++
 			case RowWarning:
@@ -856,7 +896,11 @@ func (s *Service) handleValidate(ctx context.Context, job jobs.Job) error {
 		status, reason := StatusStaged, ""
 		if valid+warning == 0 {
 			status = StatusRejected
+			if descriptor != nil {
+				reason = entityRejectionReason(descriptor, len(rows), failed, duplicate)
+			}
 			switch {
+			case descriptor != nil:
 			case len(rows) == 0:
 				reason = "O arquivo não tem nenhuma linha de dados."
 			case failed == 0:

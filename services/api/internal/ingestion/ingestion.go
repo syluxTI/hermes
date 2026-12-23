@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sylux/hermes/services/api/internal/ingestion/entity"
 	"github.com/sylux/hermes/services/api/internal/ingestion/model"
 	"github.com/sylux/hermes/services/api/internal/ingestion/normalize"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsed"
@@ -64,8 +65,16 @@ const MaxUploadFiles = 20
 
 var (
 	// ErrNotFound indica ingestão, empresa ou conta inexistente ou fora do escopo do usuário.
-	ErrNotFound = errors.New("recurso inexistente ou fora do escopo")
+	ErrNotFound       = errors.New("recurso inexistente ou fora do escopo")
+	ErrForbiddenScope = errors.New("a importação deste cadastro exige escopo irrestrito de clientes")
 )
+
+type PermissionError struct {
+	Permission string
+	Detail     string
+}
+
+func (e *PermissionError) Error() string { return e.Detail }
 
 // StateError é uma transição que o estado atual da ingestão não permite (HTTP 409).
 type StateError struct {
@@ -269,12 +278,13 @@ type CommitInput struct {
 
 // CommitResult é o resultado da promoção.
 type CommitResult struct {
-	Ingestion         Ingestion  `json:"ingestion"`
-	Promoted          int        `json:"promoted"`
-	SkippedDuplicates int        `json:"skipped_duplicates"`
-	SkippedInvalid    int        `json:"skipped_invalid"`
-	SkippedWarnings   int        `json:"skipped_warnings"`
-	BankStatementID   *uuid.UUID `json:"bank_statement_id"`
+	Ingestion         Ingestion   `json:"ingestion"`
+	Promoted          int         `json:"promoted"`
+	SkippedDuplicates int         `json:"skipped_duplicates"`
+	SkippedInvalid    int         `json:"skipped_invalid"`
+	SkippedWarnings   int         `json:"skipped_warnings"`
+	BankStatementID   *uuid.UUID  `json:"bank_statement_id"`
+	EntityIDs         []uuid.UUID `json:"entity_ids,omitempty"`
 }
 
 // ListFilter reúne os filtros da listagem de ingestões.
@@ -298,5 +308,5 @@ var validRowStatuses = map[string]bool{
 }
 
 func validTarget(t model.Target) bool {
-	return t == model.TargetBankStatement || t == model.TargetTransactions
+	return t == model.TargetBankStatement || t == model.TargetTransactions || entity.Known(t)
 }

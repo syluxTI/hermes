@@ -526,6 +526,24 @@ A prova exigida existe como teste: `TestCredencialNaoVazaEmRespostaNemNaTrilha` 
 
 **Uma trava foi removida com justificativa:** `config.Load()` abortava o boot em `production` sem `HERMES_RESEND_API_KEY`, embora **não exista cliente de e-mail no repositório** — `MailAPIKey` não é consumido por nenhum código fora do `config.go`. Com a chave podendo vir do cofre, essa trava passaria a derrubar instalação legítima. A chave segue sendo lida como reserva.
 
+### Importação genérica de cadastro — segunda metade do escopo novo
+
+O levantamento mostrou que a ingestão **não era genérica**: alvo travado por `CHECK` no banco, vocabulário de 26 campos financeiros, registro canônico financeiro e promotor escrevendo em tabelas fixas. Das 17 entidades com formulário de digitação, só transações e extratos tinham importação.
+
+**Migração 0029** abre `ingestions.target` para `clients`, `companies` e `financial_accounts`, recria `ingestions_statement_needs_account` deixando explícito que a exigência de conta vale **só** para extrato, e acrescenta a `staging_records` os ponteiros `promoted_entity_type`, `promoted_entity_id` e `duplicate_of_entity_id`. O `CHECK staging_records_promoted_needs_raw` foi recriado para **cobrir também a entidade**: nenhum cadastro promovido pode existir sem `raw_record_id` — a prova de origem passa a ser inegociável no nível do banco, não da aplicação.
+
+**Abstração de destino** (`internal/ingestion/entity/`): um descritor por entidade reúne vocabulário canônico próprio, sugestão de mapeamento por cabeçalho, validador de linha, chave natural, deduplicação contra a própria tabela, promotor e campos sensíveis. O registro canônico deixou de ser `model.Normalized` e passou a ser `entity.Record`.
+
+**Nenhuma regra de negócio foi reescrita.** Os descritores chamam os validadores reais do cadastro, exportados em `tenancy/rules.go` e `accounts/rules.go` — CNPJ numérico e alfanumérico, situação, regime tributário, CNAE, UF, CEP, contato, tipo e número de conta. Se a regra mudar no formulário, muda na importação junto. Consequência verificada por teste: **regime tributário nunca é presumido** — coluna ausente ou texto ilegível viram `undefined` com aviso, como a Seção 13 exige.
+
+**Tensão entre prova documental e sigilo, resolvida.** O número da conta não pode ficar em claro em repouso, mas o `raw_record` é a cópia da linha. A célula sensível entra **mascarada** no staging e no `raw_record`; o valor é cifrado na validação e só decifrado no `INSERT`. A prova documental continua sendo o arquivo original endereçado por conteúdo, apontado pelo `file_checksum_sha256`. Há teste conferindo que o número não aparece em nenhum dos três lugares.
+
+**Permissão dupla:** importar cadastro exige `ingestion.import` **e** a permissão de escrita da entidade (`clients.write`, `companies.write`, `accounts.write`). Nenhuma permissão nova foi criada — o papel `analyst`, que tem `accounts.write` mas não as outras duas, importa contas e não importa clientes nem empresas, exatamente como já acontece nos formulários. A checagem foi estendida nesta sessão também a `saveMapping` e `validate`, que o agente havia deixado só em `upload` e `commit`.
+
+**Frontend:** botão "Importar" reutilizável nas telas de Clientes, Empresas e Contas, levando ao assistente com o destino já escolhido e voltando à tela de origem. O assistente ficou ciente do destino: seletor de valor e sentido some no cadastro, tipo padrão de conta aparece em contas, e a grade de conferência mostra nome, documento e enquadramento em vez de data, descrição e valor.
+
+**Deixado para a segunda leva, de propósito:** contratos, cláusulas, perfis tributários, regras tributárias e usuários — cada um precisa apenas de um descritor novo. E **atualizar cadastro existente por arquivo não foi feito**: hoje a importação só cria, e chave natural que já existe vira duplicata, nunca `UPDATE`. Mesclar exigiria decidir precedência campo a campo e trilha de antes e depois — decisão de produto, não de pipeline.
+
 ### Escopo novo pedido pelo produto em 23/12/2026
 
 Duas adições registradas para rastreabilidade, por não constarem do prompt original nem dos oito documentos mestres:

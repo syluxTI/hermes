@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/sylux/hermes/services/api/internal/ingestion/entity"
 	"github.com/sylux/hermes/services/api/internal/ingestion/model"
 	"github.com/sylux/hermes/services/api/internal/ingestion/normalize"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsed"
@@ -57,6 +58,7 @@ type Service struct {
 	queue    Queue
 	parser   parsed.Parser
 	settings Settings
+	sealer   entity.Sealer
 	logger   *slog.Logger
 
 	// commitHook existe para os testes forçarem falha no meio da promoção.
@@ -67,6 +69,11 @@ type Service struct {
 // ser nil, caso em que valem os padrões do catálogo de configurações.
 func NewService(repo *Repository, store Storage, queue Queue, parser parsed.Parser, settings Settings) *Service {
 	return &Service{repo: repo, storage: store, queue: queue, parser: parser, settings: settings, logger: slog.Default()}
+}
+
+func (s *Service) UseSealer(sealer entity.Sealer) *Service {
+	s.sealer = sealer
+	return s
 }
 
 // UploadFile é um arquivo recebido no upload.
@@ -145,10 +152,14 @@ func resolveDestination(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, acc
 // Cada arquivo tem resultado próprio: um arquivo recusado ou repetido não derruba os demais.
 func (s *Service) Upload(ctx context.Context, scope db.Scope, audit ops.Entry, in UploadInput) ([]UploadResult, error) {
 	if !validTarget(in.Target) {
-		return nil, invalid("Destino de importação inválido: use bank_statement ou transactions", "target", "invalid_value")
+		return nil, invalid("Destino de importação inválido: use bank_statement, transactions, clients, companies "+
+			"ou financial_accounts", "target", "invalid_value")
 	}
 	if in.Target == model.TargetBankStatement && in.FinancialAccountID == nil {
 		return nil, invalid("Extrato bancário exige a conta financeira de destino", "financial_account_id", "required")
+	}
+	if descriptor := descriptorFor(in.Target); descriptor != nil && descriptor.RequiresUnrestrictedScope() && !scope.All {
+		return nil, ErrForbiddenScope
 	}
 	if len(in.Files) == 0 {
 		return nil, invalid("Envie ao menos um arquivo no campo files", "files", "required")
@@ -470,6 +481,7 @@ func (s *Service) Preview(ctx context.Context, scope db.Scope, id uuid.UUID) (*P
 	case StatusDiscarded:
 		return nil, stateError("A importação foi descartada")
 	}
+	descriptor := descriptorFor(rec.Target)
 	out := &Preview{
 		Ingestion:   rec.Ingestion,
 		Tables:      []PreviewTable{},
@@ -478,6 +490,9 @@ func (s *Service) Preview(ctx context.Context, scope db.Scope, id uuid.UUID) (*P
 		Mapping:     rec.mapping,
 		Fields:      normalize.Fields(rec.Target),
 		AmountModes: []Option{},
+	}
+	if descriptor != nil {
+		out.Fields = descriptor.Fields()
 	}
 	if !isTabular(rec.DetectedFormat) {
 		// OFX não tem mapeamento: os campos já são estruturados.
@@ -488,8 +503,10 @@ func (s *Service) Preview(ctx context.Context, scope db.Scope, id uuid.UUID) (*P
 		}
 		return out, nil
 	}
-	for _, mode := range normalize.AmountModes(rec.Target) {
-		out.AmountModes = append(out.AmountModes, Option{Key: string(mode.Key), Label: mode.Label})
+	if descriptor == nil {
+		for _, mode := range normalize.AmountModes(rec.Target) {
+			out.AmountModes = append(out.AmountModes, Option{Key: string(mode.Key), Label: mode.Label})
+		}
 	}
 	file, err := s.loadParsed(ctx, scope, rec)
 	if err != nil {
@@ -534,8 +551,12 @@ func prepareMapping(m model.Mapping, file *parsed.File, target model.Target) (mo
 	if m.DecimalStyle == "" && (file.Format == parsed.FormatXLSX || file.Format == parsed.FormatXLS) {
 		m.DecimalStyle = "us"
 	}
+	found := normalize.CheckMapping(m, file.Tables[m.Table], target)
+	if descriptor := descriptorFor(target); descriptor != nil {
+		found = descriptor.CheckMapping(m, file.Tables[m.Table])
+	}
 	var errs []model.Issue
-	for _, issue := range normalize.CheckMapping(m, file.Tables[m.Table], target) {
+	for _, issue := range found {
 		if issue.Severity == model.SeverityError {
 			errs = append(errs, issue)
 		}

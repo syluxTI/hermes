@@ -115,6 +115,7 @@ func main() {
 		logger.Error("chave de criptografia inválida", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	ingestionService.UseSealer(cipher)
 	integrationsService := integrations.NewService(database, cipher, queue, integrations.DefaultRegistry(), settings, logger)
 	vault := ops.NewVault(database, cipher)
 

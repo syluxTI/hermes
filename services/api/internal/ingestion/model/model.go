@@ -11,7 +11,10 @@ const (
 	// TargetBankStatement promove as linhas para bank_statements + financial_movements.
 	TargetBankStatement Target = "bank_statement"
 	// TargetTransactions promove as linhas para transactions (+ payment_fees quando há taxa).
-	TargetTransactions Target = "transactions"
+	TargetTransactions      Target = "transactions"
+	TargetClients           Target = "clients"
+	TargetCompanies         Target = "companies"
+	TargetFinancialAccounts Target = "financial_accounts"
 )
 
 // Field é um campo canônico que uma coluna do arquivo pode alimentar.
@@ -44,6 +47,35 @@ const (
 	FieldInstallmentTotal  Field = "installment_total"
 	FieldInstallment       Field = "installment"
 	FieldMovementType      Field = "movement_type"
+)
+
+const (
+	FieldLegalName          Field = "legal_name"
+	FieldTradeName          Field = "trade_name"
+	FieldTaxID              Field = "tax_id"
+	FieldNotes              Field = "notes"
+	FieldTaxRegime          Field = "tax_regime"
+	FieldMainActivityCNAE   Field = "main_activity_cnae"
+	FieldAddressStreet      Field = "address_street"
+	FieldAddressNumber      Field = "address_number"
+	FieldAddressComplement  Field = "address_complement"
+	FieldAddressDistrict    Field = "address_district"
+	FieldAddressCity        Field = "address_city"
+	FieldAddressState       Field = "address_state"
+	FieldAddressPostalCode  Field = "address_postal_code"
+	FieldContactName        Field = "contact_name"
+	FieldContactRole        Field = "contact_role"
+	FieldContactEmail       Field = "contact_email"
+	FieldContactPhone       Field = "contact_phone"
+	FieldCompanyTaxID       Field = "company_tax_id"
+	FieldAccountKind        Field = "account_kind"
+	FieldDisplayName        Field = "display_name"
+	FieldInstitutionName    Field = "institution_name"
+	FieldInstitutionCode    Field = "institution_code"
+	FieldBranch             Field = "branch"
+	FieldAccountNumber      Field = "account_number"
+	FieldOpeningBalance     Field = "opening_balance"
+	FieldOpeningBalanceDate Field = "opening_balance_date"
 )
 
 // AllFields lista os campos canônicos na ordem em que a interface os oferece.
@@ -155,6 +187,14 @@ const (
 	CodeBalanceBreak       = "balance_break"
 	// CodeExternalIDConflict: o identificador externo da linha já existe no núcleo com outro conteúdo.
 	CodeExternalIDConflict = "external_id_conflict"
+)
+
+const (
+	CodeInvalidValue  = "invalid_value"
+	CodeInvalidFormat = "invalid_format"
+	CodeTooLong       = "too_long"
+	CodeNotFound      = "not_found"
+	CodeNotPromoted   = "not_promoted"
 )
 
 // Normalized é o registro canônico de uma linha, persistido em staging_records.normalized.

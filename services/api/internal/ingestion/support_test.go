@@ -51,7 +51,8 @@ func newEnv(t *testing.T, parser parsed.Parser) *env {
 	}
 	e := &env{t: t, app: app, admin: admin, store: store, ledger: ledger.NewRepository(app)}
 	e.fx = e.fixture()
-	e.svc = NewService(NewRepository(app), store, jobs.NewQueue(app, nil, nil), parser, ops.NewSettings(app))
+	e.svc = NewService(NewRepository(app), store, jobs.NewQueue(app, nil, nil), parser, ops.NewSettings(app)).
+		UseSealer(testCipher(t))
 	return e
 }
 

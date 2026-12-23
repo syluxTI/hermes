@@ -19,6 +19,7 @@ import {
   routeFilters,
 } from '../../ui';
 import { clientLookup } from '../clients/client-lookup';
+import { ImportButton } from '../imports/import-button';
 import { CompanyForm } from './company-form';
 import {
   COMPANY_STATUS_OPTIONS,
@@ -34,10 +35,11 @@ export const COMPANY_FILTER_DEFAULTS = { q: '', client_id: '', status: '' };
   selector: 'app-companies',
   imports: [
     HxPageHeader, HxCard, HxFilterBar, HxSearch, HxSelect, HxDataTable, HxCell, HxBadge, HxLoadMore, HxPermission,
-    CompanyForm,
+    CompanyForm, ImportButton,
   ],
   template: `
     <hx-page-header eyebrow="Cadastro" title="Empresas" [lead]="lead">
+      <app-import-button target="companies" returnTo="empresas" label="Importar empresas" />
       <button *hxPermission="'companies.write'" type="button" class="primary compact" (click)="creating.set(true)">
         Nova empresa
       </button>

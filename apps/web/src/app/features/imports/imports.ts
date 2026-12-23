@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
@@ -38,6 +38,7 @@ import {
   startPolling,
   statusAccent,
   statusLabel,
+  INGESTION_TARGETS,
   targetLabel,
 } from './imports.logic';
 import { Ingestion, IngestionListParams } from './imports.models';
@@ -49,7 +50,7 @@ const COUNTED: readonly string[] = ['staged', 'imported', 'rejected'];
   selector: 'app-imports',
   imports: [
     HxPageHeader, HxCard, HxFilterBar, HxSearch, HxSelect, HxDataTable, HxCell, HxLoadMore, HxStatus, HxBadge,
-    HxPermission, ImportUpload,
+    HxPermission, ImportUpload, RouterLink,
   ],
   template: `
     <hx-page-header
@@ -57,6 +58,9 @@ const COUNTED: readonly string[] = ['staged', 'imported', 'rejected'];
       title="Importação"
       lead="Todo arquivo enviado é guardado como veio, lido, conferido linha a linha e só então promovido para a base."
     >
+      @if (returnTo(); as destino) {
+        <a class="btn ghost compact" [routerLink]="[destino]">Voltar para {{ returnLabel() }}</a>
+      }
       <ng-container *hxPermission="'ingestion.import'">
         @if (!uploadOpen()) {
           <button type="button" class="primary" (click)="uploadOpen.set(true)">Importar arquivos</button>
@@ -68,8 +72,9 @@ const COUNTED: readonly string[] = ['staged', 'imported', 'rejected'];
       <app-import-upload
         [presetCompanyId]="filters.value().company_id"
         [presetAccountId]="filters.value().financial_account_id"
+        [presetTarget]="filters.value().target"
         [clientId]="filters.value().client_id"
-        (closed)="uploadOpen.set(false)"
+        (closed)="closeUpload()"
         (uploaded)="list.reload()"
       />
     }
@@ -198,8 +203,8 @@ export class Imports {
 
   // `financial_account_id` não filtra a lista (a API não tem esse filtro): só pré-preenche o envio.
   protected readonly filters = routeFilters(
-    { q: '', client_id: '', company_id: '', status: '', target: '', financial_account_id: '' },
-    { ignoreInCount: ['financial_account_id'] },
+    { q: '', client_id: '', company_id: '', status: '', target: '', financial_account_id: '', abrir: '', voltar: '' },
+    { ignoreInCount: ['financial_account_id', 'abrir', 'voltar'] },
   );
 
   protected readonly canImport = computed(() => this.auth.can('ingestion.import'));
@@ -238,10 +243,10 @@ export class Imports {
     value: status,
     label: statusLabel(status),
   }));
-  protected readonly targetOptions: readonly HxOption[] = [
-    { value: 'bank_statement', label: targetLabel('bank_statement') },
-    { value: 'transactions', label: targetLabel('transactions') },
-  ];
+  protected readonly targetOptions: readonly HxOption[] = INGESTION_TARGETS.map((target) => ({
+    value: target,
+    label: targetLabel(target),
+  }));
 
   protected readonly columns: readonly HxColumn<Ingestion>[] = [
     { key: 'file_name', label: 'Arquivo', value: (i) => i.file_name },
@@ -271,12 +276,12 @@ export class Imports {
   private refreshing = false;
 
   constructor() {
-    if (this.filters.value().financial_account_id !== '') {
+    if (this.filters.value().financial_account_id !== '' || this.filters.value().abrir === '1') {
       this.uploadOpen.set(true);
     }
 
     effect(() => {
-      const { financial_account_id: _preset, ...params } = this.filters.params();
+      const params = this.listParams();
       untracked(() => this.list.reload(params));
     });
 
@@ -287,6 +292,18 @@ export class Imports {
       }
     });
     this.destroyRef.onDestroy(() => this.poller?.stop());
+  }
+
+  protected readonly returnTo = computed(() => RETURN_PATHS[this.filters.value().voltar] ?? '');
+
+  protected readonly returnLabel = computed(() => RETURN_LABELS[this.filters.value().voltar] ?? 'a tela anterior');
+
+  protected closeUpload(): void {
+    this.uploadOpen.set(false);
+    const destino = this.returnTo();
+    if (destino !== '') {
+      void this.router.navigate([destino]);
+    }
   }
 
   protected open(ingestion: Ingestion): void {
@@ -335,12 +352,17 @@ export class Imports {
     return `${company} · ${account}`;
   }
 
+  private listParams(): IngestionListParams {
+    const { financial_account_id: _account, abrir: _abrir, voltar: _voltar, ...params } = this.filters.params();
+    return params;
+  }
+
   /** Atualização silenciosa: troca só as linhas que mudaram, sem recarregar nem perder a paginação. */
   private refresh(): void {
     if (this.refreshing || this.list.loading() || this.list.loadingMore()) {
       return;
     }
-    const { financial_account_id: _preset, ...params } = this.filters.params();
+    const params = this.listParams();
     this.refreshing = true;
     this.api
       .list(params, null, { silent: true })
@@ -390,3 +412,15 @@ export class Imports {
       });
   }
 }
+
+const RETURN_PATHS: Readonly<Record<string, string>> = {
+  clientes: '/clientes',
+  empresas: '/empresas',
+  contas: '/contas',
+};
+
+const RETURN_LABELS: Readonly<Record<string, string>> = {
+  clientes: 'Clientes',
+  empresas: 'Empresas',
+  contas: 'Contas financeiras',
+};

@@ -19,6 +19,7 @@ import {
   formatTaxId,
   routeFilters,
 } from '../../ui';
+import { ImportButton } from '../imports/import-button';
 import { ClientForm } from './client-form';
 import { CLIENT_STATUS_OPTIONS, Client, clientStatusLabel, clientStatusState } from './client.models';
 
@@ -44,10 +45,11 @@ export function clientsEmptyMessage(filtered: boolean, unrestricted: boolean): s
   selector: 'app-clients',
   imports: [
     HxPageHeader, HxCard, HxFilterBar, HxSearch, HxSelect, HxDataTable, HxCell, HxBadge, HxLoadMore, HxPermission,
-    ClientForm,
+    ClientForm, ImportButton,
   ],
   template: `
     <hx-page-header eyebrow="Clientes" title="Carteira" [lead]="note">
+      <app-import-button target="clients" returnTo="clientes" label="Importar clientes" />
       <button *hxPermission="'clients.write'" type="button" class="primary compact" (click)="creating.set(true)">
         Novo cliente
       </button>

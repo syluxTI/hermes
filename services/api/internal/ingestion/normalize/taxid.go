@@ -107,3 +107,22 @@ func validCNPJ(id string) bool {
 	first, second := cnpjCheckDigits(id[:12])
 	return first == int(id[12]-'0') && second == int(id[13]-'0')
 }
+
+type TaxIDStatus int
+
+const (
+	TaxIDAbsent TaxIDStatus = iota
+	TaxIDValid
+	TaxIDInvalid
+)
+
+func TaxID(raw string) (string, TaxIDStatus) {
+	id, result := normalizeTaxID(raw)
+	switch result {
+	case taxIDValid:
+		return id, TaxIDValid
+	case taxIDInvalid:
+		return id, TaxIDInvalid
+	}
+	return id, TaxIDAbsent
+}

@@ -123,7 +123,8 @@ func main() {
 	dashboardHandler := dashboard.NewHandler(dashboard.NewRepository(database))
 
 	ingestionParser := parsers.New(pdfocr.NewPDF(pdfocr.NewTesseract(pdfocr.TesseractOptions{}), pdfocr.Options{}))
-	ingestionService := ingestion.NewService(ingestion.NewRepository(database), store, queue, ingestionParser, settings)
+	ingestionService := ingestion.NewService(ingestion.NewRepository(database), store, queue, ingestionParser, settings).
+		UseSealer(cipher)
 	ingestionHandler := ingestion.NewHandler(ingestionService)
 	ingestionHandler.SetMaxRequestBytes(int64(ingestion.MaxUploadFiles)*cfg.StorageMaxSize + 1<<20)
 

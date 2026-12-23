@@ -21,6 +21,7 @@ import {
 } from '../../ui';
 import { clientLookup } from '../clients/client-lookup';
 import { companyLookup } from '../companies/company-lookup';
+import { ImportButton } from '../imports/import-button';
 import { AccountForm } from './account-form';
 import {
   ACCOUNT_KIND_OPTIONS,
@@ -42,7 +43,7 @@ export function clientFilterPatch(clientId: string): { client_id: string; compan
   selector: 'app-accounts',
   imports: [
     HxPageHeader, HxTabs, HxCard, HxFilterBar, HxSearch, HxSelect, HxDataTable, HxCell, HxBadge, HxLoadMore,
-    HxPermission, AccountForm,
+    HxPermission, AccountForm, ImportButton,
   ],
   template: `
     <hx-page-header
@@ -50,6 +51,13 @@ export function clientFilterPatch(clientId: string): { client_id: string; compan
       title="Contas financeiras"
       lead="Contas bancárias, gateways, adquirentes e carteiras de cada empresa. O número da conta é exibido sempre mascarado."
     >
+      <app-import-button
+        target="financial_accounts"
+        returnTo="contas"
+        label="Importar contas"
+        [companyId]="filters.value().company_id"
+        [blockedReason]="importBlocked()"
+      />
       <button *hxPermission="'accounts.write'" type="button" class="primary compact" (click)="creating.set(true)">
         Nova conta
       </button>
@@ -169,6 +177,22 @@ export class Accounts {
   protected readonly list = cursorList<Account, Record<string, string>>((params, cursor) =>
     this.api.get<Collection<Account>>('/financial-accounts', { ...params, cursor, limit: 50 }),
   );
+
+  protected readonly importBlocked = computed(() => {
+    if (!this.canReadCompanies) {
+      return '';
+    }
+    if (this.companies.loading()) {
+      return 'Carregando as empresas do seu escopo…';
+    }
+    if (this.companies.error()) {
+      return 'As empresas do seu escopo não puderam ser carregadas; tente de novo.';
+    }
+    if (this.companies.options().length === 0) {
+      return 'Cadastre ao menos uma empresa antes de importar contas financeiras.';
+    }
+    return '';
+  });
 
   protected readonly emptyMessage = computed(() =>
     this.filters.activeCount() > 0

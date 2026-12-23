@@ -100,3 +100,11 @@ func optionalText(s string, limit int) *string {
 	}
 	return &text
 }
+
+func CleanText(s string, limit int) string {
+	return cleanText(s, limit)
+}
+
+func Key(s string) string {
+	return keyOf(s)
+}

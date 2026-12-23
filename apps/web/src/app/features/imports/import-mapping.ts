@@ -4,10 +4,12 @@ import { ApiProblem, problemOf } from '../../core/api';
 import { HxBadge, HxEmpty, HxField, HxOption, HxSelect, formatCount, formatRatio } from '../../ui';
 import { ImportsApi, issuesOf } from './imports.api';
 import {
+  ACCOUNT_KINDS,
   AMOUNT_MODE_HELP,
   GridRow,
   MappingDraft,
   TRANSACTION_KINDS,
+  isCadastralTarget,
   ambiguityNotes,
   columnCount,
   columnHeaders,
@@ -148,17 +150,31 @@ import { AmountMode, DateFormat, DecimalStyle, FieldInfo, Ingestion, Preview, Pr
         </section>
 
         <section class="stack" aria-label="Como ler os valores">
-          <p class="eyebrow">Como ler valor, data e número</p>
+          <p class="eyebrow">{{ cadastral() ? 'Como ler data e número' : 'Como ler valor, data e número' }}</p>
           <div class="form-grid">
-            <hx-select
-              label="Valor e sentido"
-              [options]="modeOptions()"
-              [allowEmpty]="false"
-              [disabled]="!canSave()"
-              [value]="draft().amountMode"
-              (valueChange)="setMode($event)"
-              [hint]="modeHelp()"
-            />
+            @if (!cadastral()) {
+              <hx-select
+                label="Valor e sentido"
+                [options]="modeOptions()"
+                [allowEmpty]="false"
+                [disabled]="!canSave()"
+                [value]="draft().amountMode"
+                (valueChange)="setMode($event)"
+                [hint]="modeHelp()"
+              />
+            }
+            @if (ingestion().target === 'financial_accounts') {
+              <hx-select
+                label="Tipo padrão de conta"
+                [options]="accountKinds"
+                [disabled]="!canSave()"
+                [value]="draft().defaultKind"
+                (valueChange)="patch({ defaultKind: $event })"
+                [required]="!('account_kind' in draft().columns)"
+                [error]="fieldErrors()['default_kind']"
+                hint="Vale para as linhas sem coluna de tipo. O sistema nunca presume o tipo da conta."
+              />
+            }
             <hx-select
               label="Formato de data"
               [options]="dateOptions"
@@ -179,15 +195,17 @@ import { AmountMode, DateFormat, DecimalStyle, FieldInfo, Ingestion, Preview, Pr
               [required]="notes().decimal !== null"
               [error]="fieldErrors()['decimal_style']"
             />
-            <hx-field
-              label="Moeda padrão"
-              [maxlength]="3"
-              [disabled]="!canSave()"
-              [value]="draft().defaultCurrency"
-              (valueChange)="patch({ defaultCurrency: $event.toUpperCase() })"
-              [error]="fieldErrors()['default_currency']"
-              hint="Usada nas linhas sem coluna de moeda. Em branco vale BRL."
-            />
+            @if (!cadastral() || ingestion().target === 'financial_accounts') {
+              <hx-field
+                label="Moeda padrão"
+                [maxlength]="3"
+                [disabled]="!canSave()"
+                [value]="draft().defaultCurrency"
+                (valueChange)="patch({ defaultCurrency: $event.toUpperCase() })"
+                [error]="fieldErrors()['default_currency']"
+                hint="Usada nas linhas sem coluna de moeda. Em branco vale BRL."
+              />
+            }
             @if (ingestion().target === 'transactions') {
               <hx-select
                 label="Tipo padrão"
@@ -365,6 +383,8 @@ export class ImportMapping {
   private readonly savedSignature = signal<string | null>(null);
 
   protected readonly kinds: readonly HxOption[] = TRANSACTION_KINDS;
+  protected readonly accountKinds: readonly HxOption[] = ACCOUNT_KINDS;
+  protected readonly cadastral = computed(() => isCadastralTarget(this.ingestion().target));
   protected readonly dateOptions: readonly HxOption[] = [
     { value: 'dmy', label: 'Dia/mês/ano (31/12/2026)' },
     { value: 'mdy', label: 'Mês/dia/ano (12/31/2026)' },

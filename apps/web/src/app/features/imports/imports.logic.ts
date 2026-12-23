@@ -21,6 +21,8 @@ import {
   DateFormat,
   DecimalStyle,
   DuplicateOf,
+  EntityKind,
+  EntityRecord,
   FieldInfo,
   Ingestion,
   IngestionResult,
@@ -76,10 +78,57 @@ export function statusAccent(status: string): Accent {
 const TARGET_LABELS: Readonly<Record<IngestionTarget, string>> = {
   bank_statement: 'Extrato bancário',
   transactions: 'Transações',
+  clients: 'Clientes',
+  companies: 'Empresas',
+  financial_accounts: 'Contas financeiras',
 };
+
+export const CADASTRAL_TARGETS: readonly IngestionTarget[] = ['clients', 'companies', 'financial_accounts'];
+
+export const INGESTION_TARGETS: readonly IngestionTarget[] = [
+  'bank_statement',
+  'transactions',
+  ...CADASTRAL_TARGETS,
+];
 
 export function targetLabel(target: string): string {
   return TARGET_LABELS[target as IngestionTarget] ?? target;
+}
+
+export function isCadastralTarget(target: string): boolean {
+  return CADASTRAL_TARGETS.includes(target as IngestionTarget);
+}
+
+export const ACCOUNT_KINDS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: 'bank_account', label: 'Conta bancária' },
+  { value: 'payment_gateway', label: 'Gateway de pagamento' },
+  { value: 'acquirer', label: 'Adquirente' },
+  { value: 'wallet', label: 'Carteira digital' },
+  { value: 'internal', label: 'Conta interna' },
+];
+
+export function entityRoute(kind: string, id: string): readonly string[] | null {
+  switch (kind) {
+    case 'client':
+      return ['/clientes', id];
+    case 'company':
+      return ['/empresas', id];
+    case 'financial_account':
+      return ['/contas', id];
+    default:
+      return null;
+  }
+}
+
+const ENTITY_LABELS: Readonly<Record<EntityKind, string>> = {
+  client: 'cliente',
+  company: 'empresa',
+  financial_account: 'conta financeira',
+  entity: 'cadastro',
+};
+
+export function entityLabel(kind: string): string {
+  return ENTITY_LABELS[kind as EntityKind] ?? 'cadastro';
 }
 
 export function formatLabel(format: string | null | undefined): string {
@@ -409,7 +458,7 @@ export interface UploadDraft {
 
 /** Motivo pelo qual o envio ainda não pode começar, ou `null` se pode. */
 export function uploadBlocker(draft: UploadDraft): string | null {
-  if (draft.target !== 'bank_statement' && draft.target !== 'transactions') {
+  if (!INGESTION_TARGETS.includes(draft.target as IngestionTarget)) {
     return 'Escolha o destino dos arquivos.';
   }
   if (draft.companyId === '') {
@@ -421,8 +470,7 @@ export function uploadBlocker(draft: UploadDraft): string | null {
   if (draft.fileCount === 0) {
     return 'Escolha ao menos um arquivo.';
   }
-  // A API recusa OFX com destino "transações": OFX é sempre extrato de conta.
-  if (draft.target === 'transactions' && (draft.fileNames ?? []).some((name) => extensionOf(name) === 'ofx')) {
+  if (draft.target !== 'bank_statement' && (draft.fileNames ?? []).some((name) => extensionOf(name) === 'ofx')) {
     return 'Arquivo OFX é extrato bancário: escolha o destino "Extrato bancário" ou retire o OFX da seleção.';
   }
   return null;
@@ -777,6 +825,19 @@ export function validateMapping(draft: MappingDraft, context: MappingContext): M
     }
   }
 
+  if (isCadastralTarget(context.target)) {
+    for (const field of context.fields) {
+      if (field.required && !mapped(field.key) && !cadastralDefaulted(field.key, draft)) {
+        fail(field.key, `Falta indicar a coluna de "${label(field.key)}".`);
+      }
+    }
+    problems.push(...cadastralRules(draft, context, label));
+    if (draft.headerRow < -1) {
+      fail(null, 'Linha de cabeçalho inválida.');
+    }
+    return problems;
+  }
+
   // Obrigatórios fixos do destino. As colunas de valor dependem do modo e são conferidas abaixo.
   const valueFields = new Set(['amount', 'gross_amount', 'debit', 'credit', 'direction']);
   const required = context.fields.filter((field) => field.required && !valueFields.has(field.key));
@@ -853,8 +914,61 @@ export function validateMapping(draft: MappingDraft, context: MappingContext): M
   return problems;
 }
 
+function cadastralDefaulted(field: string, draft: MappingDraft): boolean {
+  return field === 'account_kind' && draft.defaultKind.trim() !== '';
+}
+
+function cadastralRules(
+  draft: MappingDraft,
+  context: MappingContext,
+  label: (field: string) => string,
+): MappingProblem[] {
+  const problems: MappingProblem[] = [];
+  const mapped = (field: string): boolean => field in draft.columns;
+  const fail = (field: string | null, message: string): void => {
+    problems.push({ field, message });
+  };
+  if (context.target === 'clients' && !mapped('contact_name')) {
+    for (const field of ['contact_role', 'contact_email', 'contact_phone']) {
+      if (mapped(field)) {
+        fail(
+          'contact_name',
+          `Para importar "${label(field)}" é preciso mapear também a coluna de "${label('contact_name')}".`,
+        );
+        break;
+      }
+    }
+  }
+  if (context.target === 'financial_accounts') {
+    const kind = draft.defaultKind.trim();
+    if (kind !== '' && !ACCOUNT_KINDS.some((option) => option.value === kind)) {
+      fail('default_kind', `O tipo padrão "${kind}" não é um tipo de conta conhecido.`);
+    }
+    if (mapped('opening_balance') !== mapped('opening_balance_date')) {
+      fail(
+        'opening_balance',
+        'Saldo inicial e data do saldo inicial só podem ser importados juntos: mapeie as duas colunas ou nenhuma.',
+      );
+    }
+    const currency = draft.defaultCurrency.trim();
+    if (currency !== '' && !/^[A-Za-z]{3}$/.test(currency)) {
+      fail('default_currency', 'A moeda padrão deve ser um código ISO 4217 de três letras (ex.: BRL, USD).');
+    }
+  }
+  return problems;
+}
+
 /** Campos que precisam de coluna no modo de valor escolhido (para marcar o obrigatório na tela). */
 export function requiredFields(draft: MappingDraft, context: Pick<MappingContext, 'target' | 'fields'>): Set<string> {
+  if (isCadastralTarget(context.target)) {
+    const required = new Set<string>();
+    for (const field of context.fields) {
+      if (field.required && !cadastralDefaulted(field.key, draft)) {
+        required.add(field.key);
+      }
+    }
+    return required;
+  }
   const valueFields = ['amount', 'gross_amount', 'debit', 'credit', 'direction'];
   const out = new Set<string>(['occurred_at']);
   for (const field of context.fields) {
@@ -1054,6 +1168,14 @@ export function describeDuplicate(duplicate: DuplicateOf): DuplicateView {
       };
     case 'movement':
       return { text: 'Duplicata de uma movimentação que já existe na base.', route: null, id: duplicate.id };
+    case 'client':
+    case 'company':
+    case 'financial_account':
+      return {
+        text: `Já existe ${entityLabel(duplicate.kind)} com este cadastro na base; a linha não será criada de novo.`,
+        route: duplicate.id ? entityRoute(duplicate.kind, duplicate.id) : null,
+        id: duplicate.id,
+      };
     case 'row':
       return {
         text:
@@ -1080,6 +1202,100 @@ export function signedAmount(normalized: Pick<Normalized, 'amount' | 'direction'
 }
 
 /** Campos preenchidos do registro normalizado, com rótulo de operador. Ausente não vira zero: some. */
+export function isEntityRecord(record: Normalized | EntityRecord): record is EntityRecord {
+  return (record as EntityRecord).values !== undefined;
+}
+
+const ENTITY_FIELD_ORDER: readonly string[] = [
+  'legal_name',
+  'trade_name',
+  'tax_id',
+  'status',
+  'tax_regime',
+  'main_activity_cnae',
+  'company_tax_id',
+  'company_id',
+  'account_kind',
+  'display_name',
+  'institution_name',
+  'institution_code',
+  'branch',
+  'account_number',
+  'currency',
+  'opening_balance',
+  'opening_balance_date',
+  'address_street',
+  'address_number',
+  'address_complement',
+  'address_district',
+  'address_city',
+  'address_state',
+  'address_postal_code',
+  'contacts',
+  'notes',
+];
+
+const ENTITY_EXTRA_LABELS: Readonly<Record<string, string>> = {
+  company_id: 'Empresa de destino',
+  contacts: 'Contatos',
+  account_kind: 'Tipo de conta',
+  company_tax_id: 'CNPJ da empresa',
+};
+
+const TAX_ID_FIELDS: readonly string[] = ['tax_id', 'company_tax_id'];
+
+export function entityFacts(record: EntityRecord, fieldLabel: (field: string) => string = (field) => field): Fact[] {
+  const keys = Object.keys(record.values);
+  const ordered = [
+    ...ENTITY_FIELD_ORDER.filter((key) => keys.includes(key)),
+    ...keys.filter((key) => !ENTITY_FIELD_ORDER.includes(key)).sort(),
+  ];
+  const facts: Fact[] = [];
+  for (const key of ordered) {
+    const raw = record.values[key];
+    if (raw == null || raw === '') {
+      continue;
+    }
+    const label = ENTITY_EXTRA_LABELS[key] ?? fieldLabel(key);
+    const value = TAX_ID_FIELDS.includes(key) ? formatTaxId(raw) : raw;
+    const sealed = record.sealed ? key in record.sealed : false;
+    facts.push({ label: sealed ? `${label} (cifrado)` : label, value, mono: TAX_ID_FIELDS.includes(key) || sealed });
+  }
+  return facts;
+}
+
+export interface EntitySummary {
+  readonly title: string;
+  readonly detail: string;
+}
+
+export function entitySummary(record: EntityRecord): EntitySummary {
+  const value = (key: string): string => record.values[key] ?? '';
+  const title = value('legal_name') || value('display_name') || value('trade_name') || 'Cadastro sem nome';
+  const parts: string[] = [];
+  const taxID = value('tax_id') || value('company_tax_id');
+  if (taxID !== '') {
+    parts.push(formatTaxId(taxID));
+  }
+  if (value('institution_name') !== '') {
+    parts.push(value('institution_name'));
+  }
+  if (value('account_number') !== '') {
+    parts.push(value('account_number'));
+  }
+  if (value('tax_regime') !== '') {
+    parts.push(TAX_REGIME_LABELS[value('tax_regime')] ?? value('tax_regime'));
+  }
+  return { title, detail: parts.join(' · ') || '—' };
+}
+
+const TAX_REGIME_LABELS: Readonly<Record<string, string>> = {
+  simples_nacional: 'Simples Nacional',
+  lucro_presumido: 'Lucro presumido',
+  lucro_real: 'Lucro real',
+  undefined: 'Enquadramento indefinido',
+};
+
 export function normalizedFacts(normalized: Normalized): Fact[] {
   const facts: Fact[] = [];
   const money = (value: string | null | undefined): string | null =>
@@ -1196,8 +1412,16 @@ function lines(count: number): string {
 }
 
 /** Texto da confirmação: exatamente o que vai acontecer. */
+const COMMIT_DESTINATIONS: Readonly<Record<string, string>> = {
+  bank_statement: 'movimentações da conta',
+  transactions: 'transações',
+  clients: 'clientes',
+  companies: 'empresas',
+  financial_accounts: 'contas financeiras',
+};
+
 export function commitMessage(plan: CommitPlan, target: string): string {
-  const destination = target === 'bank_statement' ? 'movimentações da conta' : 'transações';
+  const destination = COMMIT_DESTINATIONS[target] ?? 'registros';
   const parts = [`${lines(plan.promote)} ${plan.promote === 1 ? 'será promovida' : 'serão promovidas'} para a base como ${destination}.`];
   const out: string[] = [];
   if (plan.skippedInvalid > 0) {
@@ -1291,6 +1515,13 @@ export function resultLinks(
   bankStatementId: string | null = null,
 ): ResultLink[] {
   const links: ResultLink[] = [];
+  if (isCadastralTarget(ingestion.target)) {
+    const route = CADASTRAL_ROUTES[ingestion.target];
+    if (route) {
+      links.push({ label: `Ver ${targetLabel(ingestion.target).toLowerCase()}`, route: [route], query: null });
+    }
+    return links;
+  }
   if (ingestion.target === 'bank_statement') {
     links.push({ label: 'Ver as movimentações criadas', route: ['/movimentacoes'], query: { ingestion_id: ingestion.id } });
   } else {
@@ -1301,6 +1532,12 @@ export function resultLinks(
   }
   return links;
 }
+
+const CADASTRAL_ROUTES: Readonly<Record<string, string>> = {
+  clients: '/clientes',
+  companies: '/empresas',
+  financial_accounts: '/contas',
+};
 
 /** A exportação terminou (com sucesso ou não)? */
 export function exportSettled(status: string): boolean {

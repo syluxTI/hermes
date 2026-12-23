@@ -21,17 +21,24 @@ import {
   Accent,
   DIRECTION_LABELS,
   DuplicateView,
+  EntitySummary,
   IssueView,
   describeDuplicate,
+  entityFacts,
+  entityLabel,
+  entityRoute,
+  entitySummary,
   explainIssue,
   fieldLabeler,
+  isCadastralTarget,
+  isEntityRecord,
   normalizedFacts,
   signedAmount,
   summaryFromIngestion,
   validationAccent,
   validationLabel,
 } from './imports.logic';
-import { FieldInfo, Ingestion, StagingPage, StagingRecord, StagingSummary } from './imports.models';
+import { EntityRecord, FieldInfo, Ingestion, Normalized, StagingPage, StagingRecord, StagingSummary } from './imports.models';
 
 interface SummaryCard {
   readonly key: string;
@@ -82,9 +89,13 @@ interface SummaryCard {
             <tr>
               <th scope="col">Linha</th>
               <th scope="col">Situação</th>
-              <th scope="col">Data</th>
-              <th scope="col">Descrição</th>
-              <th scope="col" class="right">Valor</th>
+              @if (cadastral()) {
+                <th scope="col" colspan="3">Cadastro</th>
+              } @else {
+                <th scope="col">Data</th>
+                <th scope="col">Descrição</th>
+                <th scope="col" class="right">Valor</th>
+              }
               <th scope="col">Problemas</th>
               <th scope="col"><span class="sr-only">Detalhe</span></th>
             </tr>
@@ -94,12 +105,17 @@ interface SummaryCard {
               <tr [class.open]="opened() === row.id">
                 <td class="mono" title="Número da linha no arquivo de origem">{{ row.row_number }}</td>
                 <td><hx-badge [label]="status(row)" [state]="accent(row)" /></td>
-                @if (row.normalized; as n) {
+                @if (financial(row); as n) {
                   <td class="mono nowrap">{{ date(n.occurred_at) }}</td>
                   <td class="desc">{{ n.description || '—' }}</td>
                   <td class="right">
                     <hx-money [value]="signed(row)" [currency]="n.currency" sign="always" />
                     <span class="micro block">{{ direction(n.direction) }}</span>
+                  </td>
+                } @else if (cadastro(row); as resumo) {
+                  <td class="desc" colspan="3">
+                    <span class="block">{{ resumo.title }}</span>
+                    <span class="micro block mono">{{ resumo.detail }}</span>
                   </td>
                 } @else {
                   <td colspan="3" class="micro">A linha não pôde ser normalizada; veja os problemas e o dado original.</td>
@@ -170,7 +186,10 @@ interface SummaryCard {
                       @if (row.promoted; as promoted) {
                         <p class="alert ok">
                           Esta linha foi promovida para a base.
-                          @if (promoted.kind === 'transaction') {
+                          @if (entityDetail(promoted.kind, promoted.id); as route) {
+                            <a class="btn ghost compact" [routerLink]="route">Abrir {{ entityName(promoted.kind) }} criada</a>
+                            <hx-copy [value]="promoted.id" [truncate]="13" label="Copiar identificador" />
+                          } @else if (promoted.kind === 'transaction') {
                             <a class="btn ghost compact" [routerLink]="['/transacoes', promoted.id]">Abrir a transação criada</a>
                           } @else {
                             <a class="btn ghost compact" routerLink="/movimentacoes" [queryParams]="{ ingestion_id: ingestion().id }">
@@ -435,8 +454,34 @@ export class ImportStaging {
     return DIRECTION_LABELS[value] ?? value;
   }
 
+  protected readonly cadastral = computed(() => isCadastralTarget(this.ingestion().target));
+
+  protected financial(row: StagingRecord): Normalized | null {
+    const record = row.normalized;
+    return record && !isEntityRecord(record) ? record : null;
+  }
+
+  protected entityOf(row: StagingRecord): EntityRecord | null {
+    const record = row.normalized;
+    return record && isEntityRecord(record) ? record : null;
+  }
+
+  protected cadastro(row: StagingRecord): EntitySummary | null {
+    const record = this.entityOf(row);
+    return record ? entitySummary(record) : null;
+  }
+
+  protected entityDetail(kind: string, id: string): readonly string[] | null {
+    return entityRoute(kind, id);
+  }
+
+  protected entityName(kind: string): string {
+    return entityLabel(kind);
+  }
+
   protected signed(row: StagingRecord): string | null {
-    return row.normalized ? signedAmount(row.normalized) : null;
+    const record = this.financial(row);
+    return record ? signedAmount(record) : null;
   }
 
   protected issues(row: StagingRecord): IssueView[] {
@@ -449,6 +494,11 @@ export class ImportStaging {
   }
 
   protected facts(row: StagingRecord): HxKeyValueItem[] {
-    return row.normalized ? normalizedFacts(row.normalized) : [];
+    const cadastro = this.entityOf(row);
+    if (cadastro) {
+      return entityFacts(cadastro, this.label());
+    }
+    const record = this.financial(row);
+    return record ? normalizedFacts(record) : [];
   }
 }

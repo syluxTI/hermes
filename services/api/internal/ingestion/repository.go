@@ -125,7 +125,8 @@ func mergeMeta(ctx context.Context, tx pgx.Tx, id uuid.UUID, patch map[string]an
 func deleteUnpromotedStaging(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	_, err := tx.Exec(ctx,
 		`DELETE FROM staging_records
-		 WHERE ingestion_id = $1 AND promoted_transaction_id IS NULL AND promoted_movement_id IS NULL`, id)
+		 WHERE ingestion_id = $1 AND promoted_transaction_id IS NULL AND promoted_movement_id IS NULL
+		   AND promoted_entity_id IS NULL`, id)
 	return err
 }
 
@@ -261,13 +262,15 @@ func (r *Repository) Staging(ctx context.Context, scope db.Scope, id uuid.UUID, 
 	page := &httpx.Page{}
 	summary := &StagingSummary{}
 	err := r.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
-		if _, err := getRecord(ctx, tx, id, false); err != nil {
+		rec, err := getRecord(ctx, tx, id, false)
+		if err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx,
 			`SELECT id, row_number, table_index, raw_payload::text, normalized::text, validation_status,
 				validation_errors::text, duplicate_of_transaction_id, duplicate_of_movement_id,
-				duplicate_of_row_number, promoted_transaction_id, promoted_movement_id
+				duplicate_of_entity_id, duplicate_of_row_number, promoted_transaction_id, promoted_movement_id,
+				promoted_entity_type, promoted_entity_id
 			 FROM staging_records WHERE `+where+`
 			 ORDER BY table_index, row_number LIMIT `+strconv.Itoa(limit+1), args...)
 		if err != nil {
@@ -277,10 +280,11 @@ func (r *Repository) Staging(ctx context.Context, scope db.Scope, id uuid.UUID, 
 			var s StagingRecord
 			var raw, issues string
 			var normalized *string
-			var dupTx, dupMov, proTx, proMov *uuid.UUID
+			var dupTx, dupMov, dupEntity, proTx, proMov, proEntity *uuid.UUID
 			var dupRow *int
+			var proEntityType *string
 			if err := rows.Scan(&s.ID, &s.RowNumber, &s.TableIndex, &raw, &normalized, &s.ValidationStatus,
-				&issues, &dupTx, &dupMov, &dupRow, &proTx, &proMov); err != nil {
+				&issues, &dupTx, &dupMov, &dupEntity, &dupRow, &proTx, &proMov, &proEntityType, &proEntity); err != nil {
 				rows.Close()
 				return err
 			}
@@ -295,6 +299,8 @@ func (r *Repository) Staging(ctx context.Context, scope db.Scope, id uuid.UUID, 
 				s.DuplicateOf = &DuplicateRef{Kind: "transaction", ID: dupTx}
 			case dupMov != nil:
 				s.DuplicateOf = &DuplicateRef{Kind: "movement", ID: dupMov}
+			case dupEntity != nil:
+				s.DuplicateOf = &DuplicateRef{Kind: entityKind(proEntityType, rec.Target), ID: dupEntity}
 			case dupRow != nil:
 				s.DuplicateOf = &DuplicateRef{Kind: "row", RowNumber: dupRow}
 			}
@@ -303,6 +309,8 @@ func (r *Repository) Staging(ctx context.Context, scope db.Scope, id uuid.UUID, 
 				s.Promoted = &PromotedRef{Kind: "transaction", ID: *proTx}
 			case proMov != nil:
 				s.Promoted = &PromotedRef{Kind: "movement", ID: *proMov}
+			case proEntity != nil:
+				s.Promoted = &PromotedRef{Kind: entityKind(proEntityType, rec.Target), ID: *proEntity}
 			}
 			out = append(out, s)
 		}

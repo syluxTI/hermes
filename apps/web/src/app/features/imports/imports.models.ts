@@ -4,7 +4,12 @@
  */
 import { Collection } from '../../core/api';
 
-export type IngestionTarget = 'bank_statement' | 'transactions';
+export type IngestionTarget =
+  | 'bank_statement'
+  | 'transactions'
+  | 'clients'
+  | 'companies'
+  | 'financial_accounts';
 
 export type IngestionStatus =
   | 'uploaded'
@@ -207,14 +212,22 @@ export interface Normalized {
   installment_total?: number | null;
 }
 
+export type EntityKind = 'client' | 'company' | 'financial_account' | 'entity';
+
+export interface EntityRecord {
+  target: IngestionTarget;
+  values: Record<string, string>;
+  sealed?: Record<string, string> | null;
+}
+
 export interface DuplicateOf {
-  kind: 'transaction' | 'movement' | 'row';
+  kind: 'transaction' | 'movement' | 'row' | EntityKind;
   id: string | null;
   row_number?: number | null;
 }
 
 export interface PromotedRef {
-  kind: 'transaction' | 'movement';
+  kind: 'transaction' | 'movement' | EntityKind;
   id: string;
 }
 
@@ -223,7 +236,7 @@ export interface StagingRecord {
   row_number: number;
   table_index: number;
   raw: unknown;
-  normalized: Normalized | null;
+  normalized: Normalized | EntityRecord | null;
   validation_status: ValidationStatus;
   issues: Issue[] | null;
   duplicate_of: DuplicateOf | null;
@@ -256,6 +269,7 @@ export interface CommitResult {
   skipped_invalid: number;
   skipped_warnings: number;
   bank_statement_id: string | null;
+  entity_ids?: string[] | null;
 }
 
 export type ExportFormat = 'csv' | 'xlsx';

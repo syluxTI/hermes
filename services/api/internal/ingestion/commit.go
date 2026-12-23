@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/sylux/hermes/services/api/internal/ingestion/entity"
 	"github.com/sylux/hermes/services/api/internal/ingestion/model"
 	"github.com/sylux/hermes/services/api/internal/ingestion/normalize"
 	"github.com/sylux/hermes/services/api/internal/ops"
@@ -275,6 +276,7 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 	}
 
 	isStatement := rec.Target == model.TargetBankStatement
+	descriptor := descriptorFor(rec.Target)
 	system := sourceSystem(rec)
 	actorType := "system"
 	if scope.UserID != nil {
@@ -292,17 +294,26 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 		return &value
 	}
 
-	orders, err := detectEntryOrders(ctx, tx, id)
-	if err != nil {
-		return nil, err
+	orders := map[int]string{}
+	if descriptor == nil {
+		orders, err = detectEntryOrders(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	promotion := entity.Promotion{
+		ClientID: rec.ClientID, CompanyID: rec.CompanyID, IngestionID: rec.ID, FileName: rec.FileName,
+		UserID: scope.UserID, ActorType: actorType, IP: ip, UserAgent: nullable(audit.UserAgent),
+		RequestID: nullable(audit.RequestID),
 	}
 
 	promoted := 0
+	var createdIDs []uuid.UUID
 	conflicts := map[string]int{}
 	byTable := map[int][]uuid.UUID{}
 	lastTable, lastRow := -1, -1
 	for batch := 1; ; batch++ {
-		items, err := loadPromotable(ctx, tx, rec, statuses, orders, lastTable, lastRow)
+		items, err := loadPromotable(ctx, tx, rec, descriptor, statuses, orders, lastTable, lastRow)
 		if err != nil {
 			return nil, err
 		}
@@ -310,23 +321,27 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 			break
 		}
 		lastTable, lastRow = items[len(items)-1].TableIndex, items[len(items)-1].RowNumber
-		body, err := json.Marshal(items)
-		if err != nil {
-			return nil, err
-		}
-		var inserted pgx.Rows
-		if isStatement {
-			inserted, err = tx.Query(ctx, promoteMovements, string(body), rec.ClientID, rec.CompanyID,
-				rec.FinancialAccountID, system, rec.ID, scope.UserID)
+		var ids []uuid.UUID
+		if descriptor != nil {
+			ids, err = promoteEntities(ctx, tx, descriptor, promotion, items)
 		} else {
-			inserted, err = tx.Query(ctx, promoteTransactions, string(body), rec.ClientID, rec.CompanyID,
-				rec.FinancialAccountID, system, rec.ID, scope.UserID, actorType, rec.FileName, ip,
-				nullable(audit.UserAgent), nullable(audit.RequestID))
+			body, marshalErr := json.Marshal(items)
+			if marshalErr != nil {
+				return nil, marshalErr
+			}
+			var inserted pgx.Rows
+			if isStatement {
+				inserted, err = tx.Query(ctx, promoteMovements, string(body), rec.ClientID, rec.CompanyID,
+					rec.FinancialAccountID, system, rec.ID, scope.UserID)
+			} else {
+				inserted, err = tx.Query(ctx, promoteTransactions, string(body), rec.ClientID, rec.CompanyID,
+					rec.FinancialAccountID, system, rec.ID, scope.UserID, actorType, rec.FileName, ip,
+					nullable(audit.UserAgent), nullable(audit.RequestID))
+			}
+			if err == nil {
+				ids, err = pgx.CollectRows(inserted, pgx.RowTo[uuid.UUID])
+			}
 		}
-		if err != nil {
-			return nil, fmt.Errorf("promoção do lote %d falhou: %w", batch, err)
-		}
-		ids, err := pgx.CollectRows(inserted, pgx.RowTo[uuid.UUID])
 		if err != nil {
 			return nil, fmt.Errorf("promoção do lote %d falhou: %w", batch, err)
 		}
@@ -338,13 +353,18 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 		for _, item := range items {
 			if done[item.RecID] {
 				promoted++
+				createdIDs = append(createdIDs, item.RecID)
 				byTable[item.TableIndex] = append(byTable[item.TableIndex], item.RecID)
 			} else {
 				lost = append(lost, item)
 				conflicts[item.status]++
 			}
 		}
-		if err := markRaceDuplicates(ctx, tx, rec, system, lost); err != nil {
+		if descriptor != nil {
+			if err := markEntityRaceDuplicates(ctx, tx, descriptor, rec.ClientID, lost); err != nil {
+				return nil, err
+			}
+		} else if err := markRaceDuplicates(ctx, tx, rec, system, lost); err != nil {
 			return nil, err
 		}
 		if batch == 1 && promotable >= analyzeThreshold {
@@ -361,19 +381,22 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 			break
 		}
 	}
+	lostTotal := conflicts[RowValid] + conflicts[RowWarning]
 	if promoted == 0 {
-		return nil, errNothingNew
+		if descriptor == nil {
+			return nil, errNothingNew
+		}
+		return s.settleEmptyEntityCommit(ctx, tx, audit, rec, counts, conflicts, lostTotal, request)
 	}
 
 	var statementIDs []uuid.UUID
-	if isStatement {
+	if isStatement && descriptor == nil {
 		statementIDs, err = createStatements(ctx, tx, rec, byTable, orders, scope.UserID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	lostTotal := conflicts[RowValid] + conflicts[RowWarning]
 	if _, err := tx.Exec(ctx,
 		`UPDATE ingestions SET status = 'imported', imported_at = now(), imported_by = $2::uuid, promoted_count = $3,
 			valid_count = valid_count - $4, warning_count = warning_count - $5, duplicate_count = duplicate_count + $6,
@@ -398,6 +421,9 @@ func (s *Service) commitTx(ctx context.Context, tx pgx.Tx, scope db.Scope, audit
 	}
 	if len(statementIDs) > 0 {
 		result.BankStatementID = &statementIDs[0]
+	}
+	if descriptor != nil {
+		result.EntityIDs = createdIDs
 	}
 	if err := mergeMeta(ctx, tx, id, map[string]any{"commit": commitMemo{Request: request, Result: *result}}); err != nil {
 		return nil, err
@@ -459,14 +485,15 @@ func refreshRawRecordStats(ctx context.Context, tx pgx.Tx) error {
 }
 
 // loadPromotable lê o próximo lote de linhas promovíveis, na ordem do arquivo.
-func loadPromotable(ctx context.Context, tx pgx.Tx, rec *record, statuses []string, orders map[int]string,
-	afterTable, afterRow int) ([]promoteItem, error) {
+func loadPromotable(ctx context.Context, tx pgx.Tx, rec *record, descriptor *entity.Descriptor,
+	statuses []string, orders map[int]string, afterTable, afterRow int) ([]promoteItem, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT id, table_index, row_number, raw_payload::text, normalized::text, source_record_id,
 			idempotency_key, validation_status
 		 FROM staging_records
 		 WHERE ingestion_id = $1 AND validation_status = ANY($2) AND (table_index, row_number) > ($3, $4)
 		   AND promoted_transaction_id IS NULL AND promoted_movement_id IS NULL
+		   AND promoted_entity_id IS NULL
 		 ORDER BY table_index, row_number LIMIT $5`, rec.ID, statuses, afterTable, afterRow, commitBatch)
 	if err != nil {
 		return nil, err
@@ -484,11 +511,21 @@ func loadPromotable(ctx context.Context, tx pgx.Tx, rec *record, statuses []stri
 		if normalized == nil || sourceID == nil || key == nil {
 			return nil, fmt.Errorf("linha %d em staging marcada como promovível sem identidade", item.RowNumber)
 		}
-		var n model.Normalized
-		if err := json.Unmarshal([]byte(*normalized), &n); err != nil {
-			return nil, fmt.Errorf("linha %d em staging com registro normalizado ilegível: %w", item.RowNumber, err)
+		contentHash := ""
+		if descriptor != nil {
+			var value entity.Record
+			if err := json.Unmarshal([]byte(*normalized), &value); err != nil {
+				return nil, fmt.Errorf("linha %d em staging com cadastro normalizado ilegível: %w", item.RowNumber, err)
+			}
+			contentHash = entity.ContentHash(value)
+		} else {
+			var n model.Normalized
+			if err := json.Unmarshal([]byte(*normalized), &n); err != nil {
+				return nil, fmt.Errorf("linha %d em staging com registro normalizado ilegível: %w", item.RowNumber, err)
+			}
+			contentHash = normalize.ContentHash(n)
 		}
-		payload, hash, err := rawRecordPayload(rec, item.TableIndex, item.RowNumber, raw, normalize.ContentHash(n))
+		payload, hash, err := rawRecordPayload(rec, item.TableIndex, item.RowNumber, raw, contentHash)
 		if err != nil {
 			return nil, err
 		}
@@ -598,4 +635,41 @@ func createStatements(ctx context.Context, tx pgx.Tx, rec *record, byTable map[i
 		out = append(out, statementID)
 	}
 	return out, nil
+}
+
+func (s *Service) settleEmptyEntityCommit(ctx context.Context, tx pgx.Tx, audit ops.Entry, rec *record,
+	counts, conflicts map[string]int, lostTotal int, request string) (*CommitResult, error) {
+	reason := "Nenhum cadastro novo: todas as linhas válidas já existem na base. Nada foi gravado."
+	if _, err := tx.Exec(ctx,
+		`UPDATE ingestions SET status = 'rejected', failure_reason = $2, promoted_count = 0,
+			valid_count = valid_count - $3, warning_count = warning_count - $4,
+			duplicate_count = duplicate_count + $5
+		 WHERE id = $1`, rec.ID, reason, conflicts[RowValid], conflicts[RowWarning], lostTotal); err != nil {
+		return nil, err
+	}
+	final, err := getRecord(ctx, tx, rec.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	result := &CommitResult{
+		Ingestion:         final.Ingestion,
+		Promoted:          0,
+		SkippedDuplicates: counts[RowDuplicate] + lostTotal,
+		SkippedInvalid:    counts[RowInvalid],
+	}
+	if err := mergeMeta(ctx, tx, rec.ID, map[string]any{"commit": commitMemo{Request: request, Result: *result}}); err != nil {
+		return nil, err
+	}
+	entry := audit
+	entry.ClientID = &rec.ClientID
+	entry.Action = "ingestion.rejected"
+	entry.EntityType = "ingestion"
+	entry.EntityID = rec.ID.String()
+	entry.Before = map[string]any{"status": StatusStaged}
+	entry.After = map[string]any{"status": StatusRejected, "failure_reason": reason, "promoted": 0,
+		"skipped_duplicates": result.SkippedDuplicates, "target": string(rec.Target)}
+	if err := ops.LogTx(ctx, tx, entry); err != nil {
+		return nil, err
+	}
+	return result, nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/sylux/hermes/services/api/internal/identity"
+	"github.com/sylux/hermes/services/api/internal/ingestion/entity"
 	"github.com/sylux/hermes/services/api/internal/ingestion/model"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
@@ -21,6 +22,20 @@ import (
 )
 
 const maxIdempotencyLength = 200
+
+func requireTargetPermission(c *gin.Context, target model.Target) error {
+	descriptor, ok := entity.For(target)
+	if !ok {
+		return nil
+	}
+	principal, found := identity.CurrentPrincipal(c)
+	if !found || !principal.Can(descriptor.Permission()) {
+		return &PermissionError{Permission: descriptor.Permission(),
+			Detail: "Importar para " + strings.ToLower(descriptor.Label()) + " exige a permissão " +
+				descriptor.Permission() + ", a mesma que a criação pela tela"}
+	}
+	return nil
+}
 
 // Handler expõe o pipeline em /ingestions.
 type Handler struct {
@@ -78,11 +93,16 @@ type problem struct {
 func (h *Handler) fail(c *gin.Context, err error) {
 	var state *StateError
 	var validation *ValidationError
+	var permission *PermissionError
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httpx.NotFound(c, "Importação, empresa ou conta inexistente ou fora da sua carteira")
 	case errors.As(err, &state):
 		httpx.Conflict(c, state.Detail)
+	case errors.Is(err, ErrForbiddenScope):
+		httpx.Forbidden(c, "Importar clientes exige acesso irrestrito à carteira, como a criação pela tela")
+	case errors.As(err, &permission):
+		httpx.Forbidden(c, permission.Detail)
 	case errors.As(err, &validation):
 		out := problem{
 			Type: httpx.ErrorBaseURI + validation.Code, Title: "Validação falhou",
@@ -171,6 +191,10 @@ func (h *Handler) upload(c *gin.Context) {
 		return ""
 	}
 	in := UploadInput{Target: model.Target(value("target")), IdempotencyKey: key}
+	if err := requireTargetPermission(c, in.Target); err != nil {
+		h.fail(c, err)
+		return
+	}
 	if in.CompanyID, err = uuid.Parse(value("company_id")); err != nil {
 		h.fail(c, invalid("Informe a empresa de destino (company_id)", "company_id", "required"))
 		return
@@ -282,6 +306,15 @@ func (h *Handler) saveMapping(c *gin.Context) {
 	if !ok {
 		return
 	}
+	current, err := h.service.Get(c.Request.Context(), scope, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if err := requireTargetPermission(c, current.Target); err != nil {
+		h.fail(c, err)
+		return
+	}
 	var mapping model.Mapping
 	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)).Decode(&mapping); err != nil {
 		httpx.BadRequest(c, "Corpo inválido: envie o mapeamento de colunas em JSON")
@@ -298,6 +331,15 @@ func (h *Handler) saveMapping(c *gin.Context) {
 func (h *Handler) validate(c *gin.Context) {
 	scope, id, ok := h.target(c)
 	if !ok {
+		return
+	}
+	current, err := h.service.Get(c.Request.Context(), scope, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if err := requireTargetPermission(c, current.Target); err != nil {
+		h.fail(c, err)
 		return
 	}
 	item, err := h.service.RequestValidation(c.Request.Context(), scope, ops.RequestEntry(c), id)
@@ -346,11 +388,20 @@ func (h *Handler) commit(c *gin.Context) {
 	if !ok {
 		return
 	}
+	current, err := h.service.Get(c.Request.Context(), scope, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if err := requireTargetPermission(c, current.Target); err != nil {
+		h.fail(c, err)
+		return
+	}
 	var body struct {
 		ConfirmOCR      bool  `json:"confirm_ocr"`
 		IncludeWarnings *bool `json:"include_warnings"`
 	}
-	err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<16)).Decode(&body)
+	err = json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<16)).Decode(&body)
 	if err != nil && !errors.Is(err, io.EOF) {
 		httpx.BadRequest(c, "Corpo inválido: envie confirm_ocr e include_warnings em JSON")
 		return

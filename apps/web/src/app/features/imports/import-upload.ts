@@ -77,7 +77,7 @@ interface TargetChoice {
               placeholder="Escolha a empresa"
               [error]="companies.error()?.detail"
               emptyHint="Nenhuma empresa cadastrada no seu escopo. Cadastre a empresa antes de importar."
-              [hint]="companiesTruncated() ? 'Mostrando as 200 primeiras empresas.' : null"
+              [hint]="companyHint()"
             />
             @if (target() === 'bank_statement') {
               <hx-select
@@ -127,8 +127,9 @@ interface TargetChoice {
             }
           </div>
           <p class="micro">
-            O arquivo original é guardado sem alteração antes de qualquer leitura. Nada entra na base financeira
-            até você conferir as linhas e confirmar a importação.
+            O arquivo original é guardado sem alteração antes de qualquer leitura. Nada entra na base
+            até você conferir as linhas e confirmar a importação, e cada linha importada aponta para a
+            linha do arquivo que a originou.
           </p>
         } @else {
           <ul class="results" aria-live="polite">
@@ -269,6 +270,7 @@ export class ImportUpload {
   /** Pré-seleção vinda de atalho de outra tela (`?company_id=…&financial_account_id=…`). */
   readonly presetCompanyId = input('');
   readonly presetAccountId = input('');
+  readonly presetTarget = input('');
   readonly clientId = input('');
 
   readonly closed = output<void>();
@@ -287,6 +289,24 @@ export class ImportUpload {
       title: 'Relatório de vendas, cobranças ou gateway',
       outcome: 'Vira transações',
       help: 'Relatório de adquirente, gateway, ERP ou planilha de vendas e cobranças, com bruto, taxa e líquido quando houver. Não aceita OFX.',
+    },
+    {
+      value: 'clients',
+      title: 'Cadastro de clientes',
+      outcome: 'Vira clientes da carteira',
+      help: 'Planilha ou CSV com razão social, CNPJ e, se houver, nome fantasia, situação e contato. Exige acesso irrestrito à carteira, como a criação pela tela.',
+    },
+    {
+      value: 'companies',
+      title: 'Cadastro de empresas',
+      outcome: 'Vira empresas do cliente',
+      help: 'Planilha ou CSV com razão social, CNPJ e, se houver, endereço e CNAE. O regime tributário nunca é presumido: sem informação legível, a empresa nasce com o enquadramento indefinido.',
+    },
+    {
+      value: 'financial_accounts',
+      title: 'Cadastro de contas financeiras',
+      outcome: 'Vira contas das empresas',
+      help: 'Planilha ou CSV com nome da conta, instituição e, se houver, agência e número. O número da conta é cifrado antes de entrar no staging; só o mascarado é exibido.',
     },
   ];
 
@@ -326,6 +346,16 @@ export class ImportUpload {
   );
   protected readonly companiesTruncated = computed(() => this.companies.value()?.page?.has_more ?? false);
 
+  protected readonly companyHint = computed(() => {
+    if (this.target() === 'clients') {
+      return 'A empresa diz em que carteira a importação fica registrada; os clientes do arquivo entram como cadastros novos.';
+    }
+    if (this.companiesTruncated()) {
+      return 'Mostrando as 200 primeiras empresas.';
+    }
+    return null;
+  });
+
   protected readonly accountOptions = computed<readonly HxOption[]>(() =>
     (this.accounts.value()?.data ?? []).map((account) => ({
       value: account.id,
@@ -356,6 +386,12 @@ export class ImportUpload {
       const preset = this.presetCompanyId();
       if (preset !== '') {
         untracked(() => this.companyId.set(preset));
+      }
+    });
+    effect(() => {
+      const preset = this.presetTarget();
+      if (preset !== '' && this.targets.some((choice) => choice.value === preset)) {
+        untracked(() => this.target.set(preset as IngestionTarget));
       }
     });
     // Atalho a partir de uma conta: destino extrato, com a empresa e a conta já escolhidas.
