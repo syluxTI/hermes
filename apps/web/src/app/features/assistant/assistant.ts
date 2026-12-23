@@ -53,7 +53,7 @@ import {
   tokensLabel,
   validateRequest,
 } from './assistant.logic';
-import { Consent, PurposeInfo, Run, RunDetail, Usage } from './assistant.model';
+import { AiStatus, Consent, PurposeInfo, Run, RunDetail, Usage } from './assistant.model';
 
 type TabKey = 'propostas' | 'solicitar' | 'consentimentos' | 'historico';
 
@@ -107,7 +107,7 @@ type TabKey = 'propostas' | 'solicitar' | 'consentimentos' | 'historico';
         <hx-card>
           <hx-empty
             label="Assistente indisponível"
-            message="O provedor de IA não está configurado nesta instância. Nenhuma análise é feita e nenhuma resposta é simulada. Para habilitar, quem administra a instância precisa configurar a chave do provedor no servidor (variável HERMES_ANTHROPIC_API_KEY) e reiniciar a API e o worker."
+            [message]="unavailableMessage(s)"
           />
         </hx-card>
         <hx-card>
@@ -573,6 +573,13 @@ export class Assistant {
   protected readonly entityHint = computed(() => ENTITY_HINTS[this.purpose()?.entity_type ?? ''] ?? null);
 
   protected readonly proposals = viewChild(AiProposals);
+
+  protected unavailableMessage(status: AiStatus): string {
+    const base =
+      'O provedor de IA não está configurado nesta instância. Nenhuma análise é feita e nenhuma resposta é simulada.';
+    const reason = status.reason?.trim();
+    return reason ? `${base} ${reason}` : base;
+  }
 
   /* clientes e empresas (seletores acessórios) */
   protected readonly clientOptions = signal<readonly HxOption[]>([]);
