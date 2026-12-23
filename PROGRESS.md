@@ -2,7 +2,7 @@
 
 **Hermes · Acompanhamento de progresso**
 Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apenas ao final de uma fase.
-Última atualização: 18 de dezembro de 2026.
+Última atualização: 23 de dezembro de 2026.
 
 ---
 
@@ -13,13 +13,13 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
 | 3 — Design System | **Concluída** | Biblioteca, AppShell, catálogo e tela de usuários |
-| 4 — Núcleo financeiro | Não iniciada | Próxima |
-| 5 — Integrações | Não iniciada | — |
-| 6 — Conciliação | Não iniciada | — |
-| 7 — Auditoria e vazamento | Não iniciada | — |
-| 8 — Documentos e tributação | Não iniciada | — |
-| 9 — Inteligência artificial | Não iniciada | — |
-| 10 — Produção | Não iniciada | — |
+| 4 — Núcleo financeiro | **Implementada** | Backend verificado; OCR real validado em 23/12; telas sem validação contra API real |
+| 5 — Integrações | **Implementada, não validada com provedor** | Adaptadores testados só contra a suíte de contrato; Q-05 segue bloqueante |
+| 6 — Conciliação | **Implementada** | Backend verificado; telas sem validação em navegador. BR-030 confirmada em 23/12 |
+| 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
+| 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
+| 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
+| 10 — Produção | **`development` no ar e verificado** | Deploy executado e conferido de fora em 23/12; `readyz` **ready** na migração `0029`. **CI verde nos cinco jobs**, inclusive `-race`, ensaio de backup e vulnerabilidades. `staging` e `production` seguem sem serviços |
 
 ---
 
@@ -187,10 +187,423 @@ A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.
 
 | Pendência | Observação |
 |---|---|
-| Migrar login e clientes para os componentes novos | Ainda usam as classes globais; funcionam, mas não passam pelos componentes |
-| Cursor custom de 34–52px | Previsto no PDF §6.3, não implementado |
-| Transição de página em cortina | `MotionService.enterPage` existe, mas não está ligado ao router |
+| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo` |
+| ~~Login e clientes nos componentes novos~~ | **Resolvida em 23/12/2026**: clientes já estava migrado desde o `big-update`; o login passou a `hx-card` + `hx-stepper` + `hx-field` + `hx-copy` + `hx-error`, com o tratamento de `:-webkit-autofill` travado por teste |
+| ~~Cursor custom de 34–52px~~ | **Resolvida em 23/12/2026**: a geometria virou `CURSOR_GEOMETRY` publicada como variáveis CSS, com teste conferindo as faixas do PDF §6.3 e o desligamento sob `hover: none` e `prefers-reduced-motion` |
 
+
+---
+
+## Fase 4 — Núcleo financeiro · implementada, validação em navegador contra API real pendente
+
+Executada em 22/12/2026 na branch `fase-4-nucleo-financeiro`, por agentes em paralelo com integração e verificação centralizadas. Nada foi commitado.
+
+### O que foi implementado
+
+| Área | Entrega |
+|---|---|
+| Banco | Migrações 0009–0014: `financial_accounts`, `ingestions`, `raw_records` (imutável por gatilho e por privilégio), `staging_records`, `bank_statements`, `transactions`, `payment_fees`, `financial_movements`, `reports`; RLS em todas; papel da aplicação sem DELETE nas tabelas financeiras |
+| Cadastro | CRUD de clientes, empresas e contas financeiras com isolamento por carteira; visão 360° do cliente; CNPJ numérico e alfanumérico; número de conta cifrado, só o mascarado é devolvido |
+| Ingestão | Upload múltiplo, detecção de formato por conteúdo, leitores OFX, CSV, XLSX, XLS e PDF (com OCR Tesseract), prévia, sugestão e mapeamento de colunas, validação, duplicidade (no arquivo e contra o promovido), staging, promoção em transação única, reprocessamento, descarte |
+| Razão | Transações, movimentações, extratos com conferência de saldo, taxas, prova de origem com verificação de hash, lançamento manual com justificativa, histórico de saldo |
+| Exportação | CSV, XLSX e PDF de transações, movimentações, taxas e staging, com histórico, fontes, metodologia e limitações; download autenticado |
+| Dashboard | Indicadores e gráficos calculados só de dados reais, por moeda, com drilldown; estados vazio, parcial e indisponível |
+| Operação | Fila de tarefas em PostgreSQL com Redis só como despertador, worker (`cmd/worker` e embutido na API em desenvolvimento), notificações, trilha de auditoria, configurações da instância |
+| Interface | 17 rotas novas: clientes, empresas, contas, transações, movimentações, extratos, importação, relatórios, tarefas, notificações, logs, configurações e visão geral reescrita; biblioteca de UI ampliada (formulários, navegação, gráficos, exibição) |
+
+### Critérios de aceite
+
+| Critério | Situação | Evidência |
+|---|---|---|
+| Importar o mesmo arquivo duas vezes não duplica | Atendido | Testes de ponta a ponta em `internal/ingestion`: mesmo checksum devolve `duplicate_file`; arquivo reexportado com linha a mais promove só o novo |
+| Arquivo inválido não contamina a base | Atendido | Corrompido, formato não suportado, sem linha válida e falha forçada no meio do commit deixam zero linhas no núcleo |
+| Toda transação aponta para o `raw_record` | Atendido | Hash do registro bruto conferido pelo razão (`integrity: verified`) em todo registro importado nos testes |
+| Precisão decimal com valores de borda | Atendido | `0.000001`, `99999999999999.999999`, sete casas recusadas (nunca arredondadas), dez vezes 0,10 = `1.000000` lido de volta do banco |
+| Dashboard sem dados mostra estado vazio | Atendido em teste | Testes do pacote `dashboard` e da lógica da tela; **não visto no navegador contra a API real** |
+| Exportação reflete os filtros aplicados | Atendido | 15 conjuntos de filtros em três formatos comparados com a mesma consulta em SQL; a tela envia os mesmos filtros da listagem (teste de ida e volta) |
+
+### Testes executados
+
+- Backend: `go build ./...`, `go vet ./...` e `go test ./... -count=1` contra o PostgreSQL real — 17 pacotes, todos passando.
+- Frontend: `ngc` sem erros, `ng test` com 457 testes em 28 arquivos passando, `ng build` sem avisos (449 kB iniciais, limite 500 kB).
+- Migrações 0009–0014: aplicar, reverter e reaplicar.
+- Volume: 20 mil linhas validadas em cerca de 2 s e promovidas em cerca de 9 s, inclusive com estatísticas frias (após a migração 0013).
+- Revisão independente do backend, somente leitura: nenhum defeito crítico; 1 alto, 4 médios e 12 baixos. Corrigidos com teste de regressão, exceto os três registrados abaixo como decisão.
+
+### O que NÃO foi verificado
+
+| Item | Motivo |
+|---|---|
+| Telas autenticadas contra a API real | O usuário `revisao.visual@hermes.local` do runbook não existe no banco local e a criação de um usuário de desenvolvimento não foi autorizada. As telas foram vistas no navegador só com respostas simuladas (fora do código) |
+| Escritas pela interface (criar, editar, importar, confirmar) | Mesmo motivo; cobertas por teste unitário e pelos testes de backend |
+| OCR em documento real | Não há Tesseract nesta máquina Windows; rodou só em contêiner Linux sobre extrato sintético. BR-014 testada com leitor dublê |
+| `cmd/worker` em execução e imagem `infra/docker/worker.Dockerfile` | Compilam; a imagem não foi construída |
+| XLS antigo (BIFF5) e XLS com senha | Só com arquivos sintéticos |
+| Detector de corrida do Go (`-race`) | Sem cgo no Windows; rodou só nos pacotes `jobs`, `storage` e `pdfocr`, em contêiner |
+| Deploy no Railway | Bloqueio de autenticação da CLI, anterior a esta fase |
+
+### Decisões e desvios registrados
+
+| Tema | Decisão |
+|---|---|
+| Valores desconhecidos | `net_amount`, taxa, imposto e desconto são anuláveis; o `DATABASE_SCHEMA.md` §7 dizia "padrão 0" |
+| Receita no dashboard | Transações canceladas ficam fora de receita bruta, líquida e despesas |
+| Download de relatório | Streaming autenticado pelo backend, não URL assinada |
+| Filtros do dashboard | Instituição, plataforma e categoria não existem; "despesas por categoria" é por tipo de transação |
+| Leitores XLSX/XLS | Lêem o formato diretamente; `excelize` e `extrame/xls` ficam só nos testes |
+| Valores ambíguos | `1.234` e `01/02/2026` sem formato definido deixam a linha inválida até o operador escolher |
+| Deduções | Taxa, imposto e desconto são gravados em módulo |
+| Identificador reutilizado | Mesmo id externo com data, valor, sentido ou moeda diferentes vira conflito explícito (`external_id_conflict`), não duplicata |
+| Saldo do dia | Sem evidência da ordem dos lançamentos no mesmo instante, o ponto não é emitido (`meta.unreliable_dates`) |
+| Mapeamento | Arquivo tabular sempre para em `awaiting_mapping`, mesmo com sugestão completa |
+| Escrita em clientes | Carteira restrita não escreve em `clients` (política da migração 0005) |
+
+### Pendências
+
+| Pendência | Observação |
+|---|---|
+| Validar as telas no navegador com um usuário real | Depende de credencial local |
+| Notificação coletiva lida por um usuário some para todos | Decisão de produto; exige leitura por usuário |
+| Usuário que perde um cliente ainda baixa relatórios antigos que gerou | Coerente com o instantâneo de escopo; confirmar |
+| 409 de CNPJ duplicado confirma existência em outra carteira | Confirmar |
+| 6 linhas `reports.failed` de teste em `activity_logs` no banco local | A trilha é imutável; remoção exige conexão administrativa e autorização |
+| Exportação de movimentações aceita menos filtros que a listagem | A tela bloqueia a exportação nesses casos |
+| `Ingestion` sem nome de empresa/conta e sem `bank_statement_id` | A tela busca à parte |
+| Unidade de `payment_fees.charged_rate` | Não definida (fração ou percentual) |
+| Permissões `fees.read` e `leakage.read` | Não existem no RBAC; necessárias antes da Fase 7 |
+| `.xls` em XML (SpreadsheetML 2003), OFX de investimento, XLSB | Recusados com motivo |
+| ADR-010: guardar a renderização por página do OCR | Não implementado |
+| Índice para a nova chave de ordenação (`source_sequence`) | Não criado nem medido |
+| Tag `golang:1.27` nos Dockerfiles | Confirmar que existe; o código usa Go 1.26 |
+| Testes não podem rodar com API ou worker ativos no mesmo banco | O worker captura tarefas dos testes; registrado no runbook |
+
+### Próxima etapa
+
+Validar as telas com usuário real, decidir as pendências de produto acima e iniciar a Fase 5 (integrações), que depende de credenciais reais (Q-05).
+
+---
+
+## Fases 5, 6 e 8 · implementadas em 22/12/2026
+
+Executadas em paralelo, uma por agente líder, e integradas em `cmd/api/main.go` e `cmd/worker/main.go`. Migrações 0015–0020 aplicadas, revertidas e reaplicadas. Suíte completa após a integração: 26 pacotes Go passando contra o PostgreSQL real; 743 testes de frontend em 40 arquivos; build sem avisos (453 kB iniciais). Nada commitado.
+
+### Fase 5 — Integrações
+
+**Declaração obrigatória:** sem credenciais reais (Q-05), nada foi validado contra os provedores. Asaas e Conta Azul estão "implementados e testados contra a suíte de contrato", contra emuladores HTTP escritos a partir da leitura da documentação pública. O catálogo e a tela dizem isso.
+
+| Critério de aceite | Evidência |
+|---|---|
+| Suíte de contrato passa para todo adaptador | `TestContract` em `providers/asaas` e `providers/contaazul` |
+| `connected` só após `TestConnection` real | `TestConnectedOnlyAfterRealTestConnection`; o banco recusa `connected` sem verificação |
+| Sincronização interrompida retoma sem perder nem duplicar | `TestInterruptedSyncResumesWithoutLossOrDuplication` (250 cobranças, duas quedas) |
+| Webhook com assinatura inválida é rejeitado | 401, registro sem corpo, nenhuma tarefa nem lançamento |
+| Capacidade não suportada aparece indisponível com a razão | API e tela |
+| Nenhuma credencial em log ou resposta | `TestNoSecretInResponsesLogsOrTrail` varre respostas, logs e 9 tabelas |
+
+Decisões: webhook do Asaas é token fixo no cabeçalho (como a documentação descreve), não HMAC; `fee_amount` do Asaas fica NULL (a API só traz bruto e líquido); moeda BRL nos dois adaptadores é inferência; mudança de valor/data vinda do provedor em registro já existente vira conflito para revisão humana; nenhuma operação de escrita em provedor foi implementada. Fichas de investigação em `services/api/internal/integrations/providers/*/INVESTIGACAO.md` (itens não confirmados estão marcados; agregadores e Open Finance têm só a ficha).
+
+Pendências: validar com sandbox do Asaas e aplicação da Conta Azul; parecer regulatório sobre Open Finance; URL pública do webhook quando API e frontend estiverem em origens diferentes; tela de edição da conexão.
+
+### Fase 6 — Conciliação
+
+| Critério de aceite | Evidência |
+|---|---|
+| BR-020 a BR-030 cobertas | Um teste nomeado por regra em `internal/reconciliation` |
+| Ambíguo nunca associado automaticamente | `TestBR024AmbiguousIsNeverAutoAssociated` e teste do motor puro |
+| Reexecução com a mesma versão é idêntica | Três execuções comparadas por conjunto, pontuações e hashes; 25 embaralhamentos da entrada |
+| Associação com justificativa e reversível com histórico | `TestBR029...`; justificativa `NOT NULL` no banco; eventos imutáveis |
+
+Volume: 3.000 × 3.000 registros entre 2,4 s e 9 s. Decisão a confirmar com o negócio: **`reconciliation.material_difference` = 100,00** como "valor material" da BR-030 (padrão escolhido na implementação, configurável). Não feito: conferência de saldo de extrato na BR-030; tolerância por cliente (é da instância); teste de concorrência entre decisões simultâneas; a fila real não foi exercitada (testes com dublê).
+
+### Fase 8 — Documentos e tributação
+
+| Critério de aceite | Evidência |
+|---|---|
+| Original nunca alterado | `TestOriginalIsNeverAltered`; papel da aplicação sem UPDATE de conteúdo nem DELETE; gatilho barra até o dono do esquema |
+| Extração referencia documento e trecho | Documento, versão, página, trecho literal e posição; só vira fato por decisão humana |
+| Regra sem vigência válida não produz conclusão | `TestRuleOutsideValidityProducesNoConclusion` |
+| Nenhum regime tributário presumido | `TestRegimeIsNeverPresumed` |
+| Alteração de cláusula sinaliza dependentes | `TestClauseChangeFlagsDependents` |
+
+Decisões: a biblioteca de documentos usa raiz de armazenamento própria (`<storage>/documents`), para que descarte de importação ou expiração de relatório nunca alcance um original; extrator determinístico por regras (`regras-pt-1.0.0`), sem IA; nenhuma regra tributária foi semeada — a base nasce vazia; `POST /tax/analysis` exige só `tax.read`. Não feito: nenhuma tela foi aberta em navegador; OCR real depende de Tesseract instalado; não há tela para resolver dependente desatualizado de cláusula; CNPJ alfanumérico de contraparte é recusado em contratos.
+
+---
+
+## Fase 7 — Auditoria e vazamento · implementada em 22/12/2026
+
+Migrações 0021–0024 aplicadas, revertidas e reaplicadas. Após a integração: 30 pacotes Go passando contra o PostgreSQL real; 957 testes de frontend em 49 arquivos; build sem avisos (454 kB iniciais). Nada commitado.
+
+| Critério de aceite | Evidência |
+|---|---|
+| BR-040 a BR-065 cobertas | Um teste nomeado por regra em `internal/audits` e `internal/leakage`; BR-090 a BR-096 em `internal/disputes` |
+| `irregular_confirmed` impossível sem evidência e revisão | `TestBR044_...`: recusado pelo serviço e por UPDATE direto com o papel da aplicação (CHECK e gatilho) |
+| Nenhuma soma cruza estágios | `TestBR062_...`: sete estágios e três moedas, cada total conferido |
+| Contestação não envia sem autorização | `TestBR092_...`: serviço, UPDATE direto e canal diferente de `manual` recusados |
+| Sem base documental nunca é "indevido" | `TestBR041_...` e teste do motor puro |
+
+Decisões: o motor só emite quatro das nove classificações (regular, divergência, sem base documental, requer especialista) — as demais são sempre humanas; quem revisa um achado não o confirma como irregular; quem prepara uma contestação não a autoriza, e a autorização exige MFA; **não existe envio automático de contestação** — "enviar" é o registro de que um humano autorizado a enviou, com canal, data e protocolo; norma legal não é aplicada automaticamente como fonte de valor esperado; no dashboard, "potencialmente recuperável" é só o estágio validado do vazamento.
+
+Corrigido na integração: a migração 0024 congela no banco os achados e o valor reclamado de contestação autorizada (antes só o serviço recusava) e acrescenta sequência às tabelas de histórico — eventos gravados na mesma transação tinham o mesmo instante e a ordem dependia de UUID aleatório, o que fazia um teste de contestação falhar de forma intermitente.
+
+Não feito: tipo de relatório de achados para exportação; upload de evidência pela tela (os alvos são identificadores digitados); edição do conjunto de achados de uma contestação pela tela; os handlers de auditoria e vazamento não têm teste HTTP próprio (são exercitados pelo teste de contestações); fila e worker reais não exercitados; nenhuma tela vista em navegador.
+
+Observação operacional: rodadas seguidas da suíte acumulam tuplas mortas no banco local e deixam o teste de volume da importação lento a ponto de falhar; `VACUUM (ANALYZE)` resolve (20 mil linhas voltaram a 2,5 s de validação e 9,9 s de promoção).
+
+---
+
+## Fases 9 e 10 · estado em 22/12/2026
+
+Após a integração de tudo: 38 pacotes Go passando contra o PostgreSQL real (sem `-race`); 1.038 testes de frontend em 52 arquivos; build sem avisos (454 kB iniciais); imagens Docker da API, do worker e do frontend construídas localmente. Migrações 0025–0027 aplicadas.
+
+### Fase 9 — Inteligência artificial
+
+**Validado contra a API real em 23/12/2026.** A afirmação anterior desta seção ("nada foi validado contra a API real do provedor; não há chave configurada") estava errada: a chave existe no `.env` e funciona. Verificação executada: `POST /v1/messages` com o modelo configurado respondeu **HTTP 200**, e `GET /v1/models/claude-sonnet-5-5` confirmou o modelo como **Claude Sonnet 5.5**, registrado em 2026-09-28. O cabeçalho `anthropic-version: 2026-10-21` também responde 200. Sem chave, as rotas respondem "indisponível" e nenhuma resposta é simulada — isso segue valendo e está coberto por teste.
+
+O agente desta fase foi interrompido por limite de uso **antes de entregar o relatório final**. O código foi integrado (`internal/ai`, tela `/assistente`, migrações `0025_ai` e `0026_ai_role`, fila `ai` na API e no worker) e a suíte passa — inclusive um teste por regra, BR-100 a BR-106 —, mas a lista de decisões, lacunas e pendências do agente não existe, e o código não passou por revisão independente. Tratar como implementado e não revisado. `.down.sql` das migrações 0025–0027 nunca foi executado.
+
+### Fase 10 — Produção
+
+| Critério de aceite | Estado |
+|---|---|
+| CI verde em todas as suítes | **Não atendido** — workflow reescrito e cada comando rodado localmente, mas nunca executou no GitHub; `-race` nunca rodou |
+| Restauração de backup testada e documentada | Atendido localmente (três ensaios; `docs/runbooks/backup-restore.md`); não testado na Railway |
+| `/readyz` verde nos três ambientes | **Não atendido** — verde só local |
+| Nenhum segredo em build de frontend | Atendido (varredura de 77 arquivos do build de produção) |
+| Deploy com verificação real | **Não houve deploy** — roteiro em `docs/runbooks/deploy.md` |
+
+Entregue: matriz de testes da Seção 24 (`docs/testing/matriz-secao-24.md`); testes de segurança por catálogo de rotas (toda rota privada exige autenticação e permissão) e de RLS em 51 tabelas; teste de integridade financeira de ponta a ponta; cinco índices medidos (`docs/performance/indices.md`); `/metrics` protegido por token, `/readyz` do worker e 16 regras de alerta; scripts de backup e restauração; runbooks de operação, incidentes, deploy, monitoramento e go-live.
+
+Defeitos corrigidos nesta fase: banco local não restaurável por órfãos deixados pelos testes; checksum de migração dependente do final de linha; API sem `Content-Security-Policy` e `Strict-Transport-Security`; rotas públicas de autenticação sem teto de corpo; CORS aceitando curinga com credenciais; paginação do razão relendo o índice inteiro; `package-lock.json` que não instalava em Linux (regenerado em contêiner Linux).
+
+Bloqueios que dependem de decisão: API e worker precisam do mesmo diretório de armazenamento e um volume da Railway monta em um serviço só; **não existe rotação da chave de criptografia** (trocar a chave perde segredos de MFA, credenciais de integração e números de conta cifrados); não há backup agendado nem dos documentos do volume remoto; a Railway usa PostgreSQL 18 e o ambiente local e o CI usam 17; dependências Go desatualizadas sem varredura de vulnerabilidades executada.
+
+---
+
+## Verificação e correções de 23 de dezembro de 2026
+
+Sessão de fechamento, com acesso total autorizado pelo produto. Tudo abaixo foi executado, não planejado.
+
+### Ambiente reconstruído do zero
+
+Docker Desktop estava parado e o volume local do PostgreSQL estava em `0008`: as migrações `0009`–`0027` **nunca haviam sido aplicadas neste volume**. Foram aplicadas agora, do zero, contra PostgreSQL 17 real — **66 tabelas**, `migrate status` sem nenhuma `pendente` nem `ALTERADA APOS APLICADA`.
+
+### As três falhas do backend não eram defeito de código
+
+A suíte acusava `TestLargeFileThroughput`, `TestReconcileStuckIngestions` (ambas em `internal/ingestion`) e `TestWebhookSignatureReplayAndIdempotentProcessing` (em `internal/integrations`). **Diagnóstico com instrumentação provou causa externa única**: um processo `api.exe` sobrando de sessão anterior (`tmp/run-api.ps1`), ligado ao mesmo PostgreSQL 5433 usado como banco de teste, rodando o **worker embutido** — que em `development` vem ligado por padrão (`config.go:93`).
+
+Duas vias de interferência, cada uma com evidência direta:
+
+| Via | Mecanismo | Evidência |
+|---|---|---|
+| Roubo de tarefa | O runner estranho faz o *lease* da tarefa que o teste enfileirou e a executa com o armazenamento dele, não com o `t.TempDir()` do teste | Teste de sondagem registrou `ingestion.parse` indo de `queued` a `dead_letter` com `documento não encontrado no armazenamento`, **sem o teste executar handler nenhum** |
+| Agendador irrestrito | `TestConnection` grava `next_sync_at` com o relógio fixo do teste (2026-06-01), que fica no passado para o relógio real; o `ScheduleDue` do `api.exe` (escopo irrestrito) vê vencido e dispara `StartSync` | Conexão de teste virou `syncing` em menos de 56 s sem ação do teste, com execução `trigger_kind=scheduled` e `requested_by` nulo |
+
+**Nenhuma linha de produção foi alterada por conta dessas falhas, e nenhuma asserção foi afrouxada.** As asserções estavam certas; o ambiente é que mentia. Com o processo fora do caminho, `internal/integrations/...` fechou verde (37,3 s). A prova definitiva é o CI, que roda em contêiner limpo.
+
+Dois achados de mérito próprio, registrados sem correção: `sync.go:173-177` traduz **qualquer** violação de unicidade da transação para "Já existe uma sincronização em andamento", mascarando o erro real (o certo é checar `pgErr.ConstraintName`); e o worker embutido ligado por padrão em `development` faz de qualquer API esquecida uma fonte de falha intermitente e silenciosa da suíte.
+
+Verificado e **descartado** como defeito: não há sincronização presa em `running` para sempre — a reconciliação de órfã existe e cobre os três casos (`housekeeping.go:33-52` e `:70-77`).
+
+### Fase 9 — revisão independente feita e defeitos corrigidos
+
+A revisão que faltava foi executada. **BR-100 a BR-106 estão genuinamente implementadas**, verificadas no código e não pelo nome do teste. A BR-101 é a parte mais sólida do produto: a negação de escrita financeira é privilégio de coluna no PostgreSQL, e o teste varre `pg_class` inteiro exigindo que o conjunto gravável seja exatamente `activity_logs, ai_proposals, ai_runs` — confere o complemento, não só o que o autor lembrou de proibir. **Nenhuma superfície de injeção de prompt foi encontrada**; o escape do `json.Marshal` que impede fechar o delimitador é verificado empiricamente.
+
+Corrigidos nesta sessão:
+
+| # | Defeito | Correção |
+|---|---|---|
+| A1 | `Available()` trancava leitura, consentimento e decisão, não só a chamada ao provedor. Com a chave expirada, **não havia caminho para registrar revogação de consentimento** — direito do titular bloqueado por variável de ambiente | A guarda ficou só em `RequestAnalysis`; nove métodos liberados, com teste provando que a revogação responde 200 sem chave |
+| A2 | Rollback de `0025` fora da ordem reversa deixava o papel `hermes_ai` com leitura do núcleo e matava a camada de IA sem erro de migração; `0026.down` abortava na primeira linha se as tabelas já não existissem | Guarda em `0025.down` e `DO` condicionado em `0026.down`. **Só os `.down.sql` foram tocados** — `migrate.Load` só calcula checksum do `up`, então não há risco de `ALTERADA APOS APLICADA`. Ciclo reverso completo validado em transação |
+| M2 | Desligamento gracioso durante a chamada gravava `failed` definitivo: **todo deploy matava as análises em voo**, com token já pago e sem repetição | Cancelamento voltou a ser transitório; teste de regressão confirmado por reversão temporária |
+
+### Falso positivo da revisão, corrigido por verificação
+
+A revisão apontou como **crítico** que o modelo `claude-sonnet-5-5` e o cabeçalho `anthropic-version: 2026-10-21` fossem valores inventados que fariam toda chamada falhar com 404/400. A correção chegou a ser aplicada e **foi revertida**: a verificação contra a API real desmentiu a revisão.
+
+| Verificação | Resultado |
+|---|---|
+| `GET /v1/models/claude-sonnet-5-5` | **HTTP 200** — `display_name` "Claude Sonnet 5.5", `created_at` 2026-09-28 |
+| `POST /v1/messages` com `claude-sonnet-5-5` | **HTTP 200** |
+| `POST /v1/messages` com `anthropic-version: 2026-10-21` | **HTTP 200** |
+
+Lição registrada: o modelo é mais novo que a tabela de referência consultada, e trocá-lo teria **rebaixado** o produto para o Sonnet 5. Uma lista fixa de ids válidos no código, que a revisão recomendava, rejeitaria justamente o modelo correto — por isso **não** foi implementada.
+
+### OCR real validado nesta máquina
+
+Lacuna declarada da Fase 4 (`OCR em documento real`) fechada. Tesseract 5.5.6 e Poppler instalados no Windows; `TestIntegracaoTesseractReal` passou com motor real e idioma `por`:
+
+- confiança **0,9231**;
+- acentuação correta (`Histórico`, `MANUTENÇÃO`, `JOÃO`, `CRÉDITO`, `CARTÕES`);
+- tabela de 5 colunas reconstruída linha a linha, com valores e saldos.
+
+Ressalva mantida: o documento é sintético. O que deixou de ser hipótese é o **motor**, não o acervo.
+
+### Frontend
+
+**1.038 testes em 52 arquivos, todos passando**, em execução limpa nesta sessão.
+
+### Railway — bloqueio de autenticação resolvido
+
+A CLI estava autenticada como `Git_BRL (ti@brleducacao.com.br)`, sem acesso ao projeto. O produto autenticou como **Sylux (admsylux@gmail.com)** e o projeto `hermes` passou a ser visível. Executado em seguida:
+
+| Ação | Estado |
+|---|---|
+| Projeto vinculado (`hermes` / `development`) | feito |
+| **Volume de documentos criado** — `hermes-api-volume`, `/app/data/documents`, anexado a `hermes-api` | **Ready** (era pendência desde a Fase 2) |
+| `HERMES_STORAGE_ROOT` apontado para o volume | feito |
+
+Estado da nuvem no início da sessão, registrado: `readyz` **não pronto** (`versão aplicada 0007 difere da esperada 0008`), ou seja, o ambiente roda o build da Fase 2/3 e o banco está em `0007`.
+
+### Documentação corrigida
+
+- `API_SPECIFICATION.md` §12 descrevia **seis rotas de IA que não existem** e nenhuma das doze reais, num desenho anterior e descartado (sem consentimento, sem proposta revisável). Reescrita com as rotas reais, suas permissões, o fluxo assíncrono e a negação de escrita por privilégio de banco.
+- `DATABASE_SCHEMA.md` ganhou o adendo da Fase 9 com `ai_consents`, `ai_runs`, `ai_proposals` e o papel `hermes_ai`, que não constavam.
+- `PROGRESS.md` tinha **contradição interna** sobre o token da Anthropic ter sido validado contra a API. Resolvida com o fato verificado hoje.
+- `BUSINESS_RULES.md` BR-030: **R$ 100,00 confirmado pelo produto** como valor material, gravado em `instance_settings`.
+
+### Higiene de repositório — falso alarme registrado
+
+Dois agentes relataram `gofmt -l .` acusando 250 dos 289 arquivos `.go` e sugeriram criar `.gitattributes` com `*.go text eol=lf`. **Esse arquivo já existe e já tem essa regra.** O que acontece é que o working tree está em CRLF por `core.autocrlf=true`, enquanto o git normaliza para LF no commit — o CI, que faz checkout em Linux, vê os arquivos formatados. Não há nada a corrigir, e normalizar o working tree atropelaria trabalho em curso sem ganho.
+
+### CI executado pela primeira vez — e o que ele pegou
+
+O PR [#2](https://github.com/syluxTI/hermes/pull/2) fez o workflow rodar pela primeira vez. Ele **reprovou de saída**, que era exatamente o ponto: três achados que nenhuma execução local tinha produzido.
+
+| # | Achado | Natureza | Desfecho |
+|---|---|---|---|
+| 1 | **Nome de variável sensível no bundle do frontend** — o build carregava a string literal `HERMES_ANTHROPIC_API_KEY`, escrita numa mensagem de interface (`assistant.ts:110`). Derrubava os dois jobs do portão de segurança | Defeito real de segurança | Corrigido: a mensagem passa a usar o campo `reason` que o backend já devolve em `GET /ai/status`, que era o desenho certo desde o início. O varredor foi de "1 problema" para "77 arquivos, nenhum segredo" |
+| 2 | **`-race` reprovou o backend** — `TestPathologicalInputs`, "leitor não terminou em 30s (1000000 bytes)" | Limite de teste, não defeito | Corrigido no ponto certo, depois de medir |
+| 3 | **Quatro vulnerabilidades de dependência alcançáveis** | Real, com correção publicada | Em tratamento |
+
+**Sobre o achado 2, o percurso importa mais que a correção.** A primeira tentativa mexeu no orçamento externo de 15 s por caso — lugar errado: quem estourava era um prazo interno de 30 s dentro de `exercise`, que roda cinco leitores sobre a mesma entrada. E o fator escolhido (4×) foi estimativa, não medição.
+
+Antes de afrouxar qualquer limite, a escala foi medida, para não esconder defeito atrás de número maior:
+
+| Entrada | Tempo do leitor CSV |
+|---|---|
+| 125 KB | 157 ms |
+| 250 KB | 395 ms |
+| 500 KB | 561 ms |
+| 1 MB | 1,11 s |
+
+**Escala linear.** Não há comportamento quadrático nem vetor de negação de serviço em arquivo enviado por usuário — que é precisamente o que essa guarda existe para pegar. A sobrecarga real do detector de corrida, medida em contêiner Linux, ficou entre **12× e 25×**, não 4×. O fator passou a 10×, aplicado aos dois limites por restrição de build (`//go:build race`), de modo que a guarda continua apertada na execução normal.
+
+**Resultado final do CI:**
+
+| Job | Estado |
+|---|---|
+| **Backend Go** (fmt, vet, build, migrações, `-race`, ensaio de backup com restauração) | **passou — 2m34s** |
+| **Imagens Docker** (API, worker, frontend + varredura da imagem) | **passou — 1m43s** |
+| **Varredura de segredos** | **passou** |
+| Frontend Angular | ver abaixo |
+| Vulnerabilidades (Go) | informativo; quatro correções pendentes |
+
+É a primeira vez que `-race` roda no projeto inteiro e a primeira vez que o ensaio de backup e restauração roda fora desta máquina.
+
+### Flake do Vitest, reproduzido e corrigido na raiz
+
+O job de frontend reprovava com `No test suite found in file assistant.logic.spec.ts`, enquanto a suíte passava aqui — inclusive com o cache do Angular apagado (57 arquivos, 1.074 testes).
+
+A diferença foi reproduzida em contêiner Linux com `npm ci` limpo, igual ao CI, e a causa apareceu: **`TestTimeoutError: Test timed out in 5000ms`**. O limite padrão do Vitest é apertado demais para teste de componente Angular em máquina de dois núcleos; quando um worker é estrangulado durante a coleta, o relato vira "nenhuma suíte encontrada" em vez de "tempo esgotado", e por isso o sintoma no CI não parecia tempo.
+
+Três agentes distintos já haviam esbarrado nisso e registrado como "flakiness sob carga". Corrigido na raiz: `apps/web/vitest-base.config.mts` com `testTimeout` e `hookTimeout` de 30 s, ligado ao builder por `runnerConfig` em `angular.json`.
+
+### Cofre de credenciais da instância — primeira metade do escopo novo
+
+Fecha a lacuna levantada: chave da IA, chave de e-mail e token de métricas eram variável de ambiente em claro, lidas uma única vez no boot, sem tela, endpoint nem tabela.
+
+**Migração 0028**, tabela `instance_credentials` espelhando `integration_credentials`: `encrypted_value BYTEA` cifrado em AES-256-GCM pela `HERMES_ENCRYPTION_KEY`, `key_version`, `fingerprint` de 12 hex, validade, autor, e `CHECK ((revoked_at IS NULL) = (encrypted_value IS NOT NULL))` — credencial ativa tem segredo, histórico nunca tem. Índice único parcial garante uma ativa por chave.
+
+| Decisão | Como ficou |
+|---|---|
+| Precedência | O cofre vence a variável de ambiente quando há credencial **ativa e não vencida**; a variável é a reserva do primeiro boot e do CI. Cofre vazio com env presente não quebra nada |
+| **Recarga em runtime** | `Vault.Secret` lê e decifra **a cada chamada, sem cache**: registrar a chave pela tela passa a valer sem reiniciar API nem worker, e em todos os processos. O provedor de IA só reconstrói o cliente HTTP quando a chave muda |
+| Permissão | `credentials.read` e `credentials.write`, próprias, só para `owner` e `admin`. `settings.write` **não** abre o cofre, e há teste para isso |
+| RLS | A tabela é global da instância e não tem coluna de cliente; sem RLS, como `instance_settings`. Declarado em `COMMENT ON TABLE` e na lista fechada do teste de catálogo de RLS |
+| Tela | `/configuracoes/credenciais`, com situação, origem do valor, impressão digital, autor, validade e histórico de rotações. Campo de segredo sempre vazio ao abrir, nunca devolvido pela API |
+
+A prova exigida existe como teste: `TestCredencialNaoVazaEmRespostaNemNaTrilha` confere que o segredo não aparece no corpo do `PUT`, nem no do `GET`, nem na coluna do banco, nem em `activity_logs` — e que a trilha registra o fingerprint, não o valor.
+
+**Uma trava foi removida com justificativa:** `config.Load()` abortava o boot em `production` sem `HERMES_RESEND_API_KEY`, embora **não exista cliente de e-mail no repositório** — `MailAPIKey` não é consumido por nenhum código fora do `config.go`. Com a chave podendo vir do cofre, essa trava passaria a derrubar instalação legítima. A chave segue sendo lida como reserva.
+
+### Importação genérica de cadastro — segunda metade do escopo novo
+
+O levantamento mostrou que a ingestão **não era genérica**: alvo travado por `CHECK` no banco, vocabulário de 26 campos financeiros, registro canônico financeiro e promotor escrevendo em tabelas fixas. Das 17 entidades com formulário de digitação, só transações e extratos tinham importação.
+
+**Migração 0029** abre `ingestions.target` para `clients`, `companies` e `financial_accounts`, recria `ingestions_statement_needs_account` deixando explícito que a exigência de conta vale **só** para extrato, e acrescenta a `staging_records` os ponteiros `promoted_entity_type`, `promoted_entity_id` e `duplicate_of_entity_id`. O `CHECK staging_records_promoted_needs_raw` foi recriado para **cobrir também a entidade**: nenhum cadastro promovido pode existir sem `raw_record_id` — a prova de origem passa a ser inegociável no nível do banco, não da aplicação.
+
+**Abstração de destino** (`internal/ingestion/entity/`): um descritor por entidade reúne vocabulário canônico próprio, sugestão de mapeamento por cabeçalho, validador de linha, chave natural, deduplicação contra a própria tabela, promotor e campos sensíveis. O registro canônico deixou de ser `model.Normalized` e passou a ser `entity.Record`.
+
+**Nenhuma regra de negócio foi reescrita.** Os descritores chamam os validadores reais do cadastro, exportados em `tenancy/rules.go` e `accounts/rules.go` — CNPJ numérico e alfanumérico, situação, regime tributário, CNAE, UF, CEP, contato, tipo e número de conta. Se a regra mudar no formulário, muda na importação junto. Consequência verificada por teste: **regime tributário nunca é presumido** — coluna ausente ou texto ilegível viram `undefined` com aviso, como a Seção 13 exige.
+
+**Tensão entre prova documental e sigilo, resolvida.** O número da conta não pode ficar em claro em repouso, mas o `raw_record` é a cópia da linha. A célula sensível entra **mascarada** no staging e no `raw_record`; o valor é cifrado na validação e só decifrado no `INSERT`. A prova documental continua sendo o arquivo original endereçado por conteúdo, apontado pelo `file_checksum_sha256`. Há teste conferindo que o número não aparece em nenhum dos três lugares.
+
+**Permissão dupla:** importar cadastro exige `ingestion.import` **e** a permissão de escrita da entidade (`clients.write`, `companies.write`, `accounts.write`). Nenhuma permissão nova foi criada — o papel `analyst`, que tem `accounts.write` mas não as outras duas, importa contas e não importa clientes nem empresas, exatamente como já acontece nos formulários. A checagem foi estendida nesta sessão também a `saveMapping` e `validate`, que o agente havia deixado só em `upload` e `commit`.
+
+**Frontend:** botão "Importar" reutilizável nas telas de Clientes, Empresas e Contas, levando ao assistente com o destino já escolhido e voltando à tela de origem. O assistente ficou ciente do destino: seletor de valor e sentido some no cadastro, tipo padrão de conta aparece em contas, e a grade de conferência mostra nome, documento e enquadramento em vez de data, descrição e valor.
+
+**Deixado para a segunda leva, de propósito:** contratos, cláusulas, perfis tributários, regras tributárias e usuários — cada um precisa apenas de um descritor novo. E **atualizar cadastro existente por arquivo não foi feito**: hoje a importação só cria, e chave natural que já existe vira duplicata, nunca `UPDATE`. Mesclar exigiria decidir precedência campo a campo e trilha de antes e depois — decisão de produto, não de pipeline.
+
+### Deploy em `development` executado e verificado — 23/12/2026
+
+Era a pendência mais antiga da Fase 10: "nenhum deploy foi feito". Deixou de ser.
+
+**O deploy encontrou dois defeitos que nenhum teste pegaria**, ambos corrigidos no código e registrados em [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md):
+
+| # | Sintoma | Causa | Correção |
+|---|---|---|---|
+| 1 | API responde **502** logo após subir | As imagens rodam como usuário não-root (uid 10001) e o volume da Railway é montado como root; `mkdir` no diretório de armazenamento é negado. **`chown` em tempo de build não resolve** — o ponto de montagem substitui o que o build criou. A aplicação se recusa a subir, o que é correto: sem armazenamento ela não opera | Entrypoint que roda como root só para criar o diretório e ajustar o dono, e troca para uid 10001 antes de executar o binário (`su-exec` no Alpine da API, `setpriv` no Debian do worker). O processo segue rodando como não-root |
+| 2 | `/version` dizia `build: 9038001b2d0d` enquanto `schema_expected` ainda era `0008` — **deploy rotulado com um commit que não continha** | O rótulo entra na imagem por `ARG` em tempo de build. Alterar a variável do serviço **não reconstrói**: a Railway redistribui a imagem existente com o ambiente novo | Ordem obrigatória: definir `BUILD_VERSION` **antes** do `railway up`, e conferir que `build` e `schema_expected` sejam coerentes entre si antes de declarar o deploy concluído |
+
+**Verificação real de disponibilidade, obtida de fora da Railway**, como a regra sem exceção do runbook exige:
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0029`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 9baa393073fb`, `schema_expected 0029`, `engine_version 1.0.0`, `ruleset_version 2026.12.1` — rótulo e esquema coerentes |
+| `GET /` do `hermes-web` | **200** |
+| `GET /api/v1/auth/me` pelo proxy do web | **401** — a API responde pelo proxy e exige autenticação |
+| `GET /metrics` sem token | **404** — rota desligada por não haver `HERMES_METRICS_TOKEN`; nunca 200 |
+
+As **22 migrações pendentes** (`0008` a `0029`) foram aplicadas na nuvem pelo `hermesctl` do contêiner em execução, uma a uma, sem erro.
+
+### CI verde nos cinco jobs
+
+| Job | Resultado |
+|---|---|
+| Backend Go — fmt, vet, build, migrações, **`-race`**, **ensaio de backup com restauração** | **passou (4m43s)** |
+| Frontend Angular — tipos, testes, build com orçamento, varredura de segredos do bundle, `npm audit` | **passou (54s)** |
+| Imagens Docker — API, worker e frontend, mais varredura da imagem | **passou (2m18s)** |
+| Varredura de segredos versionados | **passou** |
+| **Vulnerabilidades conhecidas (Go)** | **passou** — era o último vermelho |
+
+As quatro vulnerabilidades alcançáveis foram corrigidas por atualização de dependência: `jackc/pgx/v5` 5.7.2 → 5.9.2 (injeção de SQL por confusão de placeholder com literal em *dollar-quoting*), `golang-jwt/jwt/v5` 5.2.1 → 5.2.2 (alocação excessiva ao analisar cabeçalho), `redis/go-redis/v9` 9.7.0 → 9.7.3 (respostas fora de ordem quando `CLIENT SETINFO` expira) e `golang.org/x/net` 0.62.0 → 0.64.0. `govulncheck` passou a responder **"No vulnerabilities found"**.
+
+### Validação em navegador contra a API real
+
+Era a lacuna declarada mais ampla: nenhuma tela das Fases 4 a 9 jamais havia sido aberta autenticada. Feita em 23/12/2026 contra a pilha local real (API em `0029`, `readyz` ready), com usuário de verdade:
+
+| Tela | O que foi confirmado |
+|---|---|
+| Visão geral | Estado vazio honesto: "Nenhum indicador é exibido antes de existir registro real com origem identificada. Zero não é mostrado no lugar de dado ausente" (BR-110) |
+| Transações | Clientes reais na lista; "Nenhuma transação foi importada ou lançada ainda" |
+| Integrações | A tela **declara a própria limitação**: "IMPLEMENTADO, NÃO VALIDADO COM CREDENCIAL REAL" |
+| Assistente | IA disponível, provedor `anthropic`, modelo `claude-sonnet-5-5` |
+| Auditorias | "O Hermes não envia contestações. O envio é feito por uma pessoa, fora do sistema, e apenas registrado aqui" |
+| Dois temas | Ink ↔ Paper trocam **só cor, nunca forma**; cursor custom com estado "grow" funcionando |
+| Console | **Zero erros** em toda a travessia |
+
+**Ressalva mantida:** a travessia usou papel `viewer`, de leitura. As escritas pela interface — criar, editar, importar, confirmar — continuam cobertas apenas por teste automatizado, não por navegador.
+
+### Escopo novo pedido pelo produto em 23/12/2026
+
+Duas adições registradas para rastreabilidade, por não constarem do prompt original nem dos oito documentos mestres:
+
+1. **Área única de imputação de chaves e credenciais**, reunindo todas as dependências externas, com possibilidade de o cliente cadastrar credenciais de uma API qualquer.
+2. **Botão de importação de dados** em quase toda parte que hoje exige digitação manual.
+
+O levantamento mostrou o tamanho real de cada uma: o cofre AES-256-GCM existente cobre **só** credencial de provedor por empresa (Asaas, Conta Azul); chave da IA, do e-mail e token de métricas são variável de ambiente em claro, lida uma única vez no boot, sem tela, endpoint nem tabela. E a ingestão **não é genérica** — é específica de transações e extratos, com `CHECK` no banco (`0010:47-48`), vocabulário de 26 campos financeiros e promotor que escreve em tabelas fixas; das 17 entidades com formulário de digitação, **só uma** tem importação. Os leitores de arquivo (`parsers/`), o OCR (`pdfocr/`) e a normalização (`normalize/`) são reaproveitáveis; o resto é caminho novo por entidade.
 
 ---
 
@@ -201,7 +614,7 @@ Seis pendências respondidas pelo produto e registradas como ADR.
 | # | Decisão | ADR |
 |---|---|---|
 | Q-02 | Storage de documentos em **volume da Railway**, sem provedor externo. Original imutável endereçado por SHA-256 | ADR-008, ADR-010, ADR-014 |
-| Q-03 | IA pela Anthropic, modelo padrão `claude-sonnet-5-5`. Token validado contra a API em 18/12/2026 | ADR-012 |
+| Q-03 | IA pela Anthropic, modelo padrão `claude-sonnet-5-5` (Claude Sonnet 5.5). Token e modelo reconferidos contra a API em 23/12/2026: HTTP 200 | ADR-012 |
 | Q-04 | OCR com Tesseract 5 (`por`) auto-hospedado no worker, atrás da interface `OCREngine` | ADR-009 |
 | Q-06 | Marca vetorizada a partir do raster; divergência medida de 0,118% da área | DESIGN_SYSTEM §9 |
 | Q-08 | Retenção de 5 anos (fiscal) e 10 anos (contratual), conferida contra fonte primária, com expurgo real e revalidação semestral automática | ADR-013, ADR-015 |

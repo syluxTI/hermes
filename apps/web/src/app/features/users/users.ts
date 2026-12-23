@@ -1,7 +1,6 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 
-import { API_BASE_URL } from '../../core/api/api.config';
+import { ApiService, Collection, problemOf } from '../../core/api';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   HxCard,
@@ -11,6 +10,7 @@ import {
   HxPageHeader,
   HxStatus,
   ToastService,
+  formatDateTime,
 } from '../../ui';
 
 interface UserRow {
@@ -29,10 +29,6 @@ interface Role {
   requires_mfa: boolean;
 }
 
-interface Collection<T> {
-  data: T[] | null;
-}
-
 @Component({
   selector: 'app-users',
   imports: [HxPageHeader, HxCard, HxDataTable, HxStatus, HxConfirm],
@@ -40,7 +36,7 @@ interface Collection<T> {
   styleUrl: './users.css',
 })
 export class Users {
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
@@ -75,17 +71,17 @@ export class Users {
   load(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.http.get<Collection<UserRow>>(`${API_BASE_URL}/users`).subscribe({
+    this.api.get<Collection<UserRow>>('/users').subscribe({
       next: (response) => {
         this.users.set(response.data ?? []);
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set('Não foi possível carregar os usuários.');
+      error: (error: unknown) => {
+        this.error.set(problemOf(error).detail);
         this.loading.set(false);
       },
     });
-    this.http.get<Collection<Role>>(`${API_BASE_URL}/roles`).subscribe({
+    this.api.get<Collection<Role>>('/roles', undefined, { silent: true }).subscribe({
       next: (response) => this.roles.set(response.data ?? []),
       error: () => this.roles.set([]),
     });
@@ -101,14 +97,14 @@ export class Users {
       return;
     }
     const next = user.status === 'active' ? 'suspended' : 'active';
-    this.http.post(`${API_BASE_URL}/users/${user.id}/status`, { status: next }).subscribe({
+    this.api.post<unknown>(`/users/${user.id}/status`, { status: next }, { silent: true }).subscribe({
       next: () => {
         this.toast.push(`Situação de ${user.full_name} alterada para ${this.statusLabel(next)}.`, 'ok');
         this.pendingStatus.set(null);
         this.load();
       },
-      error: () => {
-        this.toast.push('Não foi possível alterar a situação.', 'hot');
+      error: (error: unknown) => {
+        this.toast.push(problemOf(error).detail, 'hot');
         this.pendingStatus.set(null);
       },
     });
@@ -135,6 +131,6 @@ export class Users {
     if (!value) {
       return 'nunca';
     }
-    return new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    return formatDateTime(value);
   }
 }

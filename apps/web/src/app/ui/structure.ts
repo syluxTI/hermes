@@ -44,6 +44,7 @@ export class HxCard {
 
     .eyebrow {
       margin: 0 0 var(--s-4);
+      max-width: none;
     }
   `,
 })

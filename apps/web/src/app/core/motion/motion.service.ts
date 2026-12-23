@@ -2,6 +2,23 @@ import { Injectable } from '@angular/core';
 import { animate } from 'animejs';
 import { gsap } from 'gsap';
 
+export const REDUCED_SECONDS = 0.00001;
+
+export const CURTAIN_BANDS = 5;
+
+export interface CurtainTiming {
+  readonly duration: number;
+  readonly stagger: number;
+}
+
+export function curtainTiming(reduced: boolean): CurtainTiming {
+  return reduced ? { duration: REDUCED_SECONDS, stagger: 0 } : { duration: 0.78, stagger: 0.055 };
+}
+
+export function pageTiming(reduced: boolean): CurtainTiming {
+  return reduced ? { duration: REDUCED_SECONDS, stagger: 0 } : { duration: 0.7, stagger: 0 };
+}
+
 @Injectable({ providedIn: 'root' })
 export class MotionService {
   get reduced(): boolean {
@@ -39,13 +56,32 @@ export class MotionService {
   }
 
   enterPage(host: Element): void {
-    if (this.reduced) {
-      return;
-    }
+    const { duration } = pageTiming(this.reduced);
     gsap.fromTo(
       host,
-      { opacity: 0, y: 10 },
-      { opacity: 1, y: 0, duration: 0.7, ease: 'expo.out', clearProps: 'all' },
+      { opacity: 0, y: this.reduced ? 0 : 10 },
+      { opacity: 1, y: 0, duration, ease: 'expo.out', clearProps: 'all' },
+    );
+  }
+
+  curtain(bands: readonly Element[], done: () => void): void {
+    if (bands.length === 0) {
+      done();
+      return;
+    }
+    const { duration, stagger } = curtainTiming(this.reduced);
+    gsap.fromTo(
+      bands,
+      { scaleY: 1 },
+      {
+        scaleY: 0,
+        duration,
+        stagger,
+        ease: 'expo.out',
+        transformOrigin: '50% 0%',
+        clearProps: 'transform',
+        onComplete: done,
+      },
     );
   }
 

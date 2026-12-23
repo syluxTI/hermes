@@ -1,0 +1,14 @@
+Banco Fictício S.A.
+Extrato de conta corrente
+Agência;Conta
+0001;12345-6
+Período: 01/12/2026 a 31/12/2026
+
+Data;Histórico;Docto.;Crédito (R$);Débito (R$);Saldo (R$)
+01/12/2026;SALDO ANTERIOR;;;;1.000,00
+02/12/2026;PIX RECEBIDO;998877;250,00;;1.250,00
+03/12/2026;PAGAMENTO BOLETO;112233;;100,00;1.150,00
+
+Total de créditos;;;250,00;;
+Total de débitos;;;;100,00;
+Saldo final em 31/12/2026;;;;;1.150,00

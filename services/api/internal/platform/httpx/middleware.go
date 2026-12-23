@@ -30,6 +30,10 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
 		c.Header("Cross-Origin-Opener-Policy", "same-origin")
+		// A API só devolve dados: nenhuma resposta pode carregar recurso nem ser emoldurada.
+		c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		// Ignorado pelo navegador em HTTP puro (desenvolvimento); vale atrás do TLS da borda.
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		c.Next()
 	}
 }
@@ -45,6 +49,9 @@ func Logger(base *slog.Logger) gin.HandlerFunc {
 			slog.Int("status", c.Writer.Status()),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 			slog.String("ip", c.ClientIP()),
+		}
+		if len(c.Errors) > 0 {
+			attrs = append(attrs, slog.String("erro", c.Errors.Last().Error()))
 		}
 		switch {
 		case c.Writer.Status() >= 500:

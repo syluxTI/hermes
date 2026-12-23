@@ -16,7 +16,7 @@ O Hermes processa dados financeiros de terceiros, credenciais de acesso a instit
 | Refresh token | Opaco, 128 bits, armazenado apenas como hash, rotação a cada uso, reuso detectado revoga a família inteira |
 | Sessão | `sessions` com IP, user-agent, expiração e revogação; o usuário vê e encerra sessões ativas |
 | MFA | TOTP (RFC 6238) obrigatório para `owner`, `admin` e qualquer papel com `disputes.authorize`; segredo cifrado; códigos de recuperação de uso único |
-| Força bruta | Backoff progressivo por conta e por IP; bloqueio temporário após 5 falhas; registro em `activity_logs` |
+| Força bruta | Sem bloqueio de conta nem limite de tentativas de senha (removidos por decisão do projeto em 2026-12-22); Argon2id, MFA com limite de tentativas por IP e registro de falhas em `activity_logs` |
 
 Tokens nunca vão para `localStorage`. Refresh em cookie `HttpOnly`, `Secure`, `SameSite=Strict`; access token em memória do SPA.
 
@@ -80,7 +80,7 @@ Usuário com papel de carteira restrita recebe em `app.client_scope` apenas os `
 | XXE / bomba de zip | Parsers com entidades externas desabilitadas e limites de expansão |
 | SSRF | Sem URLs arbitrárias fornecidas pelo usuário em requisição de servidor; lista branca de hosts de provedor |
 | Enumeração | Respostas uniformes em login e recuperação de senha |
-| Rate limiting | Por IP e por usuário; limites mais rígidos em login, MFA, upload e exportação |
+| Rate limiting | Por IP e por usuário; limites mais rígidos em MFA, upload e exportação; o login por senha não tem limite |
 | Massa de dados | Paginação obrigatória; exportações grandes vão para fila e geram notificação |
 
 Validação de entrada em toda borda: tipo, faixa, formato, tamanho. Valores monetários chegam como string e são convertidos para decimal — **nunca** por `parseFloat`.
@@ -155,3 +155,29 @@ Gatilho automático de S1: detecção de reuso de refresh token, acesso cross-te
 ## 11. Segurança no ciclo de desenvolvimento
 
 Revisão obrigatória em PR que toque autenticação, autorização, criptografia, consulta SQL ou integração. Varredura de dependências e de segredos no CI. Testes de segurança na suíte: isolamento entre clientes, escalação de privilégio, expiração de token, rejeição de assinatura de webhook, redação de log, limites de upload. Dependências atualizadas em cadência mensal e imediatamente em caso de vulnerabilidade crítica.
+
+---
+
+## 12. Estado verificado na Fase 10 (22/12/2026)
+
+Acréscimo factual: o que está comprovado por teste automatizado ou por execução real, e o que não está. As seções anteriores descrevem a política; esta registra a evidência.
+
+**Comprovado por teste (suíte `services/api/internal/securitytest`, contra PostgreSQL e Redis reais):**
+
+- As 206 rotas de `/api/v1` foram enumeradas a partir do roteador montado como no `main.go`: 7 são públicas (login, MFA de login, refresh, logout e o webhook de integração, autenticado por assinatura) e 199 respondem 401 sem credencial válida. Das 199, 190 exigem permissão RBAC (403 para usuário sem papel) e 9 são restritas à própria conta (`/auth/me`, sessões, MFA da conta, notificações).
+- Cabeçalhos de segurança em toda resposta, inclusive de erro: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. Os dois primeiros estavam ausentes da API e foram acrescentados nesta fase.
+- CORS não reflete origem arbitrária, com ou sem credenciais; `HERMES_CORS_ORIGINS` com curinga passou a ser recusado na partida.
+- Rotas públicas de autenticação limitam o corpo a 16 KiB (413). O teto global de corpo para as demais rotas (`httpx.BodyLimit`) está implementado e **aguarda uma linha de ligação no `main.go`**.
+- Respostas de erro (inclusive pânico forçado) não trazem SQL, pilha, caminho de arquivo, token nem segredo.
+- RLS: 51 tabelas com `client_id`, todas com RLS habilitada **e forçada** e política por escopo; para cada uma, um escopo restrito a um cliente não lê linha de outro. Tabela nova com `client_id` sem RLS faz o teste falhar.
+- `/metrics` exige token (`HERMES_METRICS_TOKEN`, 32+ caracteres), fica desligado sem ele e não tem rótulo por cliente (`internal/platform/metrics`).
+- Nenhum segredo no build do frontend: `infra/ci/scan-frontend-secrets.sh` varre o `dist` por nomes de variáveis sensíveis, padrões de chave e pelos valores reais do `.env` (executado localmente: 77 arquivos, nada encontrado).
+- Backup com restauração ensaiada localmente, inclusive RLS e privilégios conferidos no banco restaurado: `docs/runbooks/backup-restore.md`.
+
+**Lacunas declaradas:**
+
+- **Rotação da chave de criptografia** (§4): o código tem uma única chave e nenhuma rotina de recifragem; `key_version` é gravado e nunca lido. Trocar `HERMES_ENCRYPTION_KEY` hoje torna ilegíveis os segredos de MFA, as credenciais de integração e os números de conta cifrados. Procedimento e consequências em `docs/runbooks/operacao.md`. Bloqueia produção com dado real.
+- **Varredura de vulnerabilidades em dependências Go**: `govulncheck` não está instalado na máquina de desenvolvimento e não foi executado; o CI passou a ter uma tarefa informativa. `npm audit --omit=dev`: 0 vulnerabilidades. Há módulos Go diretos com atualização disponível (gin, pgx, go-redis, golang-jwt, x/crypto) ainda não avaliados por ferramenta.
+- **Limite de tentativas de MFA (429)** e **renovação concorrente de sessão** não têm teste dedicado.
+- **Nada disto foi verificado em ambiente remoto.** Não há `staging` nem `production` com serviços; cabeçalhos, TLS, proxy e cookies precisam ser conferidos no ambiente real no primeiro deploy (`docs/runbooks/deploy.md`).
+- Metas de RPO/RTO (§9) continuam por definir; os valores medidos localmente estão no runbook de backup.

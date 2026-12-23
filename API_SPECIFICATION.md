@@ -253,7 +253,33 @@ POST   /notifications/{id}/read · POST /notifications/read-all
 
 GET    /activity-logs                   ?entity_type&entity_id&actor&date_from
 GET    /settings · PATCH /settings
+
+GET    /credentials                     credentials.read   cofre da instância, sem nenhum segredo
+PUT    /credentials/{key}               credentials.write  { secret, reason, expires_at? }
+DELETE /credentials/{key}?reason=       credentials.write  revoga e apaga o segredo
 ```
+
+### Cofre de credenciais da instância
+
+`/credentials` é a área única das chaves das dependências externas da instância (`ai.api_key`,
+`mail.api_key`, `metrics.token`). O segredo entra pelo `PUT` e nunca mais sai: a resposta de qualquer
+dos três verbos é o catálogo com `key`, `label`, `description`, `env_var`, `source`
+(`vault` | `env` | `none`), `status` (`configurada` | `vencida` | `nao_configurada`), `configured`,
+`fingerprint` (SHA-256 truncado em 12 hex), `encryption_version`, `expires_at`, `configured_at`,
+`configured_by`, `revoked_at`, `revoked_by` e `rotations`. Não existe campo com o valor.
+
+- **Permissão própria**: `credentials.read` e `credentials.write`, concedidas só a `owner` e `admin`.
+  `settings.read` e `settings.write` não abrem o cofre.
+- **Precedência**: o cofre vence a variável de ambiente sempre que houver credencial ativa e não
+  vencida; a variável é a reserva do primeiro boot e do CI. Credencial vencida não é usada e a
+  leitura cai para a variável, se houver.
+- **Recarga em runtime**: o consumidor resolve a credencial a cada chamada, sem cache. Registrar,
+  rotacionar ou revogar vale no uso seguinte, em todos os processos, sem reiniciar o serviço.
+- **Motivo obrigatório** em `PUT` e `DELETE`; cada operação grava `credentials.stored` ou
+  `credentials.revoked` em `activity_logs` com o `fingerprint` antes e depois, nunca o valor.
+- `PUT` recusa com 422 segredo curto demais para a dependência, segredo com espaço ou quebra de
+  linha, validade no passado e motivo ausente; chave fora do catálogo responde 404; `DELETE` sem
+  credencial ativa responde 409.
 
 Toda resposta de dashboard inclui `meta: { period, filters, generated_at, data_completeness }`, onde `data_completeness` sinaliza dado parcial e a razão (BR-115).
 
@@ -262,15 +288,27 @@ Toda resposta de dashboard inclui `meta: { period, filters, generated_at, data_c
 ## 12. Camada de IA
 
 ```
-POST   /ai/document-analysis       { document_id, task }
-POST   /ai/transaction-classify    { transaction_ids }
-POST   /ai/reconciliation-suggest  { reconciliation_item_id }
-POST   /ai/audit-summary           { audit_id }
-POST   /ai/dispute-draft           { dispute_id }
-GET    /ai/runs/{id}
+GET    /ai/status                       disponibilidade e razão quando indisponível
+GET    /ai/consents                     ai.read
+POST   /ai/consents                     ai.consent    { client_id, purpose, term_version }
+POST   /ai/consents/{id}/revoke         ai.consent
+POST   /ai/analyses                     ai.use        { client_id, purpose, params }
+GET    /ai/analyses                     ai.read
+GET    /ai/analyses/{id}                ai.read
+GET    /ai/proposals                    ai.read
+GET    /ai/proposals/{id}               ai.read
+POST   /ai/proposals/{id}/accept        ai.review     { justification }
+POST   /ai/proposals/{id}/reject        ai.review     { justification }
+GET    /ai/usage                        ai.read       consumo e custo por período
 ```
 
-Toda resposta carrega `sources`, `evidences`, `criteria`, `confidence` e `limitations` (BR-102), e nada é persistido em tabela financeira: a saída entra como proposta revisável, com registro em `activity_logs`.
+A análise é **assíncrona**: `POST /ai/analyses` enfileira e devolve a execução; o resultado é lido em `GET /ai/analyses/{id}` e a saída revisável em `GET /ai/proposals`.
+
+Nenhuma finalidade é atendida sem consentimento vigente do cliente para aquela finalidade (BR-106): a conferência é feita no pedido e de novo no momento do envio, e uma análise sem consentimento fica `blocked` com zero chamadas ao provedor.
+
+Toda resposta carrega `sources`, `evidences`, `criteria`, `confidence` e `limitations` (BR-102), e nada é persistido em tabela financeira: a saída entra como proposta revisável, com registro em `activity_logs`. A negação de escrita financeira é **privilégio de banco**, não regra de aplicação — a camada opera sob o papel `hermes_ai`, que só tem `SELECT` por coluna no núcleo e escrita restrita a `ai_runs`, `ai_proposals` e `activity_logs`.
+
+Sem chave de provedor configurada, as rotas que chamam o provedor respondem **503 `ai_unavailable`** com a razão em texto, e nenhuma resposta é simulada.
 
 ---
 
@@ -287,3 +325,17 @@ GET /version    build, commit, versões de engine e ruleset
 ## 14. Nomenclatura
 
 Coleções no plural, kebab-case em caminho, snake_case em campo. Ações que não são CRUD são subrecursos imperativos (`/approve`, `/authorize`, `/test-connection`). Nenhum verbo em caminho de coleção. Nenhum endpoint retorna segredo, credencial ou valor derivado sem a origem correspondente.
+
+---
+
+## Adendo da Fase 4 · rotas implementadas e desvios
+
+O código dos handlers em `services/api/internal/` é a referência.
+
+- **Cadastro**: `/clients` (CRUD e `/clients/{id}/overview`), `/clients/{id}/companies`, `/companies` (inclui `GET /companies` e `DELETE /companies/{id}`), `/financial-accounts` (inclui `DELETE` e `/{id}/balance-history`, com `meta.unreliable_dates`). `Company` traz `client_name`.
+- **Razão**: `/transactions` (lista, `summary`, detalhe, `source`, `fees`, `timeline`, `POST` manual com `Idempotency-Key`, `PATCH`, `DELETE` de manual), `/financial-movements` (lista, `summary`, `source`; filtros incluem `currency` e `source_kind`), `/bank-statements`, `/payment-fees`.
+- **Ingestão**: `POST /ingestions` (multipart; resultado por arquivo `accepted`, `duplicate_file` ou `rejected` com `code`), `GET /ingestions`, `GET /ingestions/{id}`, `/preview`, `PUT /mapping`, `POST /validate`, `GET /staging`, `POST /commit` (com `Idempotency-Key`; `confirm_ocr` obrigatório quando houve OCR), `POST /reprocess`, `DELETE`.
+- **Exportação e relatórios**: `POST /exports`, `GET /exports/{id}`, `GET /reports`, `GET /reports/{id}`, `DELETE /reports/{id}`. **O download é streaming autenticado** (`/exports/{id}/download` e `/reports/{id}/download`), não URL assinada como previa a §5; relatório expirado responde 410. `POST /reports` não existe: `POST /exports` cobre o caso.
+- **Dashboard**: `/dashboard/summary`, `/dashboard/charts/{chart_key}`, `/dashboard/filters`. Indicadores de fases futuras vêm com `available: false` e o motivo.
+- **Operação**: `/tasks` (lista, `/queues/status`, detalhe, `retry`, `cancel`), `/notifications` (lista com `meta.unread_count`, `read`, `read-all`), `/activity-logs`, `/settings` (`GET` e `PATCH` atômico com motivo), `/credentials` (cofre de chaves externas, sem segredo na resposta).
+- **Erros de domínio novos (422)**: `external_id_conflict` (staging), `company_mismatch` e `currency_mismatch` (lançamento manual), `ocr_unconfirmed` e `nothing_to_promote` (commit).

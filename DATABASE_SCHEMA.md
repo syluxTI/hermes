@@ -66,6 +66,9 @@ INSTÂNCIA (LF Gestão Financeira)
 **`instance_settings`** — `key`, `value JSONB`, `updated_by`, `updated_at`.
 Configuração da instância (dados da LF, parâmetros operacionais, tolerâncias padrão). Chave-valor, não é raiz de isolamento.
 
+**`instance_credentials`** — `id`, `key`, `encrypted_value BYTEA`, `key_version`, `fingerprint CHAR(12)`, `expires_at`, `created_by`, `created_at`, `revoked_at`, `revoked_by`, `revoke_reason`.
+Cofre das chaves das dependências externas da instância (`ai.api_key`, `mail.api_key`, `metrics.token`), cifradas em AES-256-GCM pela mesma `HERMES_ENCRYPTION_KEY` das integrações. Uma credencial ativa por chave (índice parcial `WHERE revoked_at IS NULL`); rotacionar revoga a ativa apagando o segredo da linha revogada e insere outra, de modo que o histórico fica sem segredo algum (`CHECK ((revoked_at IS NULL) = (encrypted_value IS NOT NULL))`). Como `instance_settings`, é tabela global da instância e **não tem RLS**: não há coluna de cliente para a política filtrar, e a proteção é a permissão `credentials.read` / `credentials.write` exigida na rota, somada ao fato de o segredo nunca sair do backend. O cofre vence a variável de ambiente correspondente sempre que houver credencial ativa e não vencida.
+
 **`users`** — `id`, `email` (único na instância), `full_name`, `password_hash`, `mfa_enabled`, `mfa_secret_encrypted`, `status` (`active` | `invited` | `suspended` | `disabled`), `last_login_at`, `failed_login_count`, `locked_until`, timestamps, `deleted_at`.
 
 **`roles`** — `id`, `key`, `name`, `description`, `is_system BOOLEAN`.
@@ -290,3 +293,45 @@ tasks                  (queue, status, scheduled_for)
 users                  UNIQUE (lower(email)) WHERE deleted_at IS NULL
 raw_records            (client_id, provider_key, external_id)
 ```
+
+---
+
+## Adendo da Fase 4 · o que as migrações 0009–0014 implementam
+
+As migrações são a referência; onde este documento divergir delas, valem as migrações.
+
+- **Valores desconhecidos são NULL**: em `transactions`, `net_amount`, `fee_amount`, `tax_amount` e `discount_amount` são anuláveis (a §7 dizia "padrão 0"). Valores são magnitudes ≥ 0 com `direction` (`inflow`/`outflow`); `balance_after` tem sinal.
+- **Chaves compostas** `(id, client_id)` nas referências entre tabelas do núcleo, para o isolamento valer também nas FKs.
+- **`raw_records`** é imutável: gatilho `forbid_mutation` e ausência de UPDATE/DELETE para `hermes_app`, que tem apenas MAINTAIN (0013) para poder rodar ANALYZE.
+- **`ingestions`**: `target` (`bank_statement`, `transactions`), estados `uploaded`, `parsing`, `awaiting_mapping`, `validating`, `staged`, `imported`, `rejected`, `failed`, `discarded`; índice único parcial por `(client_id, checksum_sha256)` entre as ingestões ativas.
+- **`staging_records`**: `validation_status` (`pending`, `valid`, `warning`, `invalid`, `duplicate`), identidade idempotente e ponteiros para o registro promovido.
+- **Identidade de linha**: `source_system = file:<conta ou empresa>`, `source_record_id = id:<id externo>` ou `h:<hash do conteúdo>#<ordinal>`, `idempotency_key = sha256(source_system + "\n" + source_record_id)`.
+- **`reports`** também é o histórico de exportações, com instantâneo do escopo de quem gerou.
+- **0014**: `financial_movements.source_sequence` e `transactions.source_sequence` (posição no arquivo, com sinal conforme a ordem do extrato) e `bank_statements.entry_order` (`ascending`, `descending` ou NULL quando não comprovada).
+
+---
+
+## Adendo da Fase 9 · camada de IA (migrações 0025–0026)
+
+As migrações são a referência; onde este documento divergir delas, valem as migrações.
+
+**`ai_consents`** — `id`, `client_id`, `purpose`, `term_version`, `term_text`, `evidence_note`, `granted_by`, `granted_at`, `revoked_by`, `revoked_at`, `revoke_reason`.
+`purpose` ∈ `document_interpretation` | `transaction_classification` | `anomaly_detection` | `reconciliation_suggestion` | `audit_summary` | `evidence_organization` | `dispute_grounds_draft` | `report_assistance`.
+Índice único de consentimento vigente por `(client_id, purpose)`. `term_text` guarda o texto **efetivamente aceito**, não o vigente, para que uma troca de versão do termo não reescreva o que o cliente consentiu. Gatilho impede reescrever o termo e impede desfazer revogação; a revogação exige autor e motivo não vazio (BR-106).
+
+**`ai_runs`** — `id`, `client_id`, `purpose`, `entity_type`, `entity_id`, `params`, `status`, `consent_id`, `provider`, `model`, `prompt_version`, `request_payload`, `response_payload`, `provider_request_id`, `stop_reason`, `provider_calls`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `failure_code`, `failure_reason`, `requested_by`, `requested_at`, `started_at`, `finished_at`, `updated_at`.
+FK composta para `ai_consents` — **não existe execução sem consentimento apontado**. `request_payload` guarda o corpo que de fato saiu (já minimizado, nunca credencial). O estado `blocked` significa que o consentimento não estava vigente no momento do envio e **nada foi enviado**.
+
+**`ai_proposals`** — `id`, `client_id`, `run_id`, `purpose`, `entity_type`, `entity_id`, `status`, `output`, `model`, `prompt_version`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `requested_by`, `decided_by`, `decided_at`, `decision_justification`, `forwarded`, `created_at`.
+Nasce `proposed`. CHECK torna impossível status decidido sem autor, data e justificativa não vazia; gatilho bloqueia redecidir. O CHECK de conteúdo exige origem, evidências, critérios, confiança e limitações não vazios (BR-102) — o banco recusa proposta malformada mesmo inserida por fora da aplicação.
+
+### Papel de banco `hermes_ai` (migração 0026)
+
+A proibição de escrita em tabela financeira (BR-101) é **privilégio de banco, não regra de aplicação**. O papel `hermes_ai`:
+
+- recebe `SELECT` **por coluna** nas tabelas de contexto — identificadores de contraparte, números de conta e metadados brutos ficam de fora da concessão;
+- recebe escrita **apenas** em `ai_runs`, `ai_proposals` e `activity_logs`;
+- é assumido com `SET LOCAL ROLE` **dentro** da transação já escopada, de modo que a RLS por `client_id` continua valendo;
+- não herda os `DEFAULT PRIVILEGES` da migração 0001, que alcançam só `hermes_app`: tabela nova nunca fica legível para a IA por omissão.
+
+A 0026 também **revoga** de `hermes_app` o `INSERT` em `ai_proposals` e o `UPDATE` em `ai_runs`: uma proposta só pode nascer da camada de IA.

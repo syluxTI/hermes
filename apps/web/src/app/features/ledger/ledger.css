@@ -1,0 +1,104 @@
+.totals {
+  margin-bottom: var(--s-5);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th {
+  text-align: left;
+  font-family: 'Chakra Petch', 'Inter', sans-serif;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--fg-label);
+}
+
+th,
+td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+}
+
+.note,
+.sub {
+  display: block;
+}
+
+.note {
+  white-space: normal;
+  min-width: 120px;
+}
+
+.desc {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.next {
+  margin-top: var(--s-4);
+}
+
+.alert + .alert,
+hx-card + hx-card,
+.alert + hx-card,
+hx-card + .alert {
+  margin-top: var(--s-4);
+}
+
+.alert.critical {
+  border-color: var(--hot);
+  color: var(--fg);
+}
+
+.alert p + p {
+  margin-top: var(--s-2);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--s-4);
+}
+
+.balance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--s-4);
+}
+
+.big {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 22px;
+  color: var(--fg);
+}
+
+hx-tabs {
+  display: block;
+  margin-bottom: var(--s-5);
+}

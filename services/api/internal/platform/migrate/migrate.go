@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,11 +16,26 @@ import (
 )
 
 type Migration struct {
-	Version  string
-	Name     string
-	UpSQL    string
-	DownSQL  string
+	Version string
+	Name    string
+	UpSQL   string
+	DownSQL string
+	// Checksum é o SHA-256 do arquivo up com os finais de linha normalizados para LF: o mesmo
+	// arquivo tem o mesmo checksum num checkout Windows (CRLF) e num build Linux (LF).
 	Checksum string
+	// RawChecksum é o SHA-256 dos bytes do arquivo como estão no disco. Só difere de Checksum
+	// quando o arquivo tem CRLF.
+	RawChecksum string
+	// crlfChecksum é o SHA-256 do mesmo conteúdo com todos os finais de linha em CRLF.
+	crlfChecksum string
+}
+
+// Matches diz se o checksum gravado em schema_migrations corresponde a este arquivo. Além do
+// checksum normalizado, aceita o dos bytes brutos e o da variante CRLF: bancos migrados antes da
+// normalização gravaram o checksum do arquivo como estava no disco de quem migrou (CRLF num
+// checkout Windows, LF num build Linux), e o conteúdo é o mesmo nos três casos.
+func (m Migration) Matches(applied string) bool {
+	return applied == m.Checksum || applied == m.RawChecksum || applied == m.crlfChecksum
 }
 
 var filePattern = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.(up|down)\.sql$`)
@@ -50,8 +66,13 @@ func Load(dir string) ([]Migration, error) {
 		}
 		if direction == "up" {
 			m.UpSQL = string(content)
-			sum := sha256.Sum256(content)
-			m.Checksum = hex.EncodeToString(sum[:])
+			raw := sha256.Sum256(content)
+			m.RawChecksum = hex.EncodeToString(raw[:])
+			lf := bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
+			canonical := sha256.Sum256(lf)
+			m.Checksum = hex.EncodeToString(canonical[:])
+			crlf := sha256.Sum256(bytes.ReplaceAll(lf, []byte("\n"), []byte("\r\n")))
+			m.crlfChecksum = hex.EncodeToString(crlf[:])
 		} else {
 			m.DownSQL = string(content)
 		}
@@ -111,7 +132,7 @@ func Up(ctx context.Context, conn *pgx.Conn, dir string) ([]string, error) {
 	var executed []string
 	for _, m := range migrations {
 		if checksum, ok := applied[m.Version]; ok {
-			if checksum != m.Checksum {
+			if !m.Matches(checksum) {
 				return executed, fmt.Errorf("migração %s foi alterada após aplicada: checksum divergente", m.Version)
 			}
 			continue

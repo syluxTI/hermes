@@ -1,0 +1,7 @@
+# Finais de linha fixos em LF para o que quebra ou muda de significado com CRLF.
+# Go: gofmt só aceita LF (sem isto, `gofmt -l` acusa todo arquivo num checkout Windows com autocrlf).
+*.go   text eol=lf
+# Shell: um script com CRLF não roda no Linux nem no contêiner.
+*.sh   text eol=lf
+# SQL: o conteúdo das migrações entra no checksum e na imagem; LF em toda máquina.
+*.sql  text eol=lf

@@ -24,8 +24,6 @@ type Config struct {
 	CORSOrigins     []string
 	LoginRateLimit  int
 	LoginRateWindow time.Duration
-	LoginLockLimit  int
-	LoginLockWindow time.Duration
 	MFAEnforced     bool
 	TrustedProxies  []string
 	CookieDomain    string
@@ -46,6 +44,14 @@ type Config struct {
 	RetentionFiscalYears   int
 	RetentionContractYears int
 	RetentionPurgeEnabled  bool
+
+	WorkerInline      bool
+	WorkerConcurrency int
+
+	// MetricsToken protege /metrics (Authorization: Bearer). Vazio desliga a rota.
+	MetricsToken string
+	// WorkerHTTPPort é a porta do servidor de saúde e métricas do worker; "off" desliga o servidor.
+	WorkerHTTPPort string
 }
 
 func Load() (Config, error) {
@@ -63,8 +69,6 @@ func Load() (Config, error) {
 		CORSOrigins:     listOr("HERMES_CORS_ORIGINS", []string{"http://localhost:4200"}),
 		LoginRateLimit:  intOr("HERMES_LOGIN_RATE_LIMIT", 10),
 		LoginRateWindow: durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
-		LoginLockLimit:  intOr("HERMES_LOGIN_LOCK_LIMIT", 5),
-		LoginLockWindow: durationOr("HERMES_LOGIN_LOCK_WINDOW", 15*time.Minute),
 		MFAEnforced:     boolOr("HERMES_MFA_ENFORCED", true),
 		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
 		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
@@ -85,6 +89,12 @@ func Load() (Config, error) {
 		RetentionFiscalYears:   intOr("HERMES_RETENTION_FISCAL_YEARS", 5),
 		RetentionContractYears: intOr("HERMES_RETENTION_CONTRACT_YEARS", 10),
 		RetentionPurgeEnabled:  boolOr("HERMES_RETENTION_PURGE_ENABLED", true),
+
+		WorkerInline:      boolOr("HERMES_WORKER_INLINE", envOr("HERMES_ENV", "development") == "development"),
+		WorkerConcurrency: intOr("HERMES_WORKER_CONCURRENCY", 4),
+
+		MetricsToken:   strings.TrimSpace(os.Getenv("HERMES_METRICS_TOKEN")),
+		WorkerHTTPPort: envOr("HERMES_WORKER_HTTP_PORT", "8090"),
 	}
 
 	var missing []string
@@ -106,14 +116,20 @@ func Load() (Config, error) {
 	if cfg.Env != "development" && cfg.Env != "staging" && cfg.Env != "production" {
 		return cfg, errors.New("HERMES_ENV deve ser development, staging ou production")
 	}
+	for _, origin := range cfg.CORSOrigins {
+		// A API responde com credenciais: a lista de origens é fechada, sem curinga.
+		if strings.Contains(origin, "*") {
+			return cfg, errors.New("HERMES_CORS_ORIGINS não aceita curinga: liste as origens exatas")
+		}
+	}
 	if cfg.StorageRoot == "" {
 		return cfg, errors.New("HERMES_STORAGE_ROOT não pode ser vazio")
 	}
 	if !cfg.IsDevelopment() && !filepath.IsAbs(cfg.StorageRoot) {
 		return cfg, errors.New("HERMES_STORAGE_ROOT deve ser caminho absoluto do volume fora de development")
 	}
-	if cfg.IsProduction() && cfg.MailAPIKey == "" {
-		return cfg, errors.New("HERMES_RESEND_API_KEY é obrigatório em production")
+	if cfg.MetricsToken != "" && len(cfg.MetricsToken) < 32 {
+		return cfg, errors.New("HERMES_METRICS_TOKEN deve ter pelo menos 32 caracteres (ou ficar vazio para desligar /metrics)")
 	}
 	return cfg, nil
 }

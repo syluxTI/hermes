@@ -1,5 +1,5 @@
 <hx-page-header
-  eyebrow="Fase 3 · Design System"
+  eyebrow="Design System · Fases 3 e 4"
   title="Catálogo de componentes"
   lead="Toda a biblioteca Sylux em um lugar, com estados de carregamento, vazio, erro, desabilitado e foco por teclado. Alterne o tema para revisar Ink e Paper."
 >
@@ -50,7 +50,7 @@
   </hx-card>
 </hx-section>
 
-<hx-section label="Formulários">
+<hx-section label="Formulários · primitivos CSS">
   <hx-card>
     <div class="grid2">
       <label class="field">
@@ -82,12 +82,18 @@
   </hx-card>
 </hx-section>
 
+<app-catalog-forms />
+
 <hx-section label="Valores financeiros">
   <hx-card>
+    <p class="sample tag grid">amostra de catálogo</p>
     <div class="row">
       <hx-money value="1284.30" />
       <hx-money value="-9731.056" />
+      <hx-money value="-9731.056" [scale]="6" />
+      <hx-money value="128.4" sign="always" [showCurrency]="false" />
       <hx-money [value]="null" />
+      <hx-money [value]="null" absentReason="Taxa não informada pela adquirente" />
       <hx-diff value="128.40" />
       <hx-diff value="-42.10" />
       <hx-diff value="0" />
@@ -101,8 +107,9 @@
   </hx-card>
 </hx-section>
 
-<hx-section label="Tabela de dados">
+<hx-section label="Tabela de dados · modo local">
   <hx-card>
+    <p class="sample tag grid">amostra de catálogo</p>
     <hx-data-table
       [columns]="demoColumns"
       [rows]="demoRows"
@@ -112,6 +119,10 @@
     />
   </hx-card>
 </hx-section>
+
+<app-catalog-structure />
+
+<app-catalog-charts />
 
 <hx-section label="Estados obrigatórios">
   <div class="grid2">
@@ -144,8 +155,31 @@
       <button type="button" class="ghost compact" (click)="nextStep()">Próximo passo</button>
     </div>
     <hx-dropzone />
+    <p class="sample tag grid">amostra de catálogo</p>
     <hx-logview [lines]="logs" />
   </hx-card>
+</hx-section>
+
+<hx-section label="Movimento">
+  <hx-card>
+    <p class="eyebrow">Transição de página</p>
+    <p>
+      Cortina de cinco faixas, <span class="mono">.78s</span> com defasagem de
+      <span class="mono">.055s</span> por faixa, disparada a cada troca de rota do shell. Sob
+      <span class="mono">prefers-reduced-motion</span> a duração cai para <span class="mono">0,01ms</span>.
+    </p>
+    <div class="row gap">
+      <button type="button" class="ghost compact" (click)="playCurtain()">Rodar a cortina</button>
+    </div>
+    <p class="eyebrow">Cursor</p>
+    <p>
+      Anel de <span class="mono">40px</span> com borda de 1px a 45% e ponto de <span class="mono">5px</span>, que
+      cresce para <span class="mono">84px</span> sobre elemento interativo e aceita rótulo por
+      <span class="mono">data-cursor-label</span>. Existe apenas com ponteiro fino, hover real e sem
+      <span class="mono">prefers-reduced-motion</span>; some em <span class="mono">hover: none</span>.
+    </p>
+  </hx-card>
+  <hx-curtain #curtain />
 </hx-section>
 
 <hx-section label="Superfícies e notificação">

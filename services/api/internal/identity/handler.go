@@ -39,9 +39,14 @@ func NewHandler(service *Service, opts HandlerOptions) *Handler {
 	return &Handler{service: service, opts: opts}
 }
 
+// maxAuthBody é o teto do corpo das rotas públicas de autenticação: são alcançáveis sem credencial
+// e recebem só e-mail, senha, token e código.
+const maxAuthBody = 16 << 10
+
 func (h *Handler) RegisterPublic(r gin.IRouter) {
 	auth := r.Group("/auth")
-	auth.POST("/login", h.rateLimit("login"), h.login)
+	auth.Use(httpx.BodyLimit(maxAuthBody, maxAuthBody))
+	auth.POST("/login", h.login)
 	auth.POST("/mfa/verify", h.rateLimit("mfa"), h.verifyMFA)
 	auth.POST("/mfa/setup/enroll", h.rateLimit("mfa"), h.setupEnroll)
 	auth.POST("/mfa/setup/activate", h.rateLimit("mfa"), h.setupActivate)
@@ -236,8 +241,6 @@ func (h *Handler) authError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, ErrInvalidMFACode):
 		httpx.Unauthorized(c, "Credenciais inválidas")
-	case errors.Is(err, ErrAccountLocked):
-		httpx.TooManyRequests(c, "Conta temporariamente bloqueada por tentativas consecutivas")
 	case errors.Is(err, ErrAccountInactive):
 		httpx.Forbidden(c, "Conta inativa")
 	case errors.Is(err, ErrMFARequired):

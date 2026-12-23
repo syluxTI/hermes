@@ -1,0 +1,15 @@
+<html>
+<head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"><style>td { color: red; }</style></head>
+<body>
+<table border="1">
+  <tr><td colspan="4"><b>Extrato de Movimentação</b></td></tr>
+  <tr><th>Data</th><th>Histórico</th><th>Valor&nbsp;(R$)</th><th>Saldo</th></tr>
+  <tr><td>01/12/2026</td><td>Crédito de <i>sal&aacute;rio</i><br>ref. 11/2026</td><td align="right">3.500,00</td><td>3.500,00</td></tr>
+  <tr><td>02/12/2026</td><td>Compra  no
+      cartão &amp; saque</td><td>-120,50</td><td>3.379,50</td></tr>
+  <tr><td></td><td></td><td></td><td></td></tr>
+  <tr><td>03/12/2026<td>Linha sem fechamento<td>-1,00<td>3.378,50
+</table>
+<script>var x = "<table><tr><td>falso</td></tr></table>";</script>
+</body>
+</html>

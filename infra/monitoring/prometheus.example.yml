@@ -1,0 +1,27 @@
+# Exemplo de coleta. O token é o valor de HERMES_METRICS_TOKEN de cada serviço e fica em arquivo
+# fora do repositório (credentials_file), nunca neste YAML.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: hermes-api
+    metrics_path: /metrics
+    scheme: http
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/hermes-metrics-token
+    static_configs:
+      - targets: ["hermes-api.railway.internal:8080"]
+
+  - job_name: hermes-worker
+    metrics_path: /metrics
+    scheme: http
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/hermes-metrics-token
+    static_configs:
+      - targets: ["hermes-worker.railway.internal:8090"]

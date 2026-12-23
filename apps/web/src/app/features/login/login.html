@@ -1,28 +1,24 @@
 <app-particle-field />
 
 <main class="auth">
-  <section class="panel surface">
+  <hx-card class="panel" [attr.aria-busy]="loading()">
     <p class="eyebrow">Sylux Technologies · Hermes</p>
+
+    <hx-stepper [steps]="steps()" [current]="stepIndex()" />
 
     @if (step() === 'credentials') {
       <h2>Inteligência financeira <strong>auditável</strong>.</h2>
       <p class="lead">Acesse a central de conciliação, auditoria e recuperação da LF Gestão Financeira.</p>
 
-      <form (ngSubmit)="submitCredentials()">
-        <label class="field">
-          <input name="email" type="email" autocomplete="username" placeholder=" " required [(ngModel)]="email" />
-          <span>E-mail corporativo</span>
-        </label>
-        <label class="field">
-          <input name="password" type="password" autocomplete="current-password" placeholder=" " required [(ngModel)]="password" />
-          <span>Senha</span>
-        </label>
+      <form (submit)="submitCredentials($event)">
+        <hx-field label="E-mail corporativo" name="email" type="email" autocomplete="username" [(value)]="email" />
+        <hx-field label="Senha" name="password" type="password" autocomplete="current-password" [(value)]="password" />
 
-        @if (error()) {
-          <p class="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
-        <button class="primary" type="submit" [disabled]="loading() || !email || !password">
+        <button class="primary" type="submit" [disabled]="loading() || !email() || !password()">
           {{ loading() ? 'Verificando...' : 'Entrar' }}
         </button>
       </form>
@@ -33,7 +29,13 @@
       <p class="lead">Seu papel exige MFA. Cadastre o segredo abaixo no aplicativo autenticador e confirme com o código gerado.</p>
 
       <p class="eyebrow">Segredo TOTP</p>
-      <p class="mono secret">{{ secret() }}</p>
+      <div class="secret">
+        @if (secret(); as totp) {
+          <hx-copy [value]="totp" label="Copiar o segredo TOTP" />
+        } @else {
+          <hx-skeleton [count]="1" [height]="16" />
+        }
+      </div>
 
       <p class="eyebrow">Códigos de recuperação · uso único</p>
       <ul class="codes mono">
@@ -43,17 +45,14 @@
       </ul>
       <p class="note">Guarde estes códigos agora. Eles não serão exibidos novamente.</p>
 
-      <form (ngSubmit)="submitCode()">
-        <label class="field">
-          <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder=" " required [(ngModel)]="code" />
-          <span>Código de 6 dígitos</span>
-        </label>
+      <form (submit)="submitCode($event)">
+        <hx-field label="Código de 6 dígitos" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />
 
-        @if (error()) {
-          <p class="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
-        <button class="primary" type="submit" [disabled]="loading() || !code">
+        <button class="primary" type="submit" [disabled]="loading() || !code()">
           {{ loading() ? 'Ativando...' : 'Ativar e entrar' }}
         </button>
       </form>
@@ -81,8 +80,8 @@
         <p class="note saved">Imagem baixada. Confira o arquivo antes de continuar.</p>
       }
 
-      @if (error()) {
-        <p class="alert">{{ error() }}</p>
+      @if (error(); as detail) {
+        <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
       }
 
       <button class="primary" type="button" [disabled]="loading()" (click)="continueToApp()">
@@ -94,22 +93,19 @@
       <h3>Segundo fator</h3>
       <p class="lead">Informe o código do seu aplicativo autenticador ou um código de recuperação.</p>
 
-      <form (ngSubmit)="submitCode()">
-        <label class="field">
-          <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder=" " required [(ngModel)]="code" />
-          <span>Código</span>
-        </label>
+      <form (submit)="submitCode($event)">
+        <hx-field label="Código" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />
 
-        @if (error()) {
-          <p class="alert">{{ error() }}</p>
+        @if (error(); as detail) {
+          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
         }
 
-        <button class="primary" type="submit" [disabled]="loading() || !code">
+        <button class="primary" type="submit" [disabled]="loading() || !code()">
           {{ loading() ? 'Validando...' : 'Confirmar' }}
         </button>
       </form>
     }
-  </section>
+  </hx-card>
 
   <footer class="mono">© 2026 Sylux Technologies</footer>
 </main>

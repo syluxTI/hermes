@@ -71,15 +71,6 @@ func (r *Repository) ListUsers(ctx context.Context, limit int) ([]User, error) {
 	return out, rows.Err()
 }
 
-func (r *Repository) RegisterFailedLogin(ctx context.Context, id uuid.UUID, lockFor time.Duration, threshold int) error {
-	_, err := r.pool.Exec(ctx, `
-		UPDATE users
-		SET failed_login_count = failed_login_count + 1,
-		    locked_until = CASE WHEN failed_login_count + 1 >= $2 THEN now() + $3::interval ELSE locked_until END
-		WHERE id = $1`, id, threshold, lockFor.String())
-	return err
-}
-
 func (r *Repository) RegisterSuccessfulLogin(ctx context.Context, id uuid.UUID) error {
 	_, err := r.pool.Exec(ctx,
 		`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = $1`, id)

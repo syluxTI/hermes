@@ -1,0 +1,100 @@
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th {
+  text-align: left;
+  font-family: 'Chakra Petch', 'Inter', sans-serif;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--fg-label);
+}
+
+th,
+td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.block {
+  display: block;
+}
+
+.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--s-4);
+}
+
+.next {
+  margin-top: var(--s-4);
+}
+
+hx-card + hx-card,
+.alert + hx-card,
+hx-card + .alert,
+.alert + .alert {
+  margin-top: var(--s-4);
+}
+
+.alert.critical {
+  border-color: var(--hot);
+  color: var(--fg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--s-4);
+}
+
+.big {
+  display: block;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 20px;
+  color: var(--fg);
+}
+
+/* Linha com diferença: marca lateral e fundo discreto; o texto "Diferente" não depende da cor. */
+tr.different td {
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+tr.different td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+  padding-left: 10px;
+}
+
+.text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-body);
+  white-space: pre-line;
+}
+
+.entry {
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--line);
+}
