@@ -21,7 +21,7 @@ import (
 // Os leitores convertem panic em ErrCorrupted (para não derrubar o processo), mas aqui um
 // panic convertido conta como falha do teste: é defeito a corrigir, não comportamento aceito.
 
-const robustTimeout = 30 * time.Second
+const robustTimeout = 30 * time.Second * orcamentoFator
 
 type seedFile struct {
 	name string
