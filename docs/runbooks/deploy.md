@@ -190,14 +190,36 @@ Configure no painel da Railway, por ambiente, em **Settings → Deploy → Pre-d
 serviço `hermes-api`:
 
 ```
-/app/hermesctl migrate up -dir /app/db/migrations && /app/hermesctl set-app-password -password "$HERMES_DB_APP_PASSWORD"
+sh -c '/app/hermesctl migrate up -dir /app/db/migrations && /app/hermesctl set-app-password -password "$HERMES_DB_APP_PASSWORD"'
 ```
+
+**O `sh -c` não é enfeite.** A Railway executa o pré-deploy **sem shell**: sem ele, o `&&` e o
+`$HERMES_DB_APP_PASSWORD` não são interpretados, o segundo comando vira argumento ignorado do
+primeiro, e o resultado é traiçoeiro — as migrações aplicam, o deploy parece ter dado certo, e a
+API continua sem subir com `failed SASL auth` porque a senha nunca foi definida. Verificado em
+23/12/2026: a mesma linha sem `sh -c` aplicou as 29 migrações e **não** executou o
+`set-app-password`.
 
 O comando roda num contêiner da **imagem nova**, antes de o processo principal subir, e usa
 `HERMES_MIGRATION_URL` (superusuário) — que é exatamente o uso para o qual essa URL existe. Os dois
 passos são idempotentes: `migrate up` não faz nada quando não há pendência, e `set-app-password`
 apenas reafirma a senha, de modo que rotacionar `HERMES_DB_APP_PASSWORD` passa a se propagar
 sozinho no deploy seguinte.
+
+### Não confunda com o Custom Start Command
+
+No painel os dois campos ficam lado a lado em **Settings → Deploy**, e o de pré-deploy **só aparece
+depois de clicar no link "+ Add pre-deploy step"** — não existe campo visível esperando valor.
+
+Pôr o comando de migração no **Custom Start Command** derruba o serviço: ele **substitui o processo
+principal**, então o contêiner roda a migração, imprime `nenhuma migração pendente` e **encerra**. O
+sintoma é o deployment com estado **`Completed`** em vez de `Online`, e 502 no domínio. Aconteceu em
+`development` em 23/12/2026. O Custom Start Command deve ficar **vazio**, para o `ENTRYPOINT` da
+imagem assumir — é ele que prepara o volume e troca para o usuário não-root.
+
+Confira também a fila de mudanças antes de aplicar: o painel acumula alterações pendentes entre
+sessões, e uma mudança de "Start Command" com valor novo vazio pode estar enfileirada sem que
+ninguém a tenha criado nesta sessão.
 
 Isso resolve o primeiro boot de qualquer ambiente novo e elimina o passo manual de migração nos
 deploys seguintes.
