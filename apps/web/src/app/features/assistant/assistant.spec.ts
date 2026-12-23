@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { API_BASE_URL } from '../../core/api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Assistant } from './assistant';
-import { purposeInfo, validOutput } from './assistant.logic.spec';
+import { purposeInfo, validOutput } from './assistant.fixtures';
 import { AiStatus, Consent, Proposal, Run } from './assistant.model';
 
 const ALL = ['ai.read', 'ai.use', 'ai.review', 'ai.consent', 'clients.read', 'documents.write', 'reconciliation.match'];
