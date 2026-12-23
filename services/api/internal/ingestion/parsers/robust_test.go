@@ -290,8 +290,9 @@ func TestPathologicalInputs(t *testing.T) {
 	for label, data := range cases {
 		start := time.Now()
 		exercise(t, label, "entrada.csv", data)
-		if elapsed := time.Since(start); elapsed > 15*time.Second {
-			t.Errorf("%s: levou %s", label, elapsed)
+		orcamento := 15 * time.Second * orcamentoFator
+		if elapsed := time.Since(start); elapsed > orcamento {
+			t.Errorf("%s: levou %s, acima do orçamento de %s", label, elapsed, orcamento)
 		}
 	}
 
