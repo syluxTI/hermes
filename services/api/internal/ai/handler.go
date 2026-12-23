@@ -28,9 +28,8 @@ func NewHandler(service *Service) *Handler {
 
 // Register registra as rotas da camada de IA no grupo privado já autenticado.
 //
-// Sem provedor configurado, só GET /ai/status responde 200 (com available=false e o motivo); todas
-// as demais respondem 503 ai_unavailable. Nenhuma rota chama o provedor: a chamada é sempre uma
-// tarefa da fila. Nenhuma rota executa ação financeira: aceitar uma proposta registra a decisão e,
+// Sem provedor configurado, só POST /ai/analyses responde 503 ai_unavailable. Nenhuma rota chama o
+// provedor: a chamada é sempre uma tarefa da fila. Nenhuma rota executa ação financeira: aceitar uma proposta registra a decisão e,
 // em duas finalidades, põe o resultado na fila de revisão humana de outro módulo.
 func (h *Handler) Register(r gin.IRouter) {
 	read := identity.RequirePermission("ai.read")

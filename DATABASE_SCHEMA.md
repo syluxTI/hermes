@@ -305,3 +305,30 @@ As migrações são a referência; onde este documento divergir delas, valem as 
 - **Identidade de linha**: `source_system = file:<conta ou empresa>`, `source_record_id = id:<id externo>` ou `h:<hash do conteúdo>#<ordinal>`, `idempotency_key = sha256(source_system + "\n" + source_record_id)`.
 - **`reports`** também é o histórico de exportações, com instantâneo do escopo de quem gerou.
 - **0014**: `financial_movements.source_sequence` e `transactions.source_sequence` (posição no arquivo, com sinal conforme a ordem do extrato) e `bank_statements.entry_order` (`ascending`, `descending` ou NULL quando não comprovada).
+
+---
+
+## Adendo da Fase 9 · camada de IA (migrações 0025–0026)
+
+As migrações são a referência; onde este documento divergir delas, valem as migrações.
+
+**`ai_consents`** — `id`, `client_id`, `purpose`, `term_version`, `term_text`, `evidence_note`, `granted_by`, `granted_at`, `revoked_by`, `revoked_at`, `revoke_reason`.
+`purpose` ∈ `document_interpretation` | `transaction_classification` | `anomaly_detection` | `reconciliation_suggestion` | `audit_summary` | `evidence_organization` | `dispute_grounds_draft` | `report_assistance`.
+Índice único de consentimento vigente por `(client_id, purpose)`. `term_text` guarda o texto **efetivamente aceito**, não o vigente, para que uma troca de versão do termo não reescreva o que o cliente consentiu. Gatilho impede reescrever o termo e impede desfazer revogação; a revogação exige autor e motivo não vazio (BR-106).
+
+**`ai_runs`** — `id`, `client_id`, `purpose`, `entity_type`, `entity_id`, `params`, `status`, `consent_id`, `provider`, `model`, `prompt_version`, `request_payload`, `response_payload`, `provider_request_id`, `stop_reason`, `provider_calls`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `failure_code`, `failure_reason`, `requested_by`, `requested_at`, `started_at`, `finished_at`, `updated_at`.
+FK composta para `ai_consents` — **não existe execução sem consentimento apontado**. `request_payload` guarda o corpo que de fato saiu (já minimizado, nunca credencial). O estado `blocked` significa que o consentimento não estava vigente no momento do envio e **nada foi enviado**.
+
+**`ai_proposals`** — `id`, `client_id`, `run_id`, `purpose`, `entity_type`, `entity_id`, `status`, `output`, `model`, `prompt_version`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `requested_by`, `decided_by`, `decided_at`, `decision_justification`, `forwarded`, `created_at`.
+Nasce `proposed`. CHECK torna impossível status decidido sem autor, data e justificativa não vazia; gatilho bloqueia redecidir. O CHECK de conteúdo exige origem, evidências, critérios, confiança e limitações não vazios (BR-102) — o banco recusa proposta malformada mesmo inserida por fora da aplicação.
+
+### Papel de banco `hermes_ai` (migração 0026)
+
+A proibição de escrita em tabela financeira (BR-101) é **privilégio de banco, não regra de aplicação**. O papel `hermes_ai`:
+
+- recebe `SELECT` **por coluna** nas tabelas de contexto — identificadores de contraparte, números de conta e metadados brutos ficam de fora da concessão;
+- recebe escrita **apenas** em `ai_runs`, `ai_proposals` e `activity_logs`;
+- é assumido com `SET LOCAL ROLE` **dentro** da transação já escopada, de modo que a RLS por `client_id` continua valendo;
+- não herda os `DEFAULT PRIVILEGES` da migração 0001, que alcançam só `hermes_app`: tabela nova nunca fica legível para a IA por omissão.
+
+A 0026 também **revoga** de `hermes_app` o `INSERT` em `ai_proposals` e o `UPDATE` em `ai_runs`: uma proposta só pode nascer da camada de IA.

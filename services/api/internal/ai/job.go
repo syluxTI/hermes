@@ -95,8 +95,10 @@ func (s *Service) HandleJob(ctx context.Context, payload json.RawMessage, attemp
 		System: prepared.purpose.System(), User: prepared.user, Schema: prepared.purpose.Schema()})
 	cancel()
 
+	shuttingDown := errors.Is(ctx.Err(), context.Canceled)
+	canRetry := attempt < maxAttempts || shuttingDown
 	// O resultado é gravado mesmo que a tarefa esteja sendo cancelada: a chamada já foi feita e paga.
-	retry, err := s.finish(context.WithoutCancel(ctx), scope, runID, prepared, response, callErr, attempt < maxAttempts)
+	retry, err := s.finish(context.WithoutCancel(ctx), scope, runID, prepared, response, callErr, canRetry)
 	if err != nil {
 		return err
 	}
@@ -224,7 +226,8 @@ func (s *Service) finish(ctx context.Context, scope db.Scope, runID uuid.UUID, p
 
 	var providerErr *ProviderError
 	if callErr != nil && !errors.As(callErr, &providerErr) {
-		providerErr = &ProviderError{Message: callErr.Error(), Transient: errors.Is(callErr, context.DeadlineExceeded), Calls: 1}
+		providerErr = &ProviderError{Message: callErr.Error(),
+			Transient: errors.Is(callErr, context.DeadlineExceeded) || errors.Is(callErr, context.Canceled), Calls: 1}
 	}
 	if providerErr != nil {
 		err = s.asAI(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {

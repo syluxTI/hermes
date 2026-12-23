@@ -262,15 +262,27 @@ Toda resposta de dashboard inclui `meta: { period, filters, generated_at, data_c
 ## 12. Camada de IA
 
 ```
-POST   /ai/document-analysis       { document_id, task }
-POST   /ai/transaction-classify    { transaction_ids }
-POST   /ai/reconciliation-suggest  { reconciliation_item_id }
-POST   /ai/audit-summary           { audit_id }
-POST   /ai/dispute-draft           { dispute_id }
-GET    /ai/runs/{id}
+GET    /ai/status                       disponibilidade e razão quando indisponível
+GET    /ai/consents                     ai.read
+POST   /ai/consents                     ai.consent    { client_id, purpose, term_version }
+POST   /ai/consents/{id}/revoke         ai.consent
+POST   /ai/analyses                     ai.use        { client_id, purpose, params }
+GET    /ai/analyses                     ai.read
+GET    /ai/analyses/{id}                ai.read
+GET    /ai/proposals                    ai.read
+GET    /ai/proposals/{id}               ai.read
+POST   /ai/proposals/{id}/accept        ai.review     { justification }
+POST   /ai/proposals/{id}/reject        ai.review     { justification }
+GET    /ai/usage                        ai.read       consumo e custo por período
 ```
 
-Toda resposta carrega `sources`, `evidences`, `criteria`, `confidence` e `limitations` (BR-102), e nada é persistido em tabela financeira: a saída entra como proposta revisável, com registro em `activity_logs`.
+A análise é **assíncrona**: `POST /ai/analyses` enfileira e devolve a execução; o resultado é lido em `GET /ai/analyses/{id}` e a saída revisável em `GET /ai/proposals`.
+
+Nenhuma finalidade é atendida sem consentimento vigente do cliente para aquela finalidade (BR-106): a conferência é feita no pedido e de novo no momento do envio, e uma análise sem consentimento fica `blocked` com zero chamadas ao provedor.
+
+Toda resposta carrega `sources`, `evidences`, `criteria`, `confidence` e `limitations` (BR-102), e nada é persistido em tabela financeira: a saída entra como proposta revisável, com registro em `activity_logs`. A negação de escrita financeira é **privilégio de banco**, não regra de aplicação — a camada opera sob o papel `hermes_ai`, que só tem `SELECT` por coluna no núcleo e escrita restrita a `ai_runs`, `ai_proposals` e `activity_logs`.
+
+Sem chave de provedor configurada, as rotas que chamam o provedor respondem **503 `ai_unavailable`** com a razão em texto, e nenhuma resposta é simulada.
 
 ---
 

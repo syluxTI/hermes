@@ -44,8 +44,8 @@ type Service struct {
 	now        func() time.Time
 }
 
-// NewService monta o serviço. provider nulo significa provedor não configurado: as rotas respondem
-// "indisponível" e nenhuma tarefa chama serviço externo.
+// NewService monta o serviço. provider nulo significa provedor não configurado: nenhuma tarefa chama
+// serviço externo.
 func NewService(database *db.DB, settings Settings, queue Queue, provider Provider, opts Options) *Service {
 	return &Service{database: database, aiDatabase: database, settings: settings, queue: queue, provider: provider,
 		model: strings.TrimSpace(opts.Model), documents: opts.Documents, recon: opts.Reconciliation, now: time.Now}
@@ -81,8 +81,7 @@ func purposeInfo(p *Purpose) PurposeInfo {
 		NeedsPeriod: p.NeedsPeriod, AcceptsPages: p.AcceptsPages, ConsentTerm: p.ConsentTerm()}
 }
 
-// Status devolve a disponibilidade do provedor e as capacidades. É a única leitura que funciona sem
-// provedor configurado: é ela que diz à tela por que o restante está indisponível.
+// Status devolve a disponibilidade do provedor e as capacidades.
 func (s *Service) Status() Status {
 	out := Status{Available: s.Available(), ConsentTermVersion: ConsentTermVersion, Purposes: make([]PurposeInfo, 0, len(purposes))}
 	for _, p := range purposes {
@@ -139,9 +138,6 @@ func scanConsent(row pgx.Row) (*Consent, error) {
 
 // ListConsents devolve os consentimentos visíveis no escopo, vigentes primeiro.
 func (s *Service) ListConsents(ctx context.Context, scope db.Scope, clientID *uuid.UUID) ([]Consent, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	out := []Consent{}
 	err := s.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+consentColumns+` FROM `+consentFrom+`
@@ -166,9 +162,6 @@ func (s *Service) ListConsents(ctx context.Context, scope db.Scope, clientID *uu
 // GrantConsent registra o consentimento de um cliente para uma finalidade. Quem registra confirma a
 // versão do termo que leu; o texto gravado é o do sistema, nunca um texto vindo da requisição.
 func (s *Service) GrantConsent(ctx context.Context, scope db.Scope, req GrantConsentRequest, info RequestInfo) (*Consent, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	if scope.UserID == nil {
 		return nil, errors.New("consentimento sem usuário identificado")
 	}
@@ -220,9 +213,6 @@ func (s *Service) GrantConsent(ctx context.Context, scope db.Scope, req GrantCon
 // RevokeConsent revoga um consentimento. Vale para os envios seguintes: análise na fila é bloqueada
 // no momento do envio.
 func (s *Service) RevokeConsent(ctx context.Context, scope db.Scope, id uuid.UUID, reason string, info RequestInfo) (*Consent, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	if scope.UserID == nil {
 		return nil, errors.New("revogação sem usuário identificado")
 	}
@@ -444,9 +434,6 @@ func (s *Service) getRun(ctx context.Context, scope db.Scope, id uuid.UUID) (*Ru
 
 // GetRun devolve uma análise com o corpo efetivamente enviado ao provedor.
 func (s *Service) GetRun(ctx context.Context, scope db.Scope, id uuid.UUID) (*RunDetail, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	var out *RunDetail
 	err := s.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
 		var sent *string
@@ -475,9 +462,6 @@ func (a *queryArgs) add(value any) string {
 
 // ListRuns devolve o histórico de análises, da mais recente para a mais antiga.
 func (s *Service) ListRuns(ctx context.Context, scope db.Scope, f RunFilter) ([]Run, *httpx.Page, error) {
-	if !s.Available() {
-		return nil, nil, ErrUnavailable
-	}
 	cur, err := decodeCursor(f.Cursor)
 	if err != nil {
 		return nil, nil, err
@@ -564,9 +548,6 @@ func getProposalTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Proposal, err
 }
 
 func (s *Service) GetProposal(ctx context.Context, scope db.Scope, id uuid.UUID) (*Proposal, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	var out *Proposal
 	err := s.database.InScope(ctx, scope, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
@@ -578,9 +559,6 @@ func (s *Service) GetProposal(ctx context.Context, scope db.Scope, id uuid.UUID)
 
 // ListProposals devolve a fila de propostas, da mais recente para a mais antiga.
 func (s *Service) ListProposals(ctx context.Context, scope db.Scope, f ProposalFilter) ([]Proposal, *httpx.Page, error) {
-	if !s.Available() {
-		return nil, nil, ErrUnavailable
-	}
 	cur, err := decodeCursor(f.Cursor)
 	if err != nil {
 		return nil, nil, err
@@ -638,9 +616,6 @@ func (s *Service) ListProposals(ctx context.Context, scope db.Scope, f ProposalF
 
 // Usage devolve o consumo por cliente e finalidade em um mês civil (AAAA-MM, UTC; vazio = mês corrente).
 func (s *Service) Usage(ctx context.Context, scope db.Scope, clientID *uuid.UUID, month string) (*Usage, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	start := time.Date(s.now().UTC().Year(), s.now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 	if strings.TrimSpace(month) != "" {
 		parsed, err := time.Parse("2006-01", strings.TrimSpace(month))
@@ -701,9 +676,6 @@ var extractionConfidence = map[string]string{"low": "0.25", "medium": "0.50", "h
 // sugestão de conciliação entra na conciliação como "awaiting_review".
 func (s *Service) Decide(ctx context.Context, scope db.Scope, id uuid.UUID, accept bool, justification string,
 	info RequestInfo, can func(permission string) bool) (*Proposal, error) {
-	if !s.Available() {
-		return nil, ErrUnavailable
-	}
 	if scope.UserID == nil {
 		return nil, errors.New("decisão sem usuário identificado")
 	}

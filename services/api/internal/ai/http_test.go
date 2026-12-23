@@ -10,8 +10,7 @@ import (
 
 var allPermissions = []string{"ai.read", "ai.use", "ai.review", "ai.consent", "documents.write", "reconciliation.match"}
 
-// TestUnavailableWithoutProvider: sem chave configurada, só o estado responde; todo o resto diz
-// "indisponível: provedor de IA não configurado" e nada é simulado, gravado nem enfileirado.
+// TestUnavailableWithoutProvider: sem chave configurada, nada é simulado, gravado nem enfileirado.
 func TestUnavailableWithoutProvider(t *testing.T) {
 	e := newEnv(t)
 	fx := e.fx
@@ -32,30 +31,33 @@ func TestUnavailableWithoutProvider(t *testing.T) {
 	}
 
 	id := uuid.NewString()
-	routes := []struct {
-		method, path string
-		body         any
+	res := call(t, router, http.MethodPost, "/ai/analyses",
+		map[string]any{"purpose": PurposeTransactionClassification, "entity_id": txID}).
+		expect(t, "POST /ai/analyses", http.StatusServiceUnavailable, "ai_unavailable")
+	if !strings.Contains(res.raw, "provedor de IA não configurado") {
+		t.Fatalf("o pedido de análise precisa dizer por que está indisponível: %s", res.raw)
+	}
+
+	for _, route := range []struct {
+		path   string
+		status int
 	}{
-		{http.MethodGet, "/ai/consents", nil},
-		{http.MethodPost, "/ai/consents", map[string]any{"client_id": fx.ClientID, "purpose": PurposeAuditSummary,
-			"term_version": ConsentTermVersion, "evidence_note": "Termo assinado."}},
-		{http.MethodPost, "/ai/consents/" + id + "/revoke", map[string]any{"reason": "x"}},
-		{http.MethodPost, "/ai/analyses", map[string]any{"purpose": PurposeTransactionClassification, "entity_id": txID}},
-		{http.MethodGet, "/ai/analyses", nil},
-		{http.MethodGet, "/ai/analyses/" + id, nil},
-		{http.MethodGet, "/ai/proposals", nil},
-		{http.MethodGet, "/ai/proposals/" + id, nil},
-		{http.MethodPost, "/ai/proposals/" + id + "/accept", map[string]any{"justification": "x"}},
-		{http.MethodPost, "/ai/proposals/" + id + "/reject", map[string]any{"justification": "x"}},
-		{http.MethodGet, "/ai/usage", nil},
+		{"/ai/consents", http.StatusOK},
+		{"/ai/analyses", http.StatusOK},
+		{"/ai/analyses/" + id, http.StatusNotFound},
+		{"/ai/proposals", http.StatusOK},
+		{"/ai/proposals/" + id, http.StatusNotFound},
+		{"/ai/usage", http.StatusOK},
+	} {
+		call(t, router, http.MethodGet, route.path, nil).expect(t, "GET "+route.path, route.status, "")
 	}
-	for _, route := range routes {
-		res := call(t, router, route.method, route.path, route.body).
-			expect(t, route.method+" "+route.path, http.StatusServiceUnavailable, "ai_unavailable")
-		if !strings.Contains(res.raw, "provedor de IA não configurado") {
-			t.Fatalf("%s %s: a resposta precisa dizer por que está indisponível: %s", route.method, route.path, res.raw)
-		}
+	call(t, router, http.MethodPost, "/ai/consents/"+id+"/revoke", map[string]any{"reason": "Pedido do titular."}).
+		expect(t, "revogação inexistente", http.StatusNotFound, "")
+	for _, path := range []string{"/ai/proposals/" + id + "/accept", "/ai/proposals/" + id + "/reject"} {
+		call(t, router, http.MethodPost, path, map[string]any{"justification": "Revisado."}).
+			expect(t, "decisão inexistente", http.StatusNotFound, "")
 	}
+
 	if e.emu.count() != 0 || e.queue.size() != 0 {
 		t.Fatalf("sem provedor houve %d chamada(s) e %d tarefa(s)", e.emu.count(), e.queue.size())
 	}
@@ -74,6 +76,70 @@ func TestUnavailableWithoutProvider(t *testing.T) {
 	}
 	if got := e.detail(fx, run.ID); got.Status != StatusFailed || deref(got.FailureCode) != failureUnavailable || e.emu.count() != 0 {
 		t.Fatalf("tarefa sem provedor: %s %s, %d chamada(s)", got.Status, deref(got.FailureCode), e.emu.count())
+	}
+}
+
+// TestConsentAndReadsSurviveMissingKey: sem chave configurada, a revogação de consentimento é
+// registrada e as leituras respondem 200.
+func TestConsentAndReadsSurviveMissingKey(t *testing.T) {
+	e := newEnv(t)
+	fx := e.fx
+	txID := e.seedTx(fx, txSeed{Gross: "100.00", Description: "VENDA BALCAO"})
+	granted := e.consent(fx, PurposeTransactionClassification)
+	req, good := classification(txID)
+	e.emu.answer(func(emuRequest) string { return good })
+	run := e.analyse(fx, req)
+	proposal := e.proposal(fx, run)
+
+	svc := e.service(NewAnthropic(AnthropicOptions{APIKey: ""}))
+	if svc.Available() {
+		t.Fatal("serviço sem chave não pode se dizer disponível")
+	}
+	router := e.router(svc, principalOf(fx, allPermissions...))
+	calls := e.emu.count()
+
+	revoked := call(t, router, http.MethodPost, "/ai/consents/"+granted.ID.String()+"/revoke",
+		map[string]any{"reason": "O titular pediu a revogação por escrito em 20/12/2026."}).
+		expect(t, "revogação sem chave", http.StatusOK, "")
+	if revoked.body["active"] != false || revoked.body["revoked_at"] == nil {
+		t.Fatalf("a revogação deveria estar registrada: %s", revoked.raw)
+	}
+	if n := e.count(`SELECT count(*) FROM ai_consents WHERE id = $1 AND revoked_at IS NOT NULL`, granted.ID); n != 1 {
+		t.Fatal("a revogação não foi gravada no banco")
+	}
+	if n := e.count(`SELECT count(*) FROM activity_logs WHERE action = 'ai.consent_revoked' AND entity_id = $1`,
+		granted.ID.String()); n != 1 {
+		t.Fatal("a revogação sem provedor precisa deixar trilha")
+	}
+
+	call(t, router, http.MethodPost, "/ai/consents", map[string]any{"client_id": fx.ClientID,
+		"purpose": PurposeTransactionClassification, "term_version": ConsentTermVersion,
+		"evidence_note": "Novo termo assinado em 21/12/2026."}).
+		expect(t, "novo consentimento sem chave", http.StatusCreated, "")
+
+	for _, path := range []string{"/ai/consents", "/ai/analyses", "/ai/analyses/" + run.ID.String(), "/ai/proposals",
+		"/ai/proposals/" + proposal.ID.String(), "/ai/usage"} {
+		call(t, router, http.MethodGet, path, nil).expect(t, "GET "+path+" sem chave", http.StatusOK, "")
+	}
+
+	usage := call(t, router, http.MethodGet, "/ai/usage", nil)
+	if rows, _ := usage.body["rows"].([]any); len(rows) != 1 {
+		t.Fatalf("o uso do mês deveria continuar legível sem chave: %s", usage.raw)
+	}
+	detail := call(t, router, http.MethodGet, "/ai/analyses/"+run.ID.String(), nil)
+	if detail.body["status"] != StatusSucceeded {
+		t.Fatalf("o histórico da análise deveria continuar legível sem chave: %.300s", detail.raw)
+	}
+
+	decided := call(t, router, http.MethodPost, "/ai/proposals/"+proposal.ID.String()+"/reject",
+		map[string]any{"justification": "Revisado por uma pessoa; a proposta não se sustenta."}).
+		expect(t, "rejeição sem chave", http.StatusOK, "")
+	if decided.body["status"] != ProposalRejected {
+		t.Fatalf("a rejeição deveria ter sido registrada: %.300s", decided.raw)
+	}
+
+	if e.emu.count() != calls {
+		t.Fatalf("sem chave nenhuma rota pode chamar o provedor: %d chamada(s) novas", e.emu.count()-calls)
 	}
 }
 

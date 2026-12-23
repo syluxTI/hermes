@@ -177,7 +177,7 @@ func (a *Anthropic) send(ctx context.Context, body []byte) (*ProviderResponse, *
 	res, err := a.client.Do(httpReq)
 	if err != nil {
 		// A mensagem do erro de transporte nunca carrega cabeçalhos; ainda assim a chave é redigida.
-		return nil, &ProviderError{Message: a.redact(transportMessage(err)), Transient: !errors.Is(err, context.Canceled)}
+		return nil, &ProviderError{Message: a.redact(transportMessage(err)), Transient: true}
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))

@@ -224,6 +224,45 @@ func TestJobRetriesTransientProviderErrorThroughQueue(t *testing.T) {
 	}
 }
 
+// TestGracefulShutdownKeepsAnalysisQueued: cancelamento por desligamento é transitório — a análise
+// volta para a fila, mesmo na última tentativa, e a reexecução vai até o fim.
+func TestGracefulShutdownKeepsAnalysisQueued(t *testing.T) {
+	e := newEnv(t)
+	fx := e.fx
+	txID := e.seedTx(fx, txSeed{Gross: "100.00", Description: "VENDA BALCAO"})
+	e.consent(fx, PurposeTransactionClassification)
+	req, good := classification(txID)
+	e.emu.on(func(int, emuRequest) emuReply {
+		reply := message(good, "end_turn", 1000, 500)
+		reply.Delay = 5 * time.Second
+		return reply
+	})
+	run := e.request(fx, req)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+	}()
+	err := e.svc.HandleJob(ctx, e.queue.payloadOf(run.ID), maxJobAttempts, maxJobAttempts)
+	cancel()
+	if err == nil {
+		t.Fatal("desligamento durante a chamada deveria pedir nova tentativa à fila")
+	}
+	waiting := e.detail(fx, run.ID)
+	if waiting.Status != StatusQueued || waiting.FinishedAt != nil || waiting.FailureCode != nil {
+		t.Fatalf("desligamento não pode encerrar a análise como falha definitiva: %+v", waiting.Run)
+	}
+
+	e.emu.answer(func(emuRequest) string { return good })
+	if err := e.job(run, 1); err != nil {
+		t.Fatalf("reexecução depois do restart: %v", err)
+	}
+	if done := e.detail(fx, run.ID); done.Status != StatusSucceeded || done.ProposalID == nil {
+		t.Fatalf("depois do restart a análise deveria ir até o fim: %+v", done.Run)
+	}
+}
+
 // TestRequestTimeoutIsEnforced: a chamada é abandonada no tempo limite configurado e tratada como
 // falha transitória.
 func TestRequestTimeoutIsEnforced(t *testing.T) {

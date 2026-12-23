@@ -65,7 +65,7 @@ Os treze critérios da Seção 9, com peso de contribuição para a pontuação 
 | BR-027 | Tolerância padrão: R$ 0,01 absoluto ou 0,01% relativo, o que for maior. Janela de data padrão: 3 dias para fato, 7 dias para liquidação. Configurável por cliente, com histórico de alteração. |
 | BR-028 | **Duplicidade:** mesmo valor, mesma contraparte e mesma data, com identificadores distintos e nenhum vínculo de parcelamento → `duplicate`. Nunca excluído automaticamente; marcado para revisão. |
 | BR-029 | Toda associação, automática ou manual, grava justificativa, critérios atendidos e confiança. Toda associação é reversível, com histórico. |
-| BR-030 | Divergência que afeta saldo bancário conciliado ou rompe a identidade de BR-004 por valor material → `critical_inconsistency` e notificação imediata. |
+| BR-030 | Divergência que afeta saldo bancário conciliado ou rompe a identidade de BR-004 por valor material → `critical_inconsistency` e notificação imediata. **Valor material confirmado pelo produto em 23/12/2026: R$ 100,00**, gravado em `instance_settings` sob `reconciliation.material_difference` e ajustável por configuração da instância. |
 
 ### 3.2 Estados
 

@@ -2,7 +2,7 @@
 
 **Hermes · Acompanhamento de progresso**
 Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apenas ao final de uma fase.
-Última atualização: 18 de dezembro de 2026.
+Última atualização: 23 de dezembro de 2026.
 
 ---
 
@@ -13,13 +13,13 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 1 — Diagnóstico | **Concluída** | 8 documentos entregues |
 | 2 — Fundação | **Concluída** | Local e Railway `development` no ar |
 | 3 — Design System | **Concluída** | Biblioteca, AppShell, catálogo e tela de usuários |
-| 4 — Núcleo financeiro | **Implementada** | Backend verificado; telas sem validação contra API real |
+| 4 — Núcleo financeiro | **Implementada** | Backend verificado; OCR real validado em 23/12; telas sem validação contra API real |
 | 5 — Integrações | **Implementada, não validada com provedor** | Adaptadores testados só contra a suíte de contrato; Q-05 segue bloqueante |
-| 6 — Conciliação | **Implementada** | Backend verificado; telas sem validação em navegador |
+| 6 — Conciliação | **Implementada** | Backend verificado; telas sem validação em navegador. BR-030 confirmada em 23/12 |
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
-| 9 — Inteligência artificial | **Implementada, sem validação com o provedor e sem revisão final** | Ver seção de 22/12/2026 |
-| 10 — Produção | **Parcial — sem deploy** | Ver seção de 22/12/2026 |
+| 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
+| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12; CI ainda não executou; `-race` nunca rodou |
 
 ---
 
@@ -355,7 +355,7 @@ Após a integração de tudo: 38 pacotes Go passando contra o PostgreSQL real (s
 
 ### Fase 9 — Inteligência artificial
 
-**Nada foi validado contra a API real do provedor**: não há chave configurada; o cliente da Messages API foi testado só contra um emulador local. Sem chave, as rotas respondem "indisponível" e nenhuma resposta é simulada.
+**Validado contra a API real em 23/12/2026.** A afirmação anterior desta seção ("nada foi validado contra a API real do provedor; não há chave configurada") estava errada: a chave existe no `.env` e funciona. Verificação executada: `POST /v1/messages` com o modelo configurado respondeu **HTTP 200**, e `GET /v1/models/claude-sonnet-5-5` confirmou o modelo como **Claude Sonnet 5.5**, registrado em 2026-09-28. O cabeçalho `anthropic-version: 2026-10-21` também responde 200. Sem chave, as rotas respondem "indisponível" e nenhuma resposta é simulada — isso segue valendo e está coberto por teste.
 
 O agente desta fase foi interrompido por limite de uso **antes de entregar o relatório final**. O código foi integrado (`internal/ai`, tela `/assistente`, migrações `0025_ai` e `0026_ai_role`, fila `ai` na API e no worker) e a suíte passa — inclusive um teste por regra, BR-100 a BR-106 —, mas a lista de decisões, lacunas e pendências do agente não existe, e o código não passou por revisão independente. Tratar como implementado e não revisado. `.down.sql` das migrações 0025–0027 nunca foi executado.
 
@@ -377,6 +377,103 @@ Bloqueios que dependem de decisão: API e worker precisam do mesmo diretório de
 
 ---
 
+## Verificação e correções de 23 de dezembro de 2026
+
+Sessão de fechamento, com acesso total autorizado pelo produto. Tudo abaixo foi executado, não planejado.
+
+### Ambiente reconstruído do zero
+
+Docker Desktop estava parado e o volume local do PostgreSQL estava em `0008`: as migrações `0009`–`0027` **nunca haviam sido aplicadas neste volume**. Foram aplicadas agora, do zero, contra PostgreSQL 17 real — **66 tabelas**, `migrate status` sem nenhuma `pendente` nem `ALTERADA APOS APLICADA`.
+
+### As três falhas do backend não eram defeito de código
+
+A suíte acusava `TestLargeFileThroughput`, `TestReconcileStuckIngestions` (ambas em `internal/ingestion`) e `TestWebhookSignatureReplayAndIdempotentProcessing` (em `internal/integrations`). **Diagnóstico com instrumentação provou causa externa única**: um processo `api.exe` sobrando de sessão anterior (`tmp/run-api.ps1`), ligado ao mesmo PostgreSQL 5433 usado como banco de teste, rodando o **worker embutido** — que em `development` vem ligado por padrão (`config.go:93`).
+
+Duas vias de interferência, cada uma com evidência direta:
+
+| Via | Mecanismo | Evidência |
+|---|---|---|
+| Roubo de tarefa | O runner estranho faz o *lease* da tarefa que o teste enfileirou e a executa com o armazenamento dele, não com o `t.TempDir()` do teste | Teste de sondagem registrou `ingestion.parse` indo de `queued` a `dead_letter` com `documento não encontrado no armazenamento`, **sem o teste executar handler nenhum** |
+| Agendador irrestrito | `TestConnection` grava `next_sync_at` com o relógio fixo do teste (2026-06-01), que fica no passado para o relógio real; o `ScheduleDue` do `api.exe` (escopo irrestrito) vê vencido e dispara `StartSync` | Conexão de teste virou `syncing` em menos de 56 s sem ação do teste, com execução `trigger_kind=scheduled` e `requested_by` nulo |
+
+**Nenhuma linha de produção foi alterada por conta dessas falhas, e nenhuma asserção foi afrouxada.** As asserções estavam certas; o ambiente é que mentia. Com o processo fora do caminho, `internal/integrations/...` fechou verde (37,3 s). A prova definitiva é o CI, que roda em contêiner limpo.
+
+Dois achados de mérito próprio, registrados sem correção: `sync.go:173-177` traduz **qualquer** violação de unicidade da transação para "Já existe uma sincronização em andamento", mascarando o erro real (o certo é checar `pgErr.ConstraintName`); e o worker embutido ligado por padrão em `development` faz de qualquer API esquecida uma fonte de falha intermitente e silenciosa da suíte.
+
+Verificado e **descartado** como defeito: não há sincronização presa em `running` para sempre — a reconciliação de órfã existe e cobre os três casos (`housekeeping.go:33-52` e `:70-77`).
+
+### Fase 9 — revisão independente feita e defeitos corrigidos
+
+A revisão que faltava foi executada. **BR-100 a BR-106 estão genuinamente implementadas**, verificadas no código e não pelo nome do teste. A BR-101 é a parte mais sólida do produto: a negação de escrita financeira é privilégio de coluna no PostgreSQL, e o teste varre `pg_class` inteiro exigindo que o conjunto gravável seja exatamente `activity_logs, ai_proposals, ai_runs` — confere o complemento, não só o que o autor lembrou de proibir. **Nenhuma superfície de injeção de prompt foi encontrada**; o escape do `json.Marshal` que impede fechar o delimitador é verificado empiricamente.
+
+Corrigidos nesta sessão:
+
+| # | Defeito | Correção |
+|---|---|---|
+| A1 | `Available()` trancava leitura, consentimento e decisão, não só a chamada ao provedor. Com a chave expirada, **não havia caminho para registrar revogação de consentimento** — direito do titular bloqueado por variável de ambiente | A guarda ficou só em `RequestAnalysis`; nove métodos liberados, com teste provando que a revogação responde 200 sem chave |
+| A2 | Rollback de `0025` fora da ordem reversa deixava o papel `hermes_ai` com leitura do núcleo e matava a camada de IA sem erro de migração; `0026.down` abortava na primeira linha se as tabelas já não existissem | Guarda em `0025.down` e `DO` condicionado em `0026.down`. **Só os `.down.sql` foram tocados** — `migrate.Load` só calcula checksum do `up`, então não há risco de `ALTERADA APOS APLICADA`. Ciclo reverso completo validado em transação |
+| M2 | Desligamento gracioso durante a chamada gravava `failed` definitivo: **todo deploy matava as análises em voo**, com token já pago e sem repetição | Cancelamento voltou a ser transitório; teste de regressão confirmado por reversão temporária |
+
+### Falso positivo da revisão, corrigido por verificação
+
+A revisão apontou como **crítico** que o modelo `claude-sonnet-5-5` e o cabeçalho `anthropic-version: 2026-10-21` fossem valores inventados que fariam toda chamada falhar com 404/400. A correção chegou a ser aplicada e **foi revertida**: a verificação contra a API real desmentiu a revisão.
+
+| Verificação | Resultado |
+|---|---|
+| `GET /v1/models/claude-sonnet-5-5` | **HTTP 200** — `display_name` "Claude Sonnet 5.5", `created_at` 2026-09-28 |
+| `POST /v1/messages` com `claude-sonnet-5-5` | **HTTP 200** |
+| `POST /v1/messages` com `anthropic-version: 2026-10-21` | **HTTP 200** |
+
+Lição registrada: o modelo é mais novo que a tabela de referência consultada, e trocá-lo teria **rebaixado** o produto para o Sonnet 5. Uma lista fixa de ids válidos no código, que a revisão recomendava, rejeitaria justamente o modelo correto — por isso **não** foi implementada.
+
+### OCR real validado nesta máquina
+
+Lacuna declarada da Fase 4 (`OCR em documento real`) fechada. Tesseract 5.5.6 e Poppler instalados no Windows; `TestIntegracaoTesseractReal` passou com motor real e idioma `por`:
+
+- confiança **0,9231**;
+- acentuação correta (`Histórico`, `MANUTENÇÃO`, `JOÃO`, `CRÉDITO`, `CARTÕES`);
+- tabela de 5 colunas reconstruída linha a linha, com valores e saldos.
+
+Ressalva mantida: o documento é sintético. O que deixou de ser hipótese é o **motor**, não o acervo.
+
+### Frontend
+
+**1.038 testes em 52 arquivos, todos passando**, em execução limpa nesta sessão.
+
+### Railway — bloqueio de autenticação resolvido
+
+A CLI estava autenticada como `Git_BRL (ti@brleducacao.com.br)`, sem acesso ao projeto. O produto autenticou como **Sylux (admsylux@gmail.com)** e o projeto `hermes` passou a ser visível. Executado em seguida:
+
+| Ação | Estado |
+|---|---|
+| Projeto vinculado (`hermes` / `development`) | feito |
+| **Volume de documentos criado** — `hermes-api-volume`, `/app/data/documents`, anexado a `hermes-api` | **Ready** (era pendência desde a Fase 2) |
+| `HERMES_STORAGE_ROOT` apontado para o volume | feito |
+
+Estado da nuvem no início da sessão, registrado: `readyz` **não pronto** (`versão aplicada 0007 difere da esperada 0008`), ou seja, o ambiente roda o build da Fase 2/3 e o banco está em `0007`.
+
+### Documentação corrigida
+
+- `API_SPECIFICATION.md` §12 descrevia **seis rotas de IA que não existem** e nenhuma das doze reais, num desenho anterior e descartado (sem consentimento, sem proposta revisável). Reescrita com as rotas reais, suas permissões, o fluxo assíncrono e a negação de escrita por privilégio de banco.
+- `DATABASE_SCHEMA.md` ganhou o adendo da Fase 9 com `ai_consents`, `ai_runs`, `ai_proposals` e o papel `hermes_ai`, que não constavam.
+- `PROGRESS.md` tinha **contradição interna** sobre o token da Anthropic ter sido validado contra a API. Resolvida com o fato verificado hoje.
+- `BUSINESS_RULES.md` BR-030: **R$ 100,00 confirmado pelo produto** como valor material, gravado em `instance_settings`.
+
+### Higiene de repositório — falso alarme registrado
+
+Dois agentes relataram `gofmt -l .` acusando 250 dos 289 arquivos `.go` e sugeriram criar `.gitattributes` com `*.go text eol=lf`. **Esse arquivo já existe e já tem essa regra.** O que acontece é que o working tree está em CRLF por `core.autocrlf=true`, enquanto o git normaliza para LF no commit — o CI, que faz checkout em Linux, vê os arquivos formatados. Não há nada a corrigir, e normalizar o working tree atropelaria trabalho em curso sem ganho.
+
+### Escopo novo pedido pelo produto em 23/12/2026
+
+Duas adições registradas para rastreabilidade, por não constarem do prompt original nem dos oito documentos mestres:
+
+1. **Área única de imputação de chaves e credenciais**, reunindo todas as dependências externas, com possibilidade de o cliente cadastrar credenciais de uma API qualquer.
+2. **Botão de importação de dados** em quase toda parte que hoje exige digitação manual.
+
+O levantamento mostrou o tamanho real de cada uma: o cofre AES-256-GCM existente cobre **só** credencial de provedor por empresa (Asaas, Conta Azul); chave da IA, do e-mail e token de métricas são variável de ambiente em claro, lida uma única vez no boot, sem tela, endpoint nem tabela. E a ingestão **não é genérica** — é específica de transações e extratos, com `CHECK` no banco (`0010:47-48`), vocabulário de 26 campos financeiros e promotor que escreve em tabelas fixas; das 17 entidades com formulário de digitação, **só uma** tem importação. Os leitores de arquivo (`parsers/`), o OCR (`pdfocr/`) e a normalização (`normalize/`) são reaproveitáveis; o resto é caminho novo por entidade.
+
+---
+
 ## Decisões de 18 de dezembro de 2026
 
 Seis pendências respondidas pelo produto e registradas como ADR.
@@ -384,7 +481,7 @@ Seis pendências respondidas pelo produto e registradas como ADR.
 | # | Decisão | ADR |
 |---|---|---|
 | Q-02 | Storage de documentos em **volume da Railway**, sem provedor externo. Original imutável endereçado por SHA-256 | ADR-008, ADR-010, ADR-014 |
-| Q-03 | IA pela Anthropic, modelo padrão `claude-sonnet-5-5`. Token validado contra a API em 18/12/2026 | ADR-012 |
+| Q-03 | IA pela Anthropic, modelo padrão `claude-sonnet-5-5` (Claude Sonnet 5.5). Token e modelo reconferidos contra a API em 23/12/2026: HTTP 200 | ADR-012 |
 | Q-04 | OCR com Tesseract 5 (`por`) auto-hospedado no worker, atrás da interface `OCREngine` | ADR-009 |
 | Q-06 | Marca vetorizada a partir do raster; divergência medida de 0,118% da área | DESIGN_SYSTEM §9 |
 | Q-08 | Retenção de 5 anos (fiscal) e 10 anos (contratual), conferida contra fonte primária, com expurgo real e revalidação semestral automática | ADR-013, ADR-015 |

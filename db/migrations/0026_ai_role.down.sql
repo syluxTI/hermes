@@ -1,5 +1,13 @@
-GRANT UPDATE ON ai_runs TO hermes_app;
-GRANT INSERT ON ai_proposals TO hermes_app;
+DO $$
+BEGIN
+    IF to_regclass('public.ai_runs') IS NOT NULL THEN
+        EXECUTE 'GRANT UPDATE ON ai_runs TO hermes_app';
+    END IF;
+    IF to_regclass('public.ai_proposals') IS NOT NULL THEN
+        EXECUTE 'GRANT INSERT ON ai_proposals TO hermes_app';
+    END IF;
+END
+$$;
 
 DO $$
 BEGIN
