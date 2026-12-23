@@ -170,7 +170,50 @@ aplicar migrações novas é preciso que a imagem nova já esteja no serviço �
   configurado na Railway, a troca de tráfego só acontece depois do verde: o deployment antigo continua
   atendendo enquanto isso, e o `migrate up` precisa então ser disparado por um contêiner da imagem
   nova (um serviço de migração de execução única com a mesma imagem e o comando
-  `/app/hermesctl migrate up -dir /app/db/migrations`). **Esse serviço de migração não existe hoje.**
+  `/app/hermesctl migrate up -dir /app/db/migrations`). Em vez de um serviço separado, a saída adotada é o **comando de pré-deploy** do próprio serviço,
+descrito abaixo.
+
+### Impasse de primeiro boot, e o comando de pré-deploy
+
+Num ambiente novo o banco nasce vazio, e o papel da aplicação **não existe ainda** — ele é criado
+pela migração `0001`. A API então não sobe (`failed SASL auth: password authentication failed for
+user "hermes_app"`), e como o contêiner não fica de pé, `railway ssh` responde
+`Your service's container is not running (status: exited)`. É um ciclo: a migração precisa do
+contêiner, e o contêiner precisa da migração.
+
+Detalhe que fecha a armadilha: a `0001` cria o papel com **`NOLOGIN` e sem senha**
+(`db/migrations/0001_foundation.up.sql:6`). Migrar sozinho **não** destrava o boot. Quem concede o
+acesso é `set-app-password`, que executa `ALTER ROLE hermes_app WITH LOGIN PASSWORD ...`
+(`cmd/hermesctl/main.go:428`). Os dois passos são necessários, nessa ordem.
+
+Configure no painel da Railway, por ambiente, em **Settings → Deploy → Pre-deploy Command** do
+serviço `hermes-api`:
+
+```
+/app/hermesctl migrate up -dir /app/db/migrations && /app/hermesctl set-app-password -password "$HERMES_DB_APP_PASSWORD"
+```
+
+O comando roda num contêiner da **imagem nova**, antes de o processo principal subir, e usa
+`HERMES_MIGRATION_URL` (superusuário) — que é exatamente o uso para o qual essa URL existe. Os dois
+passos são idempotentes: `migrate up` não faz nada quando não há pendência, e `set-app-password`
+apenas reafirma a senha, de modo que rotacionar `HERMES_DB_APP_PASSWORD` passa a se propagar
+sozinho no deploy seguinte.
+
+Isso resolve o primeiro boot de qualquer ambiente novo e elimina o passo manual de migração nos
+deploys seguintes.
+
+### Segredos ao duplicar um ambiente
+
+`railway environment new <nome> --duplicate <origem>` copia **os valores das variáveis**, inclusive
+os segredos. O ambiente novo nasce com `HERMES_JWT_SEED`, `HERMES_ENCRYPTION_KEY` e
+`HERMES_DB_APP_PASSWORD` **idênticos aos da origem**, o que a tabela de variáveis deste runbook
+proíbe. Rotacione os três **antes de qualquer dado entrar** — trocar a chave de criptografia depois
+significa perder o que foi cifrado com a anterior (não há rotação de chave implementada; ver
+[`operacao.md`](operacao.md#33-chave-de-criptografia--lacuna-declarada)).
+
+Os dois primeiros são base64 de **32 bytes exatos**: `HERMES_ENCRYPTION_KEY` vira a chave AES-256
+(`crypto.go:77`) e `HERMES_JWT_SEED` é a semente Ed25519 (`tokens.go:40`). Valor de outro tamanho
+falha o boot.
 - **migração incompatível com o código antigo**: janela de manutenção — pare o worker, aplique, publique.
 
 No Git Bash do Windows, prefixe `railway ssh` com `MSYS_NO_PATHCONV=1`.
