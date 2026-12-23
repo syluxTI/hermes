@@ -1,18 +1,23 @@
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
+import { routes } from '../../app.routes';
 import { ApiProblem, ApiService, Collection } from '../../core/api';
 import { filterParams, filterQueryPatch, readFilters } from '../../ui';
+import { CONTRACT_FILTER_DEFAULTS } from '../contracts/contract.models';
+import { DOCUMENT_FILTER_DEFAULTS } from '../documents/documents.models';
+import { FILTER_DEFAULTS } from '../leakage/leakage.logic';
 import { clientActions, statusConfirmMessage } from './client-detail';
 import {
+  CLIENT_DIMENSIONS,
   Client,
   ClientDraft,
   DUPLICATE_TAX_ID,
   MovementTotal,
   RESTRICTED_SCOPE,
   TransactionTotal,
-  UNAVAILABLE_DIMENSIONS,
   clientCreateBody,
+  clientDimensionParams,
   clientDraftErrors,
   clientDraftOf,
   clientPatchBody,
@@ -208,11 +213,43 @@ describe('cliente · visão 360°', () => {
     expect(movementTotalRows([])).toEqual([]);
   });
 
-  it('dimensões futuras trazem a fase de que dependem', () => {
-    expect(UNAVAILABLE_DIMENSIONS.map((d) => d.label)).toEqual([
+  it('as outras dimensões apontam para telas construídas, sem falar em fase pendente', () => {
+    expect(CLIENT_DIMENSIONS.map((d) => d.label)).toEqual([
       'Integrações', 'Auditorias', 'Ocorrências', 'Histórico de recuperação', 'Contratos', 'Documentos',
     ]);
-    expect(UNAVAILABLE_DIMENSIONS.every((d) => d.phase > 4 && d.reason !== '')).toBe(true);
+    const built = routes.flatMap((route) => (typeof route.path === 'string' ? [`/${route.path}`] : []));
+    for (const dimension of CLIENT_DIMENSIONS) {
+      expect(built).toContain(dimension.route);
+      expect(dimension.permission).toMatch(/\.read$/);
+      expect(dimension.note).not.toBe('');
+      expect(dimension.linkLabel).not.toBe('');
+      expect(`${dimension.note} ${dimension.caveat ?? ''}`).not.toMatch(/[Ff]ase \d/);
+    }
+  });
+
+  it('o atalho leva o recorte por cliente e os filtros próprios da dimensão', () => {
+    const integrations = CLIENT_DIMENSIONS[0];
+    expect(clientDimensionParams(integrations, 'c1')).toEqual({ client_id: 'c1' });
+    const recovery = CLIENT_DIMENSIONS.find((d) => d.label === 'Histórico de recuperação');
+    expect(clientDimensionParams(recovery!, 'c1')).toEqual({ client_id: 'c1', stage: 'recovered' });
+  });
+
+  it('cada destino aceita o recorte por cliente no filtro da própria tela', () => {
+    const defaults: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+      '/vazamento': FILTER_DEFAULTS,
+      '/contratos': CONTRACT_FILTER_DEFAULTS,
+      '/documentos': DOCUMENT_FILTER_DEFAULTS,
+    };
+    for (const dimension of CLIENT_DIMENSIONS) {
+      const filters = defaults[dimension.route];
+      if (!filters) {
+        continue;
+      }
+      expect(Object.keys(filters)).toContain('client_id');
+      for (const key of Object.keys(dimension.params)) {
+        expect(Object.keys(filters)).toContain(key);
+      }
+    }
   });
 
   it('ações: uma por situação diferente da atual, mais a exclusão', () => {

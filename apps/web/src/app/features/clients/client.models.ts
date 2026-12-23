@@ -1,6 +1,6 @@
 import { ApiProblem } from '../../core/api';
 import { AccentState, HxOption, isValidCnpj } from '../../ui';
-import { UnavailableDimension, charCount, directionLabel, optionalText } from './shared';
+import { charCount, directionLabel, optionalText } from './shared';
 
 /** Contratos de `services/api/internal/tenancy` (clients.go, overview.go, validate.go). */
 
@@ -358,19 +358,75 @@ export function movementTotalRows(totals: readonly MovementTotal[]): TotalRow[] 
   }));
 }
 
-/**
- * Dimensões que a Seção 15 da especificação lista e que ainda não têm dado nesta fase.
- * Aparecem como indisponíveis — nunca com contagem zero, que afirmaria um fato não apurado.
- */
-export const UNAVAILABLE_DIMENSIONS: readonly UnavailableDimension[] = [
-  { label: 'Integrações', phase: 5, reason: 'Conexões com bancos, gateways e adquirentes entram na Fase 5.' },
-  { label: 'Auditorias', phase: 7, reason: 'O motor de auditoria por evidências entra na Fase 7.' },
-  { label: 'Ocorrências', phase: 7, reason: 'Achados e contestações dependem do motor de auditoria (Fase 7).' },
+export interface ClientDimension {
+  readonly label: string;
+  readonly route: string;
+  readonly linkLabel: string;
+  readonly permission: string;
+  readonly params: Readonly<Record<string, string>>;
+  readonly note: string;
+  readonly caveat: string | null;
+}
+
+export const CLIENT_DIMENSIONS: readonly ClientDimension[] = [
+  {
+    label: 'Integrações',
+    route: '/integracoes',
+    linkLabel: 'Ver integrações',
+    permission: 'integrations.read',
+    params: {},
+    note: 'Conexões com bancos, gateways e adquirentes, com o estado de cada uma.',
+    caveat: null,
+  },
+  {
+    label: 'Auditorias',
+    route: '/auditorias',
+    linkLabel: 'Ver auditorias',
+    permission: 'audits.read',
+    params: {},
+    note: 'Auditorias do cliente, com estado, período e totais por moeda.',
+    caveat: null,
+  },
+  {
+    label: 'Ocorrências',
+    route: '/auditorias',
+    linkLabel: 'Ver ocorrências',
+    permission: 'audits.read',
+    params: {},
+    note: 'Achados e contestações ficam na tela de auditorias.',
+    caveat:
+      'A lista de achados é por auditoria: escolha uma auditoria na tela para vê-los. ' +
+      'As contestações já chegam recortadas por este cliente.',
+  },
   {
     label: 'Histórico de recuperação',
-    phase: 7,
-    reason: 'Valores recuperados dependem dos detectores de vazamento de receita (Fase 7).',
+    route: '/vazamento',
+    linkLabel: 'Ver recuperações',
+    permission: 'leakage.read',
+    params: { stage: 'recovered' },
+    note: 'Achados de vazamento no estágio "Recuperado", com o valor comprovadamente recebido.',
+    caveat: null,
   },
-  { label: 'Contratos', phase: 8, reason: 'Contratos, aditivos e cláusulas versionadas entram na Fase 8.' },
-  { label: 'Documentos', phase: 8, reason: 'A biblioteca documental com extração referenciada entra na Fase 8.' },
+  {
+    label: 'Contratos',
+    route: '/contratos',
+    linkLabel: 'Ver contratos',
+    permission: 'contracts.read',
+    params: {},
+    note: 'Contratos, aditivos e cláusulas versionadas do cliente.',
+    caveat: null,
+  },
+  {
+    label: 'Documentos',
+    route: '/documentos',
+    linkLabel: 'Ver documentos',
+    permission: 'documents.read',
+    params: {},
+    note: 'Biblioteca documental do cliente, com o texto extraído e as referências de cada extração.',
+    caveat: null,
+  },
 ];
+
+export function clientDimensionParams(dimension: ClientDimension, clientId: string): Record<string, string> {
+  return { client_id: clientId, ...dimension.params };
+}

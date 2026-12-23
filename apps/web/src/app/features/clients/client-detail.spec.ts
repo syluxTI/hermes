@@ -1,10 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { API_BASE_URL } from '../../core/api';
+import { AuthService } from '../../core/auth/auth.service';
 import { ClientDetail } from './client-detail';
 import { ClientOverview } from './client.models';
 
@@ -75,7 +77,7 @@ describe('ClientDetail · estados', () => {
     expect(await settle()).toContain('Padaria Aurora Ltda');
   });
 
-  it('cliente sem dados mostra estados vazios e dimensões futuras como indisponíveis', async () => {
+  it('cliente sem dados mostra estados vazios, sem inventar total', async () => {
     http.expectOne(OVERVIEW_URL).flush(overview());
     const text = await settle();
     expect(text).toContain('Nenhum contato');
@@ -83,11 +85,20 @@ describe('ClientDetail · estados', () => {
     expect(text).toContain('Nenhuma importação');
     expect(text).toContain('Nenhuma transação');
     expect(text).toContain('Nenhuma movimentação');
-    expect(text).toContain('indisponível não é zero');
-    expect(text).toContain('Fase 5');
-    expect(text).toContain('Fase 8');
     // Sem transações não existe total monetário na tela.
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('hx-money')).toHaveLength(0);
+  });
+
+  it('sem permissão, a dimensão aparece com o motivo verdadeiro e sem link morto', async () => {
+    http.expectOne(OVERVIEW_URL).flush(overview());
+    const text = await settle();
+    const list = (fixture.nativeElement as HTMLElement).querySelector('[data-test="dimensions"]');
+    expect(list?.querySelectorAll('li')).toHaveLength(6);
+    expect(list?.querySelectorAll('a')).toHaveLength(0);
+    expect(list?.textContent).toContain('Seu papel não tem a permissão audits.read.');
+    expect(text).not.toContain('indisponível não é zero');
+    expect(text).not.toContain('dependem de fases ainda não entregues');
+    expect(text).not.toMatch(/Fase \d/);
   });
 
   it('totais aparecem linha a linha, por moeda, sentido e situação, sem número único', async () => {
@@ -118,5 +129,81 @@ describe('ClientDetail · estados', () => {
     expect(text).not.toContain('1.010,50');
     expect(text).toContain('Pendente');
     expect(text).toContain('Liquidada');
+  });
+});
+
+describe('ClientDetail · outras dimensões', () => {
+  let fixture: ComponentFixture<ClientDetail>;
+  let http: HttpTestingController;
+
+  const PERMISSIONS = [
+    'clients.read',
+    'integrations.read',
+    'audits.read',
+    'leakage.read',
+    'contracts.read',
+    'documents.read',
+  ];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: AuthService,
+          useValue: {
+            principal: signal({ permissions: PERMISSIONS }),
+            can: (permission: string) => PERMISSIONS.includes(permission),
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ClientDetail);
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  async function settle(): Promise<HTMLElement> {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('cada dimensão vira atalho para a tela real, recortada por este cliente', async () => {
+    http.expectOne(OVERVIEW_URL).flush(overview());
+    const host = await settle();
+    const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('[data-test="dimensions"] a'));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/integracoes?client_id=c1',
+      '/auditorias?client_id=c1',
+      '/auditorias?client_id=c1',
+      '/vazamento?client_id=c1&stage=recovered',
+      '/contratos?client_id=c1',
+      '/documentos?client_id=c1',
+    ]);
+    expect(links.every((link) => link.tabIndex >= 0)).toBe(true);
+  });
+
+  it('o painel não exibe contagem nenhuma: nem número, nem zero, nem travessão', async () => {
+    http.expectOne(OVERVIEW_URL).flush(overview());
+    const host = await settle();
+    const panel = host.querySelector('[data-test="dimensions"]');
+    expect(panel?.textContent ?? '').not.toMatch(/[0-9—]/);
+    expect(panel?.querySelectorAll('.mono, .figure')).toHaveLength(0);
+  });
+
+  it('a dimensão cujo recorte por cliente é parcial diz o limite real', async () => {
+    http.expectOne(OVERVIEW_URL).flush(overview());
+    const host = await settle();
+    const occurrences = Array.from(host.querySelectorAll('[data-test="dimensions"] li')).find((li) =>
+      (li.textContent ?? '').includes('Ocorrências'),
+    );
+    expect(occurrences?.textContent).toContain('escolha uma auditoria');
+    expect(occurrences?.textContent).not.toContain('não entregue');
   });
 });

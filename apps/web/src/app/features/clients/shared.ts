@@ -90,13 +90,6 @@ export class FormState {
   }
 }
 
-/** Dimensão da visão do cliente que depende de uma fase ainda não entregue. */
-export interface UnavailableDimension {
-  readonly label: string;
-  readonly phase: number;
-  readonly reason: string;
-}
-
 export const DIRECTION_LABELS: Readonly<Record<string, string>> = {
   inflow: 'Entrada',
   outflow: 'Saída',

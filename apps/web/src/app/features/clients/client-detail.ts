@@ -37,12 +37,14 @@ import { CompanyForm } from '../companies/company-form';
 import { Company, companyStatusLabel, companyStatusState, taxRegimeLabel } from '../companies/company.models';
 import { ClientForm } from './client-form';
 import {
+  CLIENT_DIMENSIONS,
   CLIENT_STATUS_OPTIONS,
   Client,
+  ClientDimension,
   ClientOverview,
   RESTRICTED_SCOPE,
   TotalRow,
-  UNAVAILABLE_DIMENSIONS,
+  clientDimensionParams,
   clientStatusLabel,
   clientStatusState,
   ingestionStatusLabel,
@@ -242,17 +244,33 @@ export function statusConfirmMessage(client: Client, status: string): string {
         </hx-card>
       </hx-section>
 
-      <hx-section label="Dimensões ainda indisponíveis">
+      <hx-section label="Outras dimensões">
         <hx-card>
           <p class="micro">
-            A visão do cliente prevê estas dimensões, mas elas dependem de fases ainda não entregues.
-            Não há contagem a exibir: indisponível não é zero.
+            Estas dimensões têm tela própria e os atalhos abaixo as abrem já recortadas por este cliente.
+            Nenhuma contagem aparece aqui: o resumo do cliente não apura esses números, e um zero afirmaria
+            o que não foi apurado.
           </p>
-          <ul class="counts">
-            @for (item of unavailable; track item.label) {
+          <ul class="counts" data-test="dimensions">
+            @for (item of dimensions; track item.linkLabel) {
               <li>
-                <span>{{ item.label }} <span class="micro">{{ item.reason }}</span></span>
-                <span class="tag grid">Fase {{ item.phase }}</span>
+                <span class="dimension">
+                  <span>{{ item.label }}</span>
+                  <span class="micro">{{ item.note }}</span>
+                  @if (item.caveat; as caveat) {
+                    <span class="micro">{{ caveat }}</span>
+                  }
+                  @if (!can(item.permission)) {
+                    <span class="micro">Seu papel não tem a permissão {{ item.permission }}.</span>
+                  }
+                </span>
+                @if (can(item.permission)) {
+                  <a class="btn ghost compact" [routerLink]="item.route" [queryParams]="dimensionParams(item, o.client.id)">
+                    {{ item.linkLabel }}
+                  </a>
+                } @else {
+                  <span class="tag grid">sem permissão</span>
+                }
               </li>
             }
           </ul>
@@ -354,6 +372,17 @@ export function statusConfirmMessage(client: Client, status: string): string {
       grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     }
 
+    .dimension {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-1);
+      max-width: 62ch;
+    }
+
+    .dimension .micro {
+      line-height: 1.6;
+    }
+
     a.tag,
     li a {
       color: var(--fg-body);
@@ -374,7 +403,10 @@ export class ClientDetail {
   readonly id = input.required<string>();
 
   protected readonly canReadCompanies = this.auth.can('companies.read');
-  protected readonly unavailable = UNAVAILABLE_DIMENSIONS;
+  protected readonly dimensions = CLIENT_DIMENSIONS;
+  protected readonly can = (permission: string): boolean => this.auth.can(permission);
+  protected readonly dimensionParams = (dimension: ClientDimension, clientId: string): Record<string, string> =>
+    clientDimensionParams(dimension, clientId);
 
   protected readonly overview = apiResource({
     params: () => this.id(),
