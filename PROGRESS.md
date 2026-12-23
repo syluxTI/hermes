@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **`development` no ar e verificado** | Deploy executado e conferido de fora em 23/12; `readyz` **ready** na migração `0029`. **CI verde nos cinco jobs**, inclusive `-race`, ensaio de backup e vulnerabilidades. `staging` e `production` seguem sem serviços |
+| 10 — Produção | **`development` e `staging` no ar e verificados** | Ambos `ready` na migração `0029`, conferidos de fora em 23/12. **CI verde nos cinco jobs**, inclusive `-race`, ensaio de backup e vulnerabilidades. `production` segue sem serviços e exige aprovação e backup |
 
 ---
 
@@ -595,6 +595,35 @@ Era a lacuna declarada mais ampla: nenhuma tela das Fases 4 a 9 jamais havia sid
 | Console | **Zero erros** em toda a travessia |
 
 **Ressalva mantida:** a travessia usou papel `viewer`, de leitura. As escritas pela interface — criar, editar, importar, confirmar — continuam cobertas apenas por teste automatizado, não por navegador.
+
+### `staging` provisionado e no ar — 23/12/2026
+
+Segundo ambiente da Fase 10, criado com `railway environment new staging --duplicate development`: quatro serviços, volume de documentos anexado, banco e Redis religados às instâncias do próprio ambiente.
+
+**Três armadilhas encontradas, todas registradas em [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md):**
+
+| # | Armadilha | Consequência | Correção |
+|---|---|---|---|
+| 1 | **Duplicar ambiente copia os segredos da origem** | `staging` nasceu com a mesma `HERMES_JWT_SEED`, a mesma `HERMES_ENCRYPTION_KEY` e a mesma `HERMES_DB_APP_PASSWORD` do `development` — o que a tabela de variáveis do runbook proíbe | Os três rotacionados antes de qualquer dado entrar. Não há rotação de chave implementada: trocar depois perderia o que foi cifrado |
+| 2 | **O comando de migração no Custom Start Command derruba o serviço** | Ele **substitui o processo principal**: o contêiner roda a migração, imprime `nenhuma migração pendente` e **encerra**. O deployment fica `Completed` em vez de `Online` e o domínio responde 502. Aconteceu no `development` e o derrubou | Campo limpo, para o `ENTRYPOINT` da imagem assumir — é ele que prepara o volume e troca para o usuário não-root |
+| 3 | **A Railway executa o pré-deploy sem shell** | Sem `sh -c`, o `&&` e o `$HERMES_DB_APP_PASSWORD` não são interpretados: o segundo comando vira argumento ignorado do primeiro. O resultado é traiçoeiro — **as 29 migrações aplicam, o deploy parece ter dado certo, e a API segue sem subir** com `failed SASL auth`, porque a senha nunca foi definida | Comando envolvido em `sh -c '...'` |
+
+A armadilha 3 fechou um detalhe que já estava registrado: a migração `0001` cria `hermes_app` com **`NOLOGIN` e sem senha**, então migrar sozinho nunca destrava o primeiro boot — quem concede o acesso é o `set-app-password`.
+
+**Verificação de disponibilidade do `staging`, obtida de fora:**
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0029`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 6f54fc1ce518`, `env staging`, `schema_expected 0029` |
+| `GET /` do `hermes-web` | **200** |
+| `GET /api/v1/auth/me` pelo proxy | **401** |
+| `GET /metrics` sem token | **404** |
+
+O `development` foi reconferido depois da correção e segue **ready** na migração `0029`.
+
+O comando de pré-deploy ficou configurado nos dois ambientes, o que resolve o primeiro boot de qualquer ambiente novo e **elimina o passo manual de migração** nos deploys seguintes — inclusive em produção, quando chegar a hora.
 
 ### Escopo novo pedido pelo produto em 23/12/2026
 
