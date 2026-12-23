@@ -1,65 +1,165 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { App } from './app';
-import { HxCurtain } from './ui/curtain';
+import { AuthService } from './core/auth/auth.service';
+import { PLATFORM_MODULES } from './core/modules/modules.registry';
+import { NotificationsService } from './core/notifications/notifications.service';
 
-@Component({ selector: 'app-stub', template: '<p>destino</p>' })
-class Stub {}
+const SECTORS = ['operação', 'dados', 'inteligência', 'fundamentação', 'administração'];
 
-describe('App · cortina ligada ao router', () => {
+const ALL_PERMISSIONS = PLATFORM_MODULES.map((m) => m.permission).filter((p): p is string => p !== null);
+
+describe('App · barra horizontal de módulos', () => {
   let fixture: ComponentFixture<App>;
-  let router: Router;
 
-  function curtain(): HxCurtain {
-    const debug = fixture.debugElement.query((node) => node.name === 'hx-curtain');
-    return debug.componentInstance as HxCurtain;
-  }
-
-  beforeEach(async () => {
+  async function mount(permissions: readonly string[], url = '/visao-geral'): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([
-          { path: 'um', component: Stub },
-          { path: 'dois', component: Stub },
-        ]),
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: AuthService,
+          useValue: {
+            principal: signal({ permissions }),
+            isAuthenticated: signal(true),
+            logout: () => undefined,
+          },
+        },
+        {
+          provide: NotificationsService,
+          useValue: {
+            label: signal<string | null>(null),
+            start: () => undefined,
+            stop: () => undefined,
+            refresh: () => undefined,
+          },
+        },
       ],
     });
-    router = TestBed.inject(Router);
+    await TestBed.inject(Router).navigateByUrl(url);
     fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    TestBed.inject(HttpTestingController).verify();
+  }
+
+  const bar = (): HTMLElement => fixture.nativeElement.querySelector('nav.module-bar') as HTMLElement;
+  const items = (): HTMLElement[] => Array.from(bar().querySelectorAll<HTMLElement>('.module'));
+  const labels = (): string[] => items().map((el) => (el.textContent ?? '').trim());
+
+  it('mostra os 19 módulos do registro repartidos pelos cinco setores', async () => {
+    await mount(ALL_PERMISSIONS);
+
+    expect(items().length).toBe(19);
+    expect(items().length).toBe(PLATFORM_MODULES.length);
+
+    const sectors = Array.from(bar().querySelectorAll<HTMLElement>('.sector'));
+    expect(sectors.map((s) => (s.querySelector('.eyebrow')?.textContent ?? '').trim())).toEqual(SECTORS);
+    expect(sectors.reduce((total, s) => total + s.querySelectorAll('.module').length, 0)).toBe(19);
   });
 
-  it('monta a cortina com as cinco faixas, parada', () => {
-    expect(curtain().playing()).toBe(false);
-    expect(fixture.nativeElement.querySelectorAll('hx-curtain i').length).toBe(5);
+  it('rotula a nav e liga a lista de cada setor ao seu rótulo', async () => {
+    await mount(ALL_PERMISSIONS);
+
+    expect(bar().getAttribute('aria-label')).toBe('Módulos da plataforma');
+
+    for (const sector of Array.from(bar().querySelectorAll<HTMLElement>('.sector'))) {
+      const label = sector.querySelector<HTMLElement>('.eyebrow');
+      expect(label?.id).toBeTruthy();
+      expect(sector.querySelector('ul')?.getAttribute('aria-labelledby')).toBe(label?.id);
+    }
   });
 
-  it('toca a cortina quando a rota muda de caminho', async () => {
-    await router.navigateByUrl('/um');
-    await fixture.whenStable();
-    expect(curtain().playing()).toBe(true);
+  it('não transforma em link o módulo sem permissão e diz o motivo', async () => {
+    await mount([]);
 
-    curtain().playing.set(false);
-    await router.navigateByUrl('/dois');
-    await fixture.whenStable();
-    expect(curtain().playing()).toBe(true);
+    const locked = Array.from(bar().querySelectorAll<HTMLElement>('.module.locked'));
+    expect(locked.length).toBe(17);
+    for (const el of locked) {
+      expect(el.tagName).toBe('SPAN');
+      expect(el.querySelector('a')).toBeNull();
+      expect(el.textContent).toContain('Sem permissão');
+    }
+
+    const open = Array.from(bar().querySelectorAll<HTMLAnchorElement>('a.module')).map((a) =>
+      (a.textContent ?? '').trim(),
+    );
+    expect(open).toEqual(['Visão geral', 'Notificações']);
   });
 
-  it('não toca quando só a query string muda', async () => {
-    await router.navigateByUrl('/um');
-    await fixture.whenStable();
-    curtain().playing.set(false);
+  it('marca o módulo ativo com aria-current, inclusive quando a rota é subrota dele', async () => {
+    await mount(ALL_PERMISSIONS, '/transacoes');
 
-    await router.navigateByUrl('/um?q=pix');
+    const current = Array.from(bar().querySelectorAll<HTMLElement>('[aria-current="page"]'));
+    expect(current.length).toBe(1);
+    expect((current[0].textContent ?? '').trim()).toBe('Contas');
+    expect(current[0].classList.contains('active')).toBe(true);
+    expect(current[0].classList.contains('module')).toBe(true);
+  });
+
+  it('deixa as subrotas fora da navegação global', async () => {
+    await mount(ALL_PERMISSIONS, '/transacoes');
+
+    for (const absent of ['Transações', 'Movimentações', 'Extratos', 'Credenciais', 'Parâmetros']) {
+      expect(labels()).not.toContain(absent);
+    }
+  });
+
+  it('tira do cabeçalho os links de módulo, o botão Módulos e a gaveta', async () => {
+    await mount(ALL_PERMISSIONS);
+
+    const header = fixture.nativeElement.querySelector('header.shell-nav') as HTMLElement;
+    expect(header).not.toBeNull();
+    expect(header.querySelector('.module')).toBeNull();
+    expect(header.textContent).not.toContain('Módulos');
+    expect(header.querySelector('.brand')).not.toBeNull();
+    expect(header.querySelector('.bell')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('hx-drawer')).toBeNull();
+  });
+
+  it('preserva a pílula deslizante dentro da barra, atrás do módulo ativo', async () => {
+    await mount(ALL_PERMISSIONS, '/clientes');
+
+    expect(bar().querySelector('.pill')).toBeNull();
+
+    fixture.componentInstance.pill.set({ x: 128, w: 96 });
+    fixture.detectChanges();
+
+    const pill = bar().querySelector<HTMLElement>('.track > .pill');
+    expect(pill).not.toBeNull();
+    expect(pill?.style.transform).toBe('translateX(128px)');
+    expect(pill?.style.width).toBe('96px');
+  });
+
+  it('não monta a casca quando ninguém está autenticado', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: AuthService,
+          useValue: { principal: signal(null), isAuthenticated: signal(false), logout: () => undefined },
+        },
+        {
+          provide: NotificationsService,
+          useValue: {
+            label: signal<string | null>(null),
+            start: () => undefined,
+            stop: () => undefined,
+            refresh: () => undefined,
+          },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect(curtain().playing()).toBe(false);
+
+    expect(fixture.nativeElement.querySelector('nav.module-bar')).toBeNull();
+    expect(fixture.nativeElement.querySelector('header.shell-nav')).toBeNull();
   });
 });

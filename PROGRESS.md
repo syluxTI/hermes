@@ -187,7 +187,7 @@ A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.
 
 | Pendência | Observação |
 |---|---|
-| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo` |
+| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo`. **Removida em 23/12/2026 a pedido do produto**: `HxCurtain`, `MotionService.curtain`, `MotionService.enterPage` e `--z-curtain` saíram do projeto |
 | ~~Login e clientes nos componentes novos~~ | **Resolvida em 23/12/2026**: clientes já estava migrado desde o `big-update`; o login passou a `hx-card` + `hx-stepper` + `hx-field` + `hx-copy` + `hx-error`, com o tratamento de `:-webkit-autofill` travado por teste |
 | ~~Cursor custom de 34–52px~~ | **Resolvida em 23/12/2026**: a geometria virou `CURSOR_GEOMETRY` publicada como variáveis CSS, com teste conferindo as faixas do PDF §6.3 e o desligamento sob `hover: none` e `prefers-reduced-motion` |
 

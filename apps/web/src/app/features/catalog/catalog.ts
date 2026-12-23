@@ -1,4 +1,4 @@
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 
 import { ThemeService } from '../../core/theme/theme.service';
 import { CatalogCharts } from './sections/catalog-charts';
@@ -8,7 +8,6 @@ import {
   HxCard,
   HxColumn,
   HxConfirm,
-  HxCurtain,
   HxDataTable,
   HxDiff,
   HxDropzone,
@@ -44,7 +43,6 @@ interface DemoRow {
     HxPageHeader,
     HxSection,
     HxCard,
-    HxCurtain,
     HxEmpty,
     HxError,
     HxSkeleton,
@@ -105,12 +103,6 @@ export class Catalog {
   ];
 
   readonly rowKey = (row: DemoRow): string => row.id;
-
-  private readonly curtain = viewChild<HxCurtain>('curtain');
-
-  playCurtain(): void {
-    this.curtain()?.play();
-  }
 
   toggleTheme(): void {
     this.themes.toggle();

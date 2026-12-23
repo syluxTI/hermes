@@ -13,29 +13,22 @@ import { filter } from 'rxjs';
 
 import { AuthService } from './core/auth/auth.service';
 import { MotionService } from './core/motion/motion.service';
-import {
-  ModuleSubview,
-  PLATFORM_MODULES,
-  PlatformModule,
-  isModuleActive,
-  moduleForUrl,
-} from './core/modules/modules.registry';
+import { PLATFORM_MODULES, PlatformModule, isModuleActive } from './core/modules/modules.registry';
 import { NotificationsService } from './core/notifications/notifications.service';
 import { ThemeService } from './core/theme/theme.service';
 // Importações diretas, não pelo barril `./ui`: o shell está no bundle inicial e o barril
 // arrastaria a biblioteca inteira (gráficos, formulários) para fora do lazy loading.
-import { HxCurtain } from './ui/curtain';
 import { HxCursor } from './ui/cursor';
 import { HxGrain, HxVignette } from './ui/overlays';
-import { HxDrawer } from './ui/surfaces';
 import { HxToastHost } from './ui/toast';
 
-function pathOf(url: string): string {
-  return url.split(/[?#]/)[0];
+export interface ModuleSector {
+  readonly name: string;
+  readonly modules: readonly PlatformModule[];
 }
 
 @Component({
-  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxDrawer, HxToastHost, HxCursor, HxCurtain],
+  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxToastHost, HxCursor],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -48,29 +41,15 @@ export class App {
   private readonly notifications = inject(NotificationsService);
 
   private readonly linkRow = viewChild<ElementRef<HTMLElement>>('linkRow');
-  private readonly page = viewChild<ElementRef<HTMLElement>>('page');
-  private readonly curtain = viewChild<HxCurtain>('curtain');
 
   readonly principal = this.auth.principal;
   readonly isAuthenticated = this.auth.isAuthenticated;
   readonly theme = this.themes.theme;
-  readonly drawerOpen = signal(false);
   readonly pill = signal<{ x: number; w: number } | null>(null);
   readonly url = signal(this.router.url);
   readonly unreadLabel = this.notifications.label;
 
-  /** Módulos primários visíveis para o usuário: os links da pílula. */
-  readonly navModules = computed(() => PLATFORM_MODULES.filter((m) => m.primary && m.route !== null && this.canSee(m)));
-
-  readonly activeModule = computed(() => moduleForUrl(this.url()));
-
-  /** O acesso "Módulos" assume o estado ativo quando a rota é de um módulo fora da pílula. */
-  readonly moreActive = computed(() => {
-    const active = this.activeModule();
-    return active !== null && !this.navModules().some((m) => m.key === active.key);
-  });
-
-  readonly groupedModules = computed(() => {
+  readonly sectors = computed<readonly ModuleSector[]>(() => {
     const groups = new Map<string, PlatformModule[]>();
     for (const module of PLATFORM_MODULES) {
       const list = groups.get(module.group) ?? [];
@@ -86,19 +65,11 @@ export class App {
   });
 
   constructor() {
-    let lastPath = pathOf(this.router.url);
-
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((event) => {
       this.url.set(event.urlAfterRedirects);
-      this.drawerOpen.set(false);
       this.schedulePill();
       if (this.isAuthenticated()) {
         this.notifications.refresh();
-      }
-      const path = pathOf(event.urlAfterRedirects);
-      if (path !== lastPath) {
-        lastPath = path;
-        this.enterPage();
       }
     });
 
@@ -111,7 +82,7 @@ export class App {
     });
 
     effect(() => {
-      this.navModules();
+      this.sectors();
       this.principal();
       this.schedulePill();
     });
@@ -130,10 +101,6 @@ export class App {
     this.auth.logout();
   }
 
-  openDrawer(): void {
-    this.drawerOpen.set(true);
-  }
-
   isAvailable(module: PlatformModule): boolean {
     return module.route !== null;
   }
@@ -149,28 +116,18 @@ export class App {
     return isModuleActive(module, this.url());
   }
 
-  /** Subvisões além da rota principal, para o drawer. */
-  extraViews(module: PlatformModule): readonly ModuleSubview[] {
-    return (module.subviews ?? []).filter((view) => view.route !== module.route);
-  }
-
-  isViewActive(view: ModuleSubview): boolean {
-    const path = pathOf(this.url());
-    return path === view.route || path.startsWith(`${view.route}/`);
+  lockLabel(module: PlatformModule): string | null {
+    if (!this.isAvailable(module)) {
+      return `Fase ${module.phase}`;
+    }
+    if (!this.canSee(module)) {
+      return 'Sem permissão';
+    }
+    return null;
   }
 
   onLinkHover(event: Event): void {
     this.motion.nudge(event.target as Element);
-  }
-
-  private enterPage(): void {
-    this.curtain()?.play();
-    requestAnimationFrame(() => {
-      const host = this.page()?.nativeElement;
-      if (host) {
-        this.motion.enterPage(host);
-      }
-    });
   }
 
   private schedulePill(): void {
@@ -186,16 +143,23 @@ export class App {
       this.pill.set(null);
       return;
     }
-    const candidates = Array.from(row.querySelectorAll<HTMLElement>('.active'));
-    let target = candidates.find((el) => el.offsetWidth > 0) ?? null;
-    // Em tela estreita os links somem: o estado ativo migra para o acesso "Módulos".
-    if (!target && candidates.length > 0) {
-      target = row.querySelector<HTMLElement>('.more');
-    }
+    const target = row.querySelector<HTMLElement>('.module.active');
     if (!target || target.offsetWidth === 0) {
       this.pill.set(null);
       return;
     }
     this.pill.set({ x: target.offsetLeft, w: target.offsetWidth });
+    this.revealActive(target);
+  }
+
+  private revealActive(target: HTMLElement): void {
+    if (typeof target.scrollIntoView !== 'function') {
+      return;
+    }
+    target.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: this.motion.reduced ? 'auto' : 'smooth',
+    });
   }
 }

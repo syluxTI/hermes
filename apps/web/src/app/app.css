@@ -1,12 +1,17 @@
-.shell-nav {
+.shell-head {
   position: sticky;
-  top: 22px;
+  top: 0;
   z-index: var(--z-nav);
-  margin: 22px var(--gutter) 0;
+  padding-top: 22px;
+}
+
+.shell-nav {
+  margin: 0 var(--gutter);
   padding: 7px 7px 7px 20px;
   border-radius: var(--r-pill);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 20px;
   background: var(--glass);
   border: 1px solid var(--line);
@@ -33,12 +38,38 @@
   mask: url('/brand/hermes-mark.svg') center / contain no-repeat;
 }
 
-.links {
+.module-bar {
+  margin: 10px var(--gutter) 0;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+}
+
+.module-bar::-webkit-scrollbar {
+  height: 4px;
+}
+
+.module-bar::-webkit-scrollbar-thumb {
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+.track {
   position: relative;
   display: flex;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  min-width: 100%;
 }
 
 .pill {
@@ -52,42 +83,53 @@
   pointer-events: none;
 }
 
-.links a,
-.links .more {
+.sector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.sector + .sector {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.sector > .eyebrow {
+  flex: none;
+  letter-spacing: 0.2em;
+}
+
+.sector ul {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module {
   position: relative;
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
   border-radius: var(--r-pill);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0;
+  font-size: 12.5px;
   color: var(--fg-body);
   text-decoration: none;
   white-space: nowrap;
   transition: color var(--d-color) var(--ease);
 }
 
-.links .more {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  min-width: 0;
-}
-
-.links .more .where {
-  display: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.links .more .where.always {
-  display: inline;
-}
-
-.links a:hover,
-.links .more:hover,
-.links .active {
+a.module:hover,
+.module.active {
   color: var(--fg);
+}
+
+.module.locked {
+  color: var(--fg-label);
 }
 
 .actions {
@@ -152,13 +194,20 @@
   transform: none;
 }
 
-@media (max-width: 1080px) {
-  .links a {
-    display: none;
+@media (max-width: 720px) {
+  .module-bar {
+    margin-left: 12px;
+    margin-right: 12px;
+    padding: 6px 10px;
   }
 
-  .links .more .where {
-    display: inline;
+  .track {
+    gap: 10px;
+  }
+
+  .module {
+    padding: 7px 11px;
+    font-size: 12px;
   }
 }
 
@@ -168,9 +217,7 @@
     padding-left: 14px;
   }
 
-  .brand .eyebrow,
-  .links .more .where,
-  .links .more .where.always {
+  .brand .eyebrow {
     display: none;
   }
 }
@@ -179,7 +226,7 @@
   position: relative;
   outline: none;
   z-index: 1;
-  padding: clamp(40px, 7vw, 80px) var(--gutter) 0;
+  padding: clamp(32px, 6vw, 68px) var(--gutter) 0;
   max-width: 1280px;
   margin: 0 auto;
 }
@@ -189,63 +236,4 @@
   color: var(--fg-label);
   letter-spacing: 0.1em;
   text-align: center;
-}
-
-.group {
-  margin-bottom: var(--s-6);
-}
-
-.group ul {
-  list-style: none;
-  margin: var(--s-3) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.group li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: 9px 12px;
-  border-radius: var(--r-grid);
-  font-size: 13.5px;
-  transition: background var(--d-color) var(--ease);
-}
-
-.group li:not(.locked):hover {
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
-}
-
-.group li a {
-  text-decoration: none;
-  color: var(--fg);
-  flex: 1;
-}
-
-.group li.locked {
-  color: var(--fg-label);
-}
-
-.group li.locked span:first-child {
-  flex: 1;
-}
-
-.group li.current a {
-  font-weight: 600;
-}
-
-.group li.sub {
-  padding-left: 28px;
-  font-size: 13px;
-}
-
-.group li.sub a {
-  color: var(--fg-body);
-}
-
-.group li.sub.current a {
-  color: var(--fg);
 }
