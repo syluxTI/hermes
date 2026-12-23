@@ -232,8 +232,13 @@ func InstrumentRoutines(reg *Registry, routines ...housekeeping.Routine) []house
 		}}
 	}
 	reg.Register("housekeeping", func(context.Context) ([]Sample, error) {
-		samples := make([]Sample, 0, len(routines))
+		samples := make([]Sample, 0, 2*len(routines))
 		for i, routine := range routines {
+			samples = append(samples, Sample{
+				Name:   "hermes_housekeeping_interval_seconds",
+				Help:   "Intervalo configurado de cada rotina periódica, em segundos (base do alerta de rotina parada).",
+				Labels: []Label{{"routine", routine.Name}}, Value: routine.Interval.Seconds(),
+			})
 			if at := lastSuccess[i].Load(); at > 0 {
 				samples = append(samples, Sample{
 					Name:   "hermes_housekeeping_last_success_timestamp_seconds",

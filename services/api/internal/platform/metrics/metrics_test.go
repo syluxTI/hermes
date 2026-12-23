@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -285,7 +286,8 @@ func TestInstrumentRoutinesCountsRunsFailuresAndLastSuccess(t *testing.T) {
 	mustContain(t, body,
 		`hermes_housekeeping_runs_total{routine="rotina de teste",result="sucesso"} 1`,
 		`hermes_housekeeping_runs_total{routine="rotina de teste",result="falha"} 1`,
-		`hermes_housekeeping_changed_total{routine="rotina de teste"} 3`)
+		`hermes_housekeeping_changed_total{routine="rotina de teste"} 3`,
+		`hermes_housekeeping_interval_seconds{routine="rotina de teste"} 3600`)
 	if !strings.Contains(body, `hermes_housekeeping_last_success_timestamp_seconds{routine="rotina de teste"} `) {
 		t.Errorf("instante do último sucesso ausente:\n%s", body)
 	}
@@ -366,6 +368,62 @@ func TestTasksPoolAndSchemaCollectorsAgainstDatabase(t *testing.T) {
 	for _, line := range strings.Split(body, "\n") {
 		if !strings.HasPrefix(line, "#") && strings.Contains(line, "client") {
 			t.Errorf("nenhuma métrica pode ter rótulo ou nome por cliente: %s", line)
+		}
+	}
+}
+
+// Página completa, como a API e o worker a servem, contra o banco real. Com HERMES_METRICS_DUMP
+// definido grava a página nesse arquivo, para conferência externa com `promtool check metrics`.
+func TestFullPageAgainstDatabase(t *testing.T) {
+	app := dbtest.App(t)
+	gin.SetMode(gin.TestMode)
+	reg := NewRegistry()
+	RegisterProcess(reg, "hermes-api", "teste")
+	RegisterPool(reg, app.Pool())
+	RegisterSchema(reg, app, "")
+	RegisterTasks(reg, app, []string{"ingestion", "reports"}, time.Second)
+	JobObserver(reg)("ingestion", "ingestion.parse", OutcomeSuccess, time.Second)
+	routines := InstrumentRoutines(reg, housekeeping.Routine{Name: "expiração de relatórios", Interval: time.Hour,
+		Run: func(context.Context) (int, error) { return 0, nil }})
+	if _, err := routines[0].Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	router := gin.New()
+	router.Use(Middleware(reg))
+	router.GET("/metrics", gin.WrapH(reg.Handler(testToken)))
+	router.GET("/healthz", func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/metrics pelo roteador: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	assertExposition(t, body)
+	for _, family := range []string{
+		"hermes_build_info", "hermes_http_requests_total", "hermes_http_request_duration_seconds_bucket",
+		"hermes_http_requests_in_flight", "hermes_tasks", "hermes_tasks_oldest_queued_age_seconds",
+		"hermes_tasks_running_expired", "hermes_db_pool_connections", "hermes_db_pool_max_connections",
+		"hermes_jobs_total", "hermes_job_duration_seconds_bucket", "hermes_schema_info",
+		"hermes_housekeeping_runs_total", "hermes_housekeeping_last_success_timestamp_seconds",
+		"hermes_metrics_collector_up",
+	} {
+		if !strings.Contains(body, "\n"+family) {
+			t.Errorf("família ausente da página: %s", family)
+		}
+	}
+	unauth := httptest.NewRecorder()
+	router.ServeHTTP(unauth, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if unauth.Code != http.StatusUnauthorized {
+		t.Errorf("/metrics sem token pelo roteador: %d", unauth.Code)
+	}
+	if path := os.Getenv("HERMES_METRICS_DUMP"); path != "" {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatalf("gravação da página: %v", err)
 		}
 	}
 }

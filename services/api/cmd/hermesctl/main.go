@@ -142,7 +142,7 @@ func runMigrate(ctx context.Context, args []string) error {
 			state := "pendente"
 			if checksum, ok := applied[m.Version]; ok {
 				state = "aplicada"
-				if checksum != m.Checksum && checksum != m.RawChecksum {
+				if !m.Matches(checksum) {
 					state = "ALTERADA APOS APLICADA"
 				}
 			}

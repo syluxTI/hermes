@@ -18,8 +18,8 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 6 — Conciliação | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
-| 9 — Inteligência artificial | Não iniciada | — |
-| 10 — Produção | Não iniciada | — |
+| 9 — Inteligência artificial | **Implementada, sem validação com o provedor e sem revisão final** | Ver seção de 22/12/2026 |
+| 10 — Produção | **Parcial — sem deploy** | Ver seção de 22/12/2026 |
 
 ---
 
@@ -346,6 +346,34 @@ Corrigido na integração: a migração 0024 congela no banco os achados e o val
 Não feito: tipo de relatório de achados para exportação; upload de evidência pela tela (os alvos são identificadores digitados); edição do conjunto de achados de uma contestação pela tela; os handlers de auditoria e vazamento não têm teste HTTP próprio (são exercitados pelo teste de contestações); fila e worker reais não exercitados; nenhuma tela vista em navegador.
 
 Observação operacional: rodadas seguidas da suíte acumulam tuplas mortas no banco local e deixam o teste de volume da importação lento a ponto de falhar; `VACUUM (ANALYZE)` resolve (20 mil linhas voltaram a 2,5 s de validação e 9,9 s de promoção).
+
+---
+
+## Fases 9 e 10 · estado em 22/12/2026
+
+Após a integração de tudo: 38 pacotes Go passando contra o PostgreSQL real (sem `-race`); 1.038 testes de frontend em 52 arquivos; build sem avisos (454 kB iniciais); imagens Docker da API, do worker e do frontend construídas localmente. Migrações 0025–0027 aplicadas.
+
+### Fase 9 — Inteligência artificial
+
+**Nada foi validado contra a API real do provedor**: não há chave configurada; o cliente da Messages API foi testado só contra um emulador local. Sem chave, as rotas respondem "indisponível" e nenhuma resposta é simulada.
+
+O agente desta fase foi interrompido por limite de uso **antes de entregar o relatório final**. O código foi integrado (`internal/ai`, tela `/assistente`, migrações `0025_ai` e `0026_ai_role`, fila `ai` na API e no worker) e a suíte passa — inclusive um teste por regra, BR-100 a BR-106 —, mas a lista de decisões, lacunas e pendências do agente não existe, e o código não passou por revisão independente. Tratar como implementado e não revisado. `.down.sql` das migrações 0025–0027 nunca foi executado.
+
+### Fase 10 — Produção
+
+| Critério de aceite | Estado |
+|---|---|
+| CI verde em todas as suítes | **Não atendido** — workflow reescrito e cada comando rodado localmente, mas nunca executou no GitHub; `-race` nunca rodou |
+| Restauração de backup testada e documentada | Atendido localmente (três ensaios; `docs/runbooks/backup-restore.md`); não testado na Railway |
+| `/readyz` verde nos três ambientes | **Não atendido** — verde só local |
+| Nenhum segredo em build de frontend | Atendido (varredura de 77 arquivos do build de produção) |
+| Deploy com verificação real | **Não houve deploy** — roteiro em `docs/runbooks/deploy.md` |
+
+Entregue: matriz de testes da Seção 24 (`docs/testing/matriz-secao-24.md`); testes de segurança por catálogo de rotas (toda rota privada exige autenticação e permissão) e de RLS em 51 tabelas; teste de integridade financeira de ponta a ponta; cinco índices medidos (`docs/performance/indices.md`); `/metrics` protegido por token, `/readyz` do worker e 16 regras de alerta; scripts de backup e restauração; runbooks de operação, incidentes, deploy, monitoramento e go-live.
+
+Defeitos corrigidos nesta fase: banco local não restaurável por órfãos deixados pelos testes; checksum de migração dependente do final de linha; API sem `Content-Security-Policy` e `Strict-Transport-Security`; rotas públicas de autenticação sem teto de corpo; CORS aceitando curinga com credenciais; paginação do razão relendo o índice inteiro; `package-lock.json` que não instalava em Linux (regenerado em contêiner Linux).
+
+Bloqueios que dependem de decisão: API e worker precisam do mesmo diretório de armazenamento e um volume da Railway monta em um serviço só; **não existe rotação da chave de criptografia** (trocar a chave perde segredos de MFA, credenciais de integração e números de conta cifrados); não há backup agendado nem dos documentos do volume remoto; a Railway usa PostgreSQL 18 e o ambiente local e o CI usam 17; dependências Go desatualizadas sem varredura de vulnerabilidades executada.
 
 ---
 

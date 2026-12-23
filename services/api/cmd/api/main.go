@@ -15,7 +15,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/sylux/hermes/services/api/internal/accounts"
+	"github.com/sylux/hermes/services/api/internal/ai"
 	"github.com/sylux/hermes/services/api/internal/audits"
+	auditengine "github.com/sylux/hermes/services/api/internal/audits/engine"
 	"github.com/sylux/hermes/services/api/internal/contracts"
 	"github.com/sylux/hermes/services/api/internal/dashboard"
 	"github.com/sylux/hermes/services/api/internal/disputes"
@@ -35,6 +37,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
 	"github.com/sylux/hermes/services/api/internal/platform/logx"
+	"github.com/sylux/hermes/services/api/internal/platform/metrics"
 	"github.com/sylux/hermes/services/api/internal/platform/migrate"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
 	"github.com/sylux/hermes/services/api/internal/platform/storage"
@@ -148,11 +151,23 @@ func main() {
 	leakageService := leakage.NewService(database, settings, queue)
 	disputesService := disputes.NewService(database)
 
+	// Sem chave configurada o provedor é nulo: as rotas de IA respondem "indisponível" e nada é enviado.
+	aiService := ai.NewService(database, settings, queue, ai.NewAnthropic(ai.AnthropicOptions{APIKey: cfg.AIAPIKey}),
+		ai.Options{Model: cfg.AIModel, Documents: documentService, Reconciliation: reconciliationService})
+	allQueues := []string{reports.QueueName, ingestion.QueueName, documents.QueueName, reconciliation.QueueName,
+		integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName}
+	metricsRegistry := metrics.NewRegistry()
+	metrics.RegisterProcess(metricsRegistry, "hermes-api", buildVersion)
+	metrics.RegisterPool(metricsRegistry, database.Pool())
+	metrics.RegisterSchema(metricsRegistry, database, expectedVersion)
+	metrics.RegisterTasks(metricsRegistry, database, allQueues, 15*time.Second)
+
 	workerDone := make(chan struct{})
 	if cfg.WorkerInline {
 		runner := jobs.NewRunner(queue, jobs.RunnerOptions{
-			Queues:      []string{reports.QueueName, ingestion.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName},
+			Queues:      allQueues,
 			Concurrency: cfg.WorkerConcurrency,
+			Observer:    metrics.JobObserver(metricsRegistry),
 		})
 		runner.Handle(reports.TaskType, func(ctx context.Context, job jobs.Job) error {
 			return reportService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
@@ -160,6 +175,9 @@ func main() {
 		ingestionService.RegisterJobs(runner)
 		documentService.RegisterJobs(runner)
 		integrationsService.RegisterJobs(runner)
+		runner.Handle(ai.TaskType, func(ctx context.Context, job jobs.Job) error {
+			return aiService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
+		})
 		runner.Handle(audits.TaskType, func(ctx context.Context, job jobs.Job) error {
 			return auditsService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
 		})
@@ -174,18 +192,19 @@ func main() {
 		housekeepingDone := make(chan struct{})
 		go func() {
 			defer close(housekeepingDone)
-			housekeeping.Run(ctx, logger,
+			housekeeping.Run(ctx, logger, metrics.InstrumentRoutines(metricsRegistry,
 				housekeeping.Routine{Name: "expiração de relatórios", Interval: time.Hour, Run: reportService.ExpireDue},
 				housekeeping.Routine{Name: "reconciliação de ingestões presas", Interval: time.Minute, Run: ingestionService.ReconcileStuck},
 				housekeeping.Routine{Name: "encerramento de auditorias presas", Interval: time.Minute, Run: auditsService.ReconcileStuck},
 				housekeeping.Routine{Name: "encerramento de detecções de vazamento presas", Interval: time.Minute, Run: leakageService.ReconcileStuck},
+				housekeeping.Routine{Name: "encerramento de análises de IA presas", Interval: time.Minute, Run: aiService.ReconcileStuck},
 				housekeeping.Routine{Name: "reconciliação de integrações presas", Interval: time.Minute, Run: integrationsService.ReconcileStuck},
 				housekeeping.Routine{Name: "agendamento de sincronizações", Interval: time.Minute, Run: integrationsService.ScheduleDue},
 				housekeeping.Routine{Name: "encerramento de execuções de conciliação presas", Interval: time.Minute, Run: reconciliationService.ReconcileStuck},
 				housekeeping.Routine{Name: "reconciliação de leituras de documento presas", Interval: time.Minute, Run: documentService.ReconcileStuck},
 				housekeeping.Routine{Name: "expurgo de retenção de documentos", Interval: 24 * time.Hour, Run: documentService.PurgeExpired},
 				housekeeping.Routine{Name: "expiração de regras tributárias", Interval: time.Hour, Run: taxService.DetectExpired},
-				housekeeping.Routine{Name: "reconciliação de relatórios presos", Interval: time.Minute, Run: reportService.ReconcileStuck})
+				housekeeping.Routine{Name: "reconciliação de relatórios presos", Interval: time.Minute, Run: reportService.ReconcileStuck})...)
 		}()
 		go func() {
 			defer close(workerDone)
@@ -207,6 +226,7 @@ func main() {
 		logger.Error("proxies confiáveis inválidos", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	router.Use(metrics.Middleware(metricsRegistry))
 	router.Use(httpx.RequestIDMiddleware(), httpx.Recovery(logger), httpx.Logger(logger), httpx.SecurityHeaders())
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSOrigins,
@@ -216,6 +236,9 @@ func main() {
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+	// Teto global de corpo: 1 MiB para JSON; envio de arquivos tem o teto do upload.
+	const maxJSONBody = 1 << 20
+	router.Use(httpx.BodyLimit(maxJSONBody, int64(ingestion.MaxUploadFiles)*cfg.StorageMaxSize+1<<20))
 
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -247,14 +270,16 @@ func main() {
 		c.JSON(status, gin.H{"status": map[bool]string{true: "ready", false: "not_ready"}[status == http.StatusOK], "checks": checks})
 	})
 
+	router.GET("/metrics", gin.WrapH(metricsRegistry.Handler(cfg.MetricsToken)))
+
 	router.GET("/version", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"service":         "hermes-api",
 			"build":           buildVersion,
 			"env":             cfg.Env,
 			"schema_expected": expectedVersion,
-			"engine_version":  "0.0.0",
-			"ruleset_version": "0.0.0",
+			"engine_version":  auditengine.Version,
+			"ruleset_version": auditengine.RulesetVersion,
 		})
 	})
 
@@ -280,6 +305,7 @@ func main() {
 	audits.NewHandler(auditsService).Register(private)
 	disputes.NewHandler(disputesService).Register(private)
 	leakage.NewHandler(leakageService).Register(private)
+	ai.NewHandler(aiService).Register(private)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,

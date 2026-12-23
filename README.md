@@ -132,6 +132,26 @@ Railway, projeto `hermes`, ambiente `development`:
 
 Operação, variáveis e migrações em [docs/runbooks/railway.md](docs/runbooks/railway.md).
 
+## Operação e produção
+
+Documentação operacional escrita na Fase 10. Nenhum deploy foi feito nessa fase; o que não foi verificado em ambiente remoto está marcado como tal em cada documento.
+
+| Documento | Conteúdo |
+|---|---|
+| [docs/runbooks/operacao.md](docs/runbooks/operacao.md) | Subir API e worker, migrações, rotação de segredos (e a lacuna da chave de criptografia) |
+| [docs/runbooks/incidentes.md](docs/runbooks/incidentes.md) | Fila parada, `dead_letter`, importação presa, integração em erro, OCR, banco cheio, restauração |
+| [docs/runbooks/deploy.md](docs/runbooks/deploy.md) | Roteiro de deploy na Railway com verificação real de disponibilidade e rollback |
+| [docs/runbooks/backup-restore.md](docs/runbooks/backup-restore.md) | Scripts de backup, ensaios de restauração executados, RPO/RTO observados |
+| [docs/runbooks/monitoramento.md](docs/runbooks/monitoramento.md) | `/metrics`, `/readyz` do worker, alertas e as linhas de ligação pendentes |
+| [docs/runbooks/go-live.md](docs/runbooks/go-live.md) | Checklist de entrada em produção com o estado real de cada critério |
+| [docs/testing/matriz-secao-24.md](docs/testing/matriz-secao-24.md) | Cada teste exigido pela Seção 24 e o teste que o comprova |
+| [docs/performance/indices.md](docs/performance/indices.md) | Medições das consultas quentes e os índices da migração `0027` |
+
+```bash
+infra/backup/restore-test.sh                                   # backup → restauração em banco novo → verificação → remoção
+infra/ci/scan-frontend-secrets.sh <dir do dist> --env-file .env   # nenhum segredo no build do frontend
+```
+
 ---
 
 © 2026 Sylux Technologies

@@ -304,8 +304,9 @@ func (r *Repository) ListMovements(ctx context.Context, scope db.Scope, filter M
 	where, args := filter.where()
 	if cur != nil {
 		args = append(args, cur.Value, *cur.Seq, cur.ID)
-		where += fmt.Sprintf(" AND (m.occurred_at, COALESCE(m.source_sequence, 0), m.id) < ($%d::timestamptz, $%d::bigint, $%d::uuid)",
-			len(args)-2, len(args)-1, len(args))
+		// A primeira condição é redundante com a comparação de linha e existe só pelo plano (ver ListTransactions).
+		where += fmt.Sprintf(" AND m.occurred_at <= $%d::timestamptz AND (m.occurred_at, COALESCE(m.source_sequence, 0), m.id) < ($%d::timestamptz, $%d::bigint, $%d::uuid)",
+			len(args)-2, len(args)-2, len(args)-1, len(args))
 	}
 	args = append(args, limit+1)
 	query := `SELECT ` + movementColumns + ` FROM ` + movementFrom + ` WHERE ` + where +

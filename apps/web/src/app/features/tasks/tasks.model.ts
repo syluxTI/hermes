@@ -59,6 +59,7 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   'reconciliation.run': 'Execução de conciliação',
   'audits.run': 'Execução de auditoria',
   'leakage.detect': 'Detecção de vazamento',
+  'ai.analyze': 'Análise de IA',
 };
 
 const QUEUE_LABELS: Readonly<Record<string, string>> = {
@@ -68,6 +69,7 @@ const QUEUE_LABELS: Readonly<Record<string, string>> = {
   reconciliation: 'Conciliação',
   audits: 'Auditoria',
   leakage: 'Vazamento',
+  ai: 'Assistente (IA)',
 };
 
 export const KNOWN_TASK_TYPES: readonly string[] = Object.keys(TYPE_LABELS);

@@ -1,0 +1,162 @@
+# Regras de alerta do Hermes (formato Prometheus). Cada alerta tem o procedimento correspondente em
+# docs/runbooks/incidentes.md, na seção indicada em `runbook`.
+#
+# As métricas vêm de /metrics da API (job "hermes-api") e do worker (job "hermes-worker"); ver
+# infra/monitoring/prometheus.example.yml. Nenhuma métrica tem rótulo por cliente.
+# Os limites são pontos de partida: ainda não há histórico de produção para calibrá-los.
+groups:
+  - name: hermes-disponibilidade
+    rules:
+      - alert: HermesApiFora
+        expr: up{job="hermes-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A API do Hermes não responde à coleta de métricas"
+          runbook: "docs/runbooks/incidentes.md#api-fora-do-ar"
+
+      - alert: HermesWorkerFora
+        expr: up{job="hermes-worker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "O worker do Hermes não responde: importações, conciliações e relatórios não andam"
+          runbook: "docs/runbooks/incidentes.md#fila-parada"
+
+      - alert: HermesReiniciando
+        expr: changes(hermes_process_start_time_seconds[30m]) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} reiniciou mais de duas vezes em 30 minutos"
+          runbook: "docs/runbooks/incidentes.md#api-fora-do-ar"
+
+      - alert: HermesEsquemaDivergente
+        expr: hermes_schema_up_to_date == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }}: a migração aplicada no banco difere da esperada pelo binário (/readyz reprova)"
+          runbook: "docs/runbooks/deploy.md#migrações"
+
+      - alert: HermesColetorDeMetricasFalhando
+        expr: hermes_metrics_collector_up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: o coletor {{ $labels.collector }} falha; as medidas dele estão ausentes, não zeradas"
+          runbook: "docs/runbooks/incidentes.md#banco-indisponível-ou-cheio"
+
+  - name: hermes-http
+    rules:
+      - alert: HermesErrosNoServidor
+        expr: |
+          sum(rate(hermes_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(hermes_http_requests_total[5m])) > 0.02
+          and sum(rate(hermes_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mais de 2% das requisições terminam em erro 5xx"
+          runbook: "docs/runbooks/incidentes.md#api-fora-do-ar"
+
+      - alert: HermesLatenciaAlta
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(hermes_http_request_duration_seconds_bucket[5m]))) > 2
+          and sum(rate(hermes_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "O percentil 95 da latência HTTP passou de 2 segundos"
+          runbook: "docs/runbooks/incidentes.md#banco-indisponível-ou-cheio"
+
+      - alert: HermesLoginRecusadoEmVolume
+        expr: sum(rate(hermes_http_requests_total{route="/api/v1/auth/login",status=~"401|429"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mais de uma tentativa de login recusada por segundo durante 10 minutos (possível força bruta)"
+          runbook: "docs/runbooks/incidentes.md#tentativas-de-login-em-volume"
+
+  - name: hermes-filas
+    rules:
+      - alert: HermesTarefaEmDeadLetter
+        expr: sum by (queue) (hermes_tasks{status="dead_letter"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fila {{ $labels.queue }}: {{ $value }} tarefa(s) em dead_letter aguardando decisão humana"
+          runbook: "docs/runbooks/incidentes.md#tarefas-em-dead_letter"
+
+      - alert: HermesFilaParada
+        expr: max by (queue) (hermes_tasks_oldest_queued_age_seconds) > 600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fila {{ $labels.queue }}: a tarefa mais antiga espera há mais de 10 minutos"
+          runbook: "docs/runbooks/incidentes.md#fila-parada"
+
+      - alert: HermesTravaDeTarefaExpirada
+        expr: sum by (queue) (hermes_tasks_running_expired) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fila {{ $labels.queue }}: tarefa em execução com a trava vencida há mais de 10 minutos (worker parado?)"
+          runbook: "docs/runbooks/incidentes.md#fila-parada"
+
+      - alert: HermesFalhasDeTarefa
+        expr: sum by (queue, type) (increase(hermes_job_failures_total[15m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.type }}: mais de 5 execuções falharam em 15 minutos"
+          runbook: "docs/runbooks/incidentes.md#importação-presa-ou-falhando"
+
+      - alert: HermesRotinaPeriodicaFalhando
+        expr: sum by (routine) (increase(hermes_housekeeping_runs_total{result="falha"}[30m])) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "A rotina \"{{ $labels.routine }}\" falhou mais de 3 vezes em 30 minutos"
+          runbook: "docs/runbooks/incidentes.md#rotina-periódica-parada"
+
+      - alert: HermesRotinaPeriodicaParada
+        expr: |
+          time() - hermes_housekeeping_last_success_timestamp_seconds
+            > 3 * hermes_housekeeping_interval_seconds + 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A rotina \"{{ $labels.routine }}\" não conclui há mais de três intervalos"
+          runbook: "docs/runbooks/incidentes.md#rotina-periódica-parada"
+
+  - name: hermes-banco
+    rules:
+      - alert: HermesPoolDeConexoesNoLimite
+        expr: hermes_db_pool_connections{state="acquired"} / hermes_db_pool_max_connections > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: mais de 90% das conexões do pool em uso há 5 minutos"
+          runbook: "docs/runbooks/incidentes.md#banco-indisponível-ou-cheio"
+
+      - alert: HermesEsperaPorConexao
+        expr: increase(hermes_db_pool_acquire_wait_total[5m]) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: requisições esperando conexão livre com o banco"
+          runbook: "docs/runbooks/incidentes.md#banco-indisponível-ou-cheio"

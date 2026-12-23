@@ -10,10 +10,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   api:
     name: Backend Go
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -21,6 +25,9 @@ jobs:
           POSTGRES_USER: hermes
           POSTGRES_PASSWORD: hermes_ci
           POSTGRES_DB: hermes
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+          TZ: UTC
+          PGTZ: UTC
         ports:
           - 5432:5432
         options: >-
@@ -40,6 +47,10 @@ jobs:
     env:
       HERMES_MIGRATION_URL: postgres://hermes:hermes_ci@localhost:5432/hermes?sslmode=disable
       HERMES_TEST_DATABASE_URL: postgres://hermes_app:hermes_app_ci@localhost:5432/hermes?sslmode=disable
+      HERMES_REDIS_URL: redis://localhost:6379/0
+    defaults:
+      run:
+        working-directory: services/api
     steps:
       - uses: actions/checkout@v4
 
@@ -48,33 +59,59 @@ jobs:
           go-version: '1.27'
           cache-dependency-path: services/api/go.sum
 
+      # O checkout do CI é LF; no Windows os .go saem em LF por causa do .gitattributes.
       - name: Verificar formatação
-        working-directory: services/api
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
 
+      - name: Verificar go.mod e go.sum
+        run: go mod verify
+
       - name: Análise estática
-        working-directory: services/api
         run: go vet ./...
 
-      - name: Compilar
-        working-directory: services/api
+      - name: Compilar todos os pacotes
         run: go build ./...
 
+      - name: Compilar os binários de produção (API, worker, hermesctl)
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/bin/api" ./cmd/api
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/bin/worker" ./cmd/worker
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/bin/hermesctl" ./cmd/hermesctl
+
       - name: Aplicar migrações
-        working-directory: services/api
         run: go run ./cmd/hermesctl migrate up -dir "$GITHUB_WORKSPACE/db/migrations" -url "$HERMES_MIGRATION_URL"
+
+      - name: Conferir que nenhuma migração ficou pendente ou alterada
+        run: |
+          go run ./cmd/hermesctl migrate status -dir "$GITHUB_WORKSPACE/db/migrations" -url "$HERMES_MIGRATION_URL" | tee "$RUNNER_TEMP/migrate-status.txt"
+          ! grep -Eq 'pendente|ALTERADA' "$RUNNER_TEMP/migrate-status.txt"
 
       - name: Configurar papel de aplicação
         run: go run ./cmd/hermesctl set-app-password -password hermes_app_ci -url "$HERMES_MIGRATION_URL"
-        working-directory: services/api
 
-      - name: Testes com isolamento entre clientes
-        working-directory: services/api
-        run: go test ./... -race -count=1
+      # Inclui isolamento entre clientes (RLS por catálogo), segurança das rotas, integridade
+      # financeira ponta a ponta e regressão de desempenho. -race exige cgo, presente no runner Linux.
+      - name: Testes
+        run: go test ./... -race -count=1 -timeout 25m
+
+      # Backup só vale se restaura: despeja o banco que os testes acabaram de usar, restaura num banco
+      # novo, confere tabela a tabela e remove. Roda dentro do contêiner do serviço (cliente 17).
+      - name: Ensaio de backup e restauração
+        working-directory: ${{ github.workspace }}
+        env:
+          HERMES_BACKUP_MODE: docker
+          HERMES_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/storage"
+          bash infra/backup/restore-test.sh --documents "$RUNNER_TEMP/storage"
 
   web:
     name: Frontend Angular
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
 
@@ -85,31 +122,98 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
 
       - name: Instalar dependências
-        working-directory: apps/web
         run: npm ci
 
+      - name: Tipos e templates
+        run: npx ngc -p tsconfig.app.json --noEmit
+
       - name: Testes
-        working-directory: apps/web
         run: npx ng test --watch=false
 
-      - name: Build de produção
-        working-directory: apps/web
+      # O orçamento de tamanho (angular.json) faz o build falhar acima de 1 MB inicial ou 8 kB por
+      # folha de estilo de componente.
+      - name: Build de produção com orçamento
         run: npm run build
+
+      - name: Nenhum segredo no build
+        working-directory: ${{ github.workspace }}
+        run: bash infra/ci/scan-frontend-secrets.sh apps/web/dist/web
+
+      - name: Dependências de produção sem vulnerabilidade alta ou crítica
+        run: npm audit --omit=dev --audit-level=high
+
+  images:
+    name: Imagens Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir a imagem da API
+        run: docker build -f services/api/Dockerfile --build-arg BUILD_VERSION="${GITHUB_SHA::12}" -t hermes-api:ci .
+
+      - name: Construir a imagem do worker
+        run: docker build -f infra/docker/worker.Dockerfile --build-arg BUILD_VERSION="${GITHUB_SHA::12}" -t hermes-worker:ci .
+
+      - name: Construir a imagem do frontend
+        run: docker build -f apps/web/Dockerfile -t hermes-web:ci .
+
+      - name: Nenhum segredo na imagem do frontend
+        run: |
+          id="$(docker create hermes-web:ci)"
+          docker cp "$id:/usr/share/nginx/html" "$RUNNER_TEMP/web-html"
+          docker rm "$id"
+          bash infra/ci/scan-frontend-secrets.sh "$RUNNER_TEMP/web-html"
+
+  vulnerabilities:
+    name: Vulnerabilidades conhecidas (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Informativo até as dependências apontadas em docs/runbooks/go-live.md serem atualizadas;
+    # depois disso, remover a linha abaixo para que uma vulnerabilidade alcançável reprove o CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache-dependency-path: services/api/go.sum
+
+      - name: govulncheck
+        working-directory: services/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   secrets:
     name: Varredura de segredos
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Procurar segredos versionados
         run: |
-          if git ls-files | grep -E '(^|/)\.env$|\.env\.(local|development|production)$'; then
+          if git ls-files | grep -E '(^|/)\.env$|\.env\.(local|development|staging|production)$'; then
             echo "arquivo de ambiente versionado encontrado"
             exit 1
           fi
-          if git grep -nIE 'HERMES_(JWT_SEED|ENCRYPTION_KEY|DB_APP_PASSWORD)=.+' -- ':!*.example' ':!*.md'; then
+          if git ls-files | grep -E '(^|/)infra/backup/out/|\.dump$'; then
+            echo "backup versionado encontrado (contém dado de cliente)"
+            exit 1
+          fi
+          if git grep -nIE 'HERMES_(JWT_SEED|ENCRYPTION_KEY|DB_APP_PASSWORD|METRICS_TOKEN|RESEND_API_KEY|ANTHROPIC_API_KEY)=.+' -- ':!*.example' ':!*.md' ':!.github/workflows/*'; then
             echo "segredo literal encontrado no repositório"
             exit 1
           fi
+          if git grep -nIE -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -e 'sk-ant-[A-Za-z0-9_-]{20,}' -- ':!infra/ci/scan-frontend-secrets.sh' ':!*_test.go' ':!*.spec.ts'; then
+            echo "chave privada ou chave de API encontrada no repositório"
+            exit 1
+          fi
+
+      - name: Sintaxe dos scripts de operação
+        run: |
+          for script in infra/backup/*.sh infra/backup/lib/*.sh infra/ci/*.sh; do
+            bash -n "$script"
+          done

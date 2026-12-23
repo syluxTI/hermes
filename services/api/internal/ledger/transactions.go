@@ -203,7 +203,11 @@ func (r *Repository) ListTransactions(ctx context.Context, scope db.Scope, filte
 	}
 	if cur != nil {
 		args = append(args, cur.Value, *cur.Seq, cur.ID)
-		where += fmt.Sprintf(" AND (%s, COALESCE(t.source_sequence, 0), t.id) %s ($%d::%s, $%d::bigint, $%d::uuid)",
+		// A primeira condição é redundante com a comparação de linha e existe só pelo plano: sob RLS,
+		// o COALESCE impede que a comparação de linha vire condição de índice, e sem este limite
+		// cada página relê o índice desde o começo (custo proporcional à profundidade).
+		where += fmt.Sprintf(" AND %s %s= $%d::%s AND (%s, COALESCE(t.source_sequence, 0), t.id) %s ($%d::%s, $%d::bigint, $%d::uuid)",
+			spec.column, comparator, len(args)-2, spec.cast,
 			spec.column, comparator, len(args)-2, spec.cast, len(args)-1, len(args))
 	}
 	args = append(args, limit+1)

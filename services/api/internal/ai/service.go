@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 
 	"github.com/sylux/hermes/services/api/internal/documents"
@@ -294,7 +293,7 @@ func parseParams(purpose *Purpose, req AnalysisRequest) (analysisParams, error) 
 		case errEnd != nil:
 			return params, invalid("period_end", "invalid_date")
 		case end.Before(start):
-			return params, invalid("period_end", "before_start")
+			return params, invalid("period_end", "before_period_start")
 		case end.Sub(start) > maxPeriodDays*24*time.Hour:
 			return params, invalid("period_end", "period_too_long")
 		}
@@ -668,7 +667,7 @@ func (s *Service) Usage(ctx context.Context, scope db.Scope, clientID *uuid.UUID
 			return err
 		}
 		defer rows.Close()
-		totals := map[uuid.UUID]*ClientBudget{}
+		index := map[uuid.UUID]int{}
 		for rows.Next() {
 			var row UsageRow
 			if err := rows.Scan(&row.ClientID, &row.ClientName, &row.Purpose, &row.Analyses, &row.Succeeded,
@@ -677,19 +676,13 @@ func (s *Service) Usage(ctx context.Context, scope db.Scope, clientID *uuid.UUID
 			}
 			row.PurposeLabel = purposeLabel(row.Purpose)
 			out.Rows = append(out.Rows, row)
-			total := totals[row.ClientID]
-			if total == nil {
+			at, seen := index[row.ClientID]
+			if !seen {
+				at = len(out.Clients)
+				index[row.ClientID] = at
 				out.Clients = append(out.Clients, ClientBudget{ClientID: row.ClientID, ClientName: row.ClientName})
-				total = &out.Clients[len(out.Clients)-1]
-				totals[row.ClientID] = total
 			}
-			total.TokensUsed += row.InputTokens + row.OutputTokens
-		}
-		// Os ponteiros em totals apontam para out.Clients; a fatia não cresce mais depois do laço.
-		for i := range out.Clients {
-			if total := totals[out.Clients[i].ClientID]; total != &out.Clients[i] {
-				out.Clients[i].TokensUsed = total.TokensUsed
-			}
+			out.Clients[at].TokensUsed += row.InputTokens + row.OutputTokens
 		}
 		return rows.Err()
 	})
@@ -855,9 +848,4 @@ func (s *Service) forward(ctx context.Context, tx pgx.Tx, scope db.Scope, propos
 		out = append(out, Forwarded{Type: "reconciliation_item", ID: itemID})
 	}
 	return out, nil
-}
-
-func isUniqueViolation(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && pg.Code == "23505"
 }

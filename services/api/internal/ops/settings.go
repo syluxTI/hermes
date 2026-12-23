@@ -134,6 +134,21 @@ var catalog = []SettingDef{
 	{Key: "leakage.amount_tolerance", Type: SettingDecimal, Group: "leakage", Label: "Tolerância de valor do vazamento",
 		Description: "Diferença mínima, na moeda do lançamento, para um valor retido ou uma antecipação inconsistente ser apontado.",
 		Default:     "0.01", Min: "0", Max: "1000000"},
+	{Key: "ai.max_output_tokens", Type: SettingInteger, Group: "ai", Label: "Limite de tokens de saída por chamada de IA",
+		Description: "Máximo de tokens que o provedor de IA pode gerar em uma chamada. Resposta cortada por este limite é rejeitada.",
+		Default:     "16000", Min: "1024", Max: "64000"},
+	{Key: "ai.request_timeout_seconds", Type: SettingInteger, Group: "ai", Label: "Tempo limite da chamada de IA (segundos)",
+		Description: "Tempo máximo de espera por uma chamada ao provedor de IA, incluídas as repetições, antes de ela ser abandonada.",
+		Default:     "300", Min: "10", Max: "900"},
+	{Key: "ai.monthly_token_budget", Type: SettingInteger, Group: "ai", Label: "Orçamento mensal de tokens de IA por cliente",
+		Description: "Total de tokens (entrada e saída) que as análises de um cliente podem consumir no mês. Atingido o total, novos pedidos são recusados. Zero desliga o orçamento.",
+		Default:     "2000000", Min: "0", Max: "2000000000"},
+	{Key: "ai.price_input_usd_per_mtok", Type: SettingDecimal, Group: "ai", Label: "Preço de entrada da IA (US$ por milhão de tokens)",
+		Description: "Preço usado para estimar o custo das chamadas. Deve acompanhar a tabela do provedor para o modelo configurado.",
+		Default:     "2.00", Min: "0", Max: "1000"},
+	{Key: "ai.price_output_usd_per_mtok", Type: SettingDecimal, Group: "ai", Label: "Preço de saída da IA (US$ por milhão de tokens)",
+		Description: "Preço usado para estimar o custo das chamadas. Deve acompanhar a tabela do provedor para o modelo configurado.",
+		Default:     "10.00", Min: "0", Max: "1000"},
 }
 
 var catalogIndex = func() map[string]SettingDef {

@@ -79,6 +79,9 @@ func TestHotQueries(t *testing.T) {
 					}
 				}
 			}
+			if q.MaxBuffers > 0 && m.Buffers > q.MaxBuffers {
+				t.Errorf("%s: %d blocos tocados, acima do limite de %d\n%s", q.Name, m.Buffers, q.MaxBuffers, m.Text)
+			}
 			if q.NoSort && (m.hasNode("Sort") || m.hasNode("Incremental Sort")) {
 				t.Errorf("%s: a ordenação deixou de vir do índice\n%s", q.Name, m.Text)
 			}

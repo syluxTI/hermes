@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/sylux/hermes/services/api/internal/accounts"
+	"github.com/sylux/hermes/services/api/internal/ai"
 	"github.com/sylux/hermes/services/api/internal/audits"
 	"github.com/sylux/hermes/services/api/internal/contracts"
 	"github.com/sylux/hermes/services/api/internal/dashboard"
@@ -121,6 +122,7 @@ var registrations = []string{
 	"audits.NewHandler(auditsService).Register(private)",
 	"disputes.NewHandler(disputesService).Register(private)",
 	"leakage.NewHandler(leakageService).Register(private)",
+	"ai.NewHandler(aiService).Register(private)",
 }
 
 func randomKey(t *testing.T) string {
@@ -259,6 +261,8 @@ func newHarness(t *testing.T) *harness {
 	audits.NewHandler(auditsService).Register(private)
 	disputes.NewHandler(disputesService).Register(private)
 	leakage.NewHandler(leakageService).Register(private)
+	aiService := ai.NewService(database, settings, queue, nil, ai.Options{Documents: documentService, Reconciliation: reconciliationService})
+	ai.NewHandler(aiService).Register(private)
 
 	// Só no espelho: um handler que entra em pânico com texto sensível, atrás da autenticação.
 	private.GET(strings.TrimPrefix(panicRoute, "/api/v1"), func(c *gin.Context) {

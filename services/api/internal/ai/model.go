@@ -30,16 +30,15 @@ const (
 	ProposalAccepted = "accepted"
 	ProposalRejected = "rejected"
 
-	KeyMaxOutputTokens  = "ai.max_output_tokens"
-	KeyRequestTimeout   = "ai.request_timeout_seconds"
-	KeyMonthlyBudget    = "ai.monthly_token_budget"
-	KeyPriceInputMTok   = "ai.price_input_usd_per_mtok"
-	KeyPriceOutputMTok  = "ai.price_output_usd_per_mtok"
-	unavailableDetail   = "Indisponível: provedor de IA não configurado."
-	maxJustification    = 2000
-	maxJobAttempts      = 3
-	aiRole              = "hermes_ai"
-	defaultModelUnknown = "não configurado"
+	KeyMaxOutputTokens = "ai.max_output_tokens"
+	KeyRequestTimeout  = "ai.request_timeout_seconds"
+	KeyMonthlyBudget   = "ai.monthly_token_budget"
+	KeyPriceInputMTok  = "ai.price_input_usd_per_mtok"
+	KeyPriceOutputMTok = "ai.price_output_usd_per_mtok"
+	unavailableDetail  = "Indisponível: provedor de IA não configurado."
+	maxJustification   = 2000
+	maxJobAttempts     = 3
+	aiRole             = "hermes_ai"
 )
 
 var (

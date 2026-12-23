@@ -246,11 +246,18 @@ func scanTransaction(row pgx.Row) (*transactionRow, error) {
 // payload devolve os campos enviados de uma transação. Valor desconhecido segue nulo (BR-005).
 // names nulo omite a contraparte; caso contrário ela vira rótulo.
 func (t *transactionRow) payload(data *contextData, names *pseudonyms) map[string]any {
+	// O nome da contraparte também é retirado da descrição, onde extratos costumam repeti-lo.
+	label := counterpartyPlaceholder
+	if names != nil {
+		if named := names.label(t.counterparty); named != nil {
+			label = *named
+		}
+	}
 	out := map[string]any{
 		"ref": data.add(ref("transaction", t.id)), "direction": t.direction, "kind": t.kind, "status": t.status,
 		"gross_amount": t.gross, "net_amount": t.net, "fee_amount": t.fee, "tax_amount": t.tax,
 		"discount_amount": t.discount, "currency": t.currency, "occurred_at": stamp(t.occurredAt),
-		"settled_at": stampPtr(t.settledAt), "description": maskIdentifiers(t.description),
+		"settled_at": stampPtr(t.settledAt), "description": scrubName(t.description, t.counterparty, label),
 		"installment_number": t.installment, "installment_total": t.installments,
 	}
 	if names != nil {
@@ -327,10 +334,20 @@ func buildReconciliationContext(ctx context.Context, tx pgx.Tx, run runInfo) (*c
 		}
 		reference := data.add(ref("movement", id))
 		data.movements[reference] = id
+		label := names.label(counterparty)
+		if label != nil {
+			description = scrubName(description, counterparty, *label)
+		} else {
+			description = maskIdentifiers(description)
+		}
+		// O nome da contraparte da transação também pode estar na descrição da movimentação.
+		if own := names.label(t.counterparty); own != nil {
+			description = replaceFold(description, *t.counterparty, *own)
+		}
 		movements = append(movements, map[string]any{
 			"ref": reference, "movement_type": movementType, "amount": amount, "currency": t.currency,
-			"direction": t.direction, "occurred_at": stamp(occurredAt), "description": maskIdentifiers(description),
-			"counterparty": names.label(counterparty),
+			"direction": t.direction, "occurred_at": stamp(occurredAt), "description": description,
+			"counterparty": label,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -701,4 +718,13 @@ func replaceFold(text, old, replacement string) string {
 		b.WriteString(replacement)
 		text, lowerText = text[at+len(old):], lowerText[at+len(old):]
 	}
+}
+
+// scrubName devolve o texto livre sem o nome da contraparte (trocado por label) e com os
+// identificadores mascarados.
+func scrubName(text string, name *string, label string) string {
+	if name != nil {
+		text = replaceFold(text, *name, label)
+	}
+	return maskIdentifiers(text)
 }

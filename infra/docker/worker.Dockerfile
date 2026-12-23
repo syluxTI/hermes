@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 FROM debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tzdata \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata curl \
         tesseract-ocr tesseract-ocr-por poppler-utils \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home hermes
@@ -27,9 +27,15 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=build /out/worker /app/worker
+# As migrações entram só para o /readyz comparar a versão aplicada com a esperada; o worker não migra.
+COPY db/migrations /app/db/migrations
 
+ENV HERMES_MIGRATIONS_DIR=/app/db/migrations
 ENV TZ=UTC
 
 USER hermes
+
+# Saúde (/healthz, /readyz) e métricas (/metrics); sem domínio público.
+EXPOSE 8090
 
 ENTRYPOINT ["/app/worker"]

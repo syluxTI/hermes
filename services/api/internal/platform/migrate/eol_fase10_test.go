@@ -99,4 +99,12 @@ func TestUpAcceptsSameMigrationAcrossLineEndings(t *testing.T) {
 	if _, err := Up(ctx, conn, crlf); err != nil {
 		t.Fatalf("banco com checksum bruto antigo deveria aceitar o mesmo arquivo: %v", err)
 	}
+	// E o caso que quebraria um deploy: banco migrado de um checkout Windows (checksum bruto CRLF),
+	// binário construído no Linux (arquivo LF).
+	if _, err := Up(ctx, conn, lf); err != nil {
+		t.Fatalf("banco migrado com CRLF deveria aceitar o mesmo arquivo em LF: %v", err)
+	}
+	if _, err := Up(ctx, conn, changed); err == nil {
+		t.Fatal("conteúdo alterado deveria continuar recusado")
+	}
 }

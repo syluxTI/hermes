@@ -153,6 +153,15 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
   'reconciliation.suggestion_approved': 'Sugestão de conciliação aprovada',
   'reconciliation.manual_matched': 'Associação manual de conciliação criada',
   'reconciliation.unmatched': 'Associação de conciliação desfeita',
+  'reconciliation.suggestion_queued': 'Sugestão externa enviada à revisão da conciliação',
+  'ai.consent_granted': 'Consentimento de IA registrado',
+  'ai.consent_revoked': 'Consentimento de IA revogado',
+  'ai.analysis_requested': 'Análise de IA solicitada',
+  'ai.provider_called': 'Chamada ao provedor de IA',
+  'ai.analysis_blocked': 'Análise de IA bloqueada',
+  'ai.analysis_failed': 'Análise de IA falhou',
+  'ai.proposal_accepted': 'Proposta de IA aceita',
+  'ai.proposal_rejected': 'Proposta de IA rejeitada',
 };
 
 const AREA_LABELS: Readonly<Record<string, string>> = {
@@ -170,6 +179,7 @@ const AREA_LABELS: Readonly<Record<string, string>> = {
   tax: 'Tributação',
   integrations: 'Integrações',
   reconciliation: 'Conciliação',
+  ai: 'Assistente (IA)',
 };
 
 const ENTITY_LABELS: Readonly<Record<string, string>> = {
@@ -197,6 +207,9 @@ const ENTITY_LABELS: Readonly<Record<string, string>> = {
   dispute: 'Contestação',
   leakage_run: 'Detecção de vazamento',
   leakage_finding: 'Achado de vazamento',
+  ai_consent: 'Consentimento de IA',
+  ai_run: 'Análise de IA',
+  ai_proposal: 'Proposta de IA',
 };
 
 const ACTOR_TYPE_LABELS: Readonly<Record<string, string>> = {

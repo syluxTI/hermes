@@ -34,6 +34,12 @@ var bigTables = []string{"transactions", "financial_movements", "raw_records", "
 	"activity_logs", "tasks", "reconciliation_items", "reconciliation_item_members", "audit_findings",
 	"leakage_findings", "ingestions"}
 
+// dimensionTables são as tabelas pequenas que entram nas junções. Só ANALYZE: sem estatística
+// atual delas (as fixtures de teste criam e removem linhas o tempo todo) o planejador estima uma
+// fração do resultado real e troca a leitura ordenada pelo índice por ordenação de tudo.
+var dimensionTables = []string{"clients", "companies", "financial_accounts", "users", "audits", "reconciliation_runs",
+	"reconciliation_candidates", "documents", "disputes", "dispute_findings"}
+
 func deterministicID(tag, kind string, i int) uuid.UUID {
 	// Mesmo cálculo do SQL: md5(tag || ':' || kind || ':' || i)::uuid.
 	return uuid.UUID(md5.Sum([]byte(fmt.Sprintf("%s:%s:%d", tag, kind, i))))
@@ -292,6 +298,11 @@ func vacuumAnalyze(t *testing.T, admin *pgxpool.Pool) {
 	for _, table := range bigTables {
 		if _, err := admin.Exec(ctx, `VACUUM (ANALYZE) `+pgx.Identifier{table}.Sanitize()); err != nil {
 			t.Logf("VACUUM (ANALYZE) em %s não concluído: %v", table, err)
+		}
+	}
+	for _, table := range dimensionTables {
+		if _, err := admin.Exec(ctx, `ANALYZE `+pgx.Identifier{table}.Sanitize()); err != nil {
+			t.Logf("ANALYZE em %s não concluído: %v", table, err)
 		}
 	}
 }

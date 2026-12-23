@@ -27,6 +27,9 @@ type hotQuery struct {
 	MaxMillis float64
 	NoSeqScan []string // tabelas que não podem ser lidas por varredura sequencial
 	NoSort    bool     // a ordem tem de vir do índice (nem Sort nem Incremental Sort)
+	// MaxBuffers limita os blocos tocados: é o que denuncia a página que voltou a custar
+	// proporcionalmente à profundidade ou ao tamanho da tabela.
+	MaxBuffers int64
 }
 
 type keyset struct {
@@ -50,8 +53,8 @@ func transactionList(filter txfilter.Filter, column, cast string, cur *keyset, l
 	where, args := filter.Where("t", 1)
 	if cur != nil {
 		args = append(args, cur.Value, cur.Seq, cur.ID)
-		where += fmt.Sprintf(" AND (%s, COALESCE(t.source_sequence, 0), t.id) < ($%d::%s, $%d::bigint, $%d::uuid)",
-			column, len(args)-2, cast, len(args)-1, len(args))
+		where += fmt.Sprintf(" AND %s <= $%d::%s AND (%s, COALESCE(t.source_sequence, 0), t.id) < ($%d::%s, $%d::bigint, $%d::uuid)",
+			column, len(args)-2, cast, column, len(args)-2, cast, len(args)-1, len(args))
 	}
 	args = append(args, limit+1)
 	return `SELECT ` + ledger.TransactionColumns + ` FROM ` + ledger.TransactionFrom + ` WHERE ` + where +
@@ -160,23 +163,23 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 	// ---- Razão: transações --------------------------------------------------------------
 	sql, args := transactionList(mustFilter(t, clientValues()), "t.occurred_at", "timestamptz", nil, page)
 	add(hotQuery{Name: "tx_lista_cliente", About: "Transações, 1ª página, escopo irrestrito + client_id",
-		Scope: all, SQL: sql, Args: args, MaxMillis: 500, NoSeqScan: ledgerTables, NoSort: true})
+		Scope: all, SQL: sql, Args: args, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: ledgerTables})
 
 	sql, args = transactionList(mustFilter(t, clientValues()), "t.occurred_at", "timestamptz", deep, page)
 	add(hotQuery{Name: "tx_lista_cliente_cursor", About: "Transações, página profunda por cursor, irrestrito + client_id",
-		Scope: all, SQL: sql, Args: args, MaxMillis: 500, NoSeqScan: ledgerTables, NoSort: true})
+		Scope: all, SQL: sql, Args: args, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: ledgerTables})
 
 	sql, args = transactionList(mustFilter(t, url.Values{}), "t.occurred_at", "timestamptz", nil, page)
 	add(hotQuery{Name: "tx_lista_restrito", About: "Transações, 1ª página, carteira restrita sem filtro (só RLS)",
-		Scope: restricted, SQL: sql, Args: args, MaxMillis: 500, NoSeqScan: ledgerTables, NoSort: true})
+		Scope: restricted, SQL: sql, Args: args, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: ledgerTables, NoSort: true})
 
 	sql, args = transactionList(mustFilter(t, url.Values{}), "t.occurred_at", "timestamptz", deep, page)
 	add(hotQuery{Name: "tx_lista_restrito_cursor", About: "Transações, página profunda por cursor, carteira restrita sem filtro",
-		Scope: restricted, SQL: sql, Args: args, MaxMillis: 500, NoSeqScan: ledgerTables, NoSort: true})
+		Scope: restricted, SQL: sql, Args: args, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: ledgerTables, NoSort: true})
 
 	sql, args = transactionList(mustFilter(t, url.Values{}), "t.occurred_at", "timestamptz", nil, page)
 	add(hotQuery{Name: "tx_lista_global", About: "Transações, 1ª página, irrestrito sem filtro (todos os clientes)",
-		Scope: all, SQL: sql, Args: args, MaxMillis: 500, NoSeqScan: ledgerTables, NoSort: true})
+		Scope: all, SQL: sql, Args: args, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: ledgerTables, NoSort: true})
 
 	sql, args = transactionList(mustFilter(t, clientValues("date_from", day(60), "date_to", day(30),
 		"direction", "inflow", "reconciliation_status", "divergent,awaiting_review")), "t.occurred_at", "timestamptz", nil, page)
@@ -262,6 +265,20 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 			(sum(t.fee_amount) FILTER (WHERE t.status <> 'canceled'))::text
 		FROM transactions t WHERE ` + monthWhere + ` GROUP BY t.currency ORDER BY t.currency`})
 
+	// Indicador de valores divergentes (Fase 6) com período: a data de cada resultado vem dos seus membros.
+	const itemDate = `(SELECT (coalesce(min(t.occurred_at), min(m.occurred_at)) AT TIME ZONE 'America/Sao_Paulo')::date
+	   FROM reconciliation_item_members mb
+	   LEFT JOIN transactions t ON t.id = mb.transaction_id
+	   LEFT JOIN financial_movements m ON m.id = mb.movement_id
+	  WHERE mb.item_id = x.id)`
+	add(hotQuery{Name: "dash_divergencias_mes", About: "Dashboard (Fase 6): valores divergentes no período, por moeda",
+		Scope: all, Args: []any{client.String(), day(60), day(30)}, MaxMillis: 2000,
+		NoSeqScan: []string{"reconciliation_item_members"},
+		SQL: `SELECT x.currency::text, sum(abs(x.amount_difference))::text, count(*), count(x.amount_difference)
+		FROM reconciliation_items x WHERE x.active AND x.status IN ('divergent', 'critical_inconsistency')
+		  AND x.client_id = $1::uuid AND ` + itemDate + ` >= $2::date AND ` + itemDate + ` <= $3::date
+		GROUP BY 1 ORDER BY 1`})
+
 	add(hotQuery{Name: "dash_auditado", About: "Dashboard (Fase 7): valores auditados por moeda",
 		Scope: all, Args: []any{client.String()}, MaxMillis: 1000,
 		SQL: `SELECT x.currency::text, sum(x.charged_value)::text, count(*), count(x.charged_value)
@@ -275,19 +292,28 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 
 	// ---- Razão: movimentações ------------------------------------------------------------
 	add(hotQuery{Name: "mov_lista_cliente", About: "Movimentações, 1ª página, irrestrito + client_id",
-		Scope: all, Args: []any{client, page + 1}, MaxMillis: 500, NoSeqScan: movementTables, NoSort: true,
+		Scope: all, Args: []any{client, page + 1}, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: movementTables,
 		SQL: `SELECT ` + movementColumns + ` FROM ` + movementFrom + ` WHERE TRUE AND m.client_id = $1` + movementOrder + `$2`})
 
 	add(hotQuery{Name: "mov_lista_cliente_cursor", About: "Movimentações, página profunda por cursor, irrestrito + client_id",
-		Scope: all, Args: []any{client, deep.Value, deep.Seq, deep.ID, page + 1}, MaxMillis: 500,
-		NoSeqScan: movementTables, NoSort: true,
+		Scope: all, Args: []any{client, deep.Value, deep.Seq, deep.ID, page + 1}, MaxMillis: 500, MaxBuffers: 3000,
+		NoSeqScan: movementTables,
 		SQL: `SELECT ` + movementColumns + ` FROM ` + movementFrom + ` WHERE TRUE AND m.client_id = $1
+			AND m.occurred_at <= $2::timestamptz
 			AND (m.occurred_at, COALESCE(m.source_sequence, 0), m.id) < ($2::timestamptz, $3::bigint, $4::uuid)` +
 			movementOrder + `$5`})
 
 	add(hotQuery{Name: "mov_lista_restrito", About: "Movimentações, 1ª página, carteira restrita sem filtro (só RLS)",
-		Scope: restricted, Args: []any{page + 1}, MaxMillis: 500, NoSeqScan: movementTables, NoSort: true,
+		Scope: restricted, Args: []any{page + 1}, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: movementTables, NoSort: true,
 		SQL: `SELECT ` + movementColumns + ` FROM ` + movementFrom + ` WHERE TRUE` + movementOrder + `$1`})
+
+	add(hotQuery{Name: "mov_lista_restrito_cursor", About: "Movimentações, página profunda por cursor, carteira restrita sem filtro",
+		Scope: restricted, Args: []any{deep.Value, deep.Seq, deep.ID, page + 1}, MaxMillis: 500, MaxBuffers: 3000,
+		NoSeqScan: movementTables, NoSort: true,
+		SQL: `SELECT ` + movementColumns + ` FROM ` + movementFrom + ` WHERE TRUE
+			AND m.occurred_at <= $1::timestamptz
+			AND (m.occurred_at, COALESCE(m.source_sequence, 0), m.id) < ($1::timestamptz, $2::bigint, $3::uuid)` +
+			movementOrder + `$4`})
 
 	add(hotQuery{Name: "mov_lista_conta", About: "Movimentações de uma conta, 1ª página",
 		Scope: all, Args: []any{client, v.Fixture.AccountID, page + 1}, MaxMillis: 500, NoSeqScan: movementTables,
@@ -332,7 +358,7 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 
 	// ---- Achados --------------------------------------------------------------------------
 	add(hotQuery{Name: "aud_achados_cliente", About: "Achados de auditoria vigentes, 1ª página",
-		Scope: all, Args: []any{client, page + 1}, MaxMillis: 500, NoSeqScan: []string{"audit_findings"}, NoSort: true,
+		Scope: all, Args: []any{client, page + 1}, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: []string{"audit_findings"}, NoSort: true,
 		SQL: `SELECT f.id, f.client_id, c.legal_name, a.code, a.status, co.legal_name, fa.display_name, d.id, rv.full_name,
 			ap.full_name, dp.id, f.charged_value::text, f.classification, f.status, f.created_at
 		FROM ` + auditFindingFrom + ` WHERE f.client_id = $1 AND f.active
@@ -345,6 +371,18 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 			ap.full_name, dp.id, f.charged_value::text, f.classification, f.status, f.created_at
 		FROM ` + auditFindingFrom + ` WHERE f.client_id = $1 AND f.audit_id = $2 AND f.status = ANY($3::text[]) AND f.active
 		ORDER BY f.created_at DESC, f.id DESC LIMIT $4`})
+
+	add(hotQuery{Name: "aud_achados_restrito", About: "Achados de auditoria vigentes, carteira restrita sem filtro (só RLS)",
+		Scope: restricted, Args: []any{page + 1}, MaxMillis: 1000,
+		SQL: `SELECT f.id, f.client_id, c.legal_name, a.code, a.status, co.legal_name, fa.display_name, d.id, rv.full_name,
+			ap.full_name, dp.id, f.charged_value::text, f.classification, f.status, f.created_at
+		FROM ` + auditFindingFrom + ` WHERE f.active ORDER BY f.created_at DESC, f.id DESC LIMIT $1`})
+
+	add(hotQuery{Name: "vaz_achados_restrito", About: "Achados de vazamento vigentes, carteira restrita sem filtro (só RLS)",
+		Scope: restricted, Args: []any{page + 1}, MaxMillis: 1000,
+		SQL: `SELECT f.id, f.client_id, c.legal_name, co.legal_name, f.detector_key, f.stage, f.amount::text, su.full_name,
+			f.detected_at
+		FROM ` + leakageFindingFrom + ` WHERE f.active ORDER BY f.detected_at DESC, f.id DESC LIMIT $1`})
 
 	add(hotQuery{Name: "vaz_achados_cliente", About: "Achados de vazamento vigentes, 1ª página",
 		Scope: all, Args: []any{client, page + 1}, MaxMillis: 500, NoSeqScan: []string{"leakage_findings"},
@@ -366,12 +404,12 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 		validation_errors::text, duplicate_of_transaction_id, duplicate_of_movement_id,
 		duplicate_of_row_number, promoted_transaction_id, promoted_movement_id`
 	add(hotQuery{Name: "staging_pagina", About: "Staging de uma ingestão, 1ª página na ordem do arquivo",
-		Scope: restricted, Args: []any{v.StagedIngestionID}, MaxMillis: 500, NoSeqScan: []string{"staging_records"}, NoSort: true,
+		Scope: restricted, Args: []any{v.StagedIngestionID}, MaxMillis: 500, MaxBuffers: 3000, NoSeqScan: []string{"staging_records"}, NoSort: true,
 		SQL: `SELECT ` + stagingColumns + ` FROM staging_records WHERE ingestion_id = $1
 			ORDER BY table_index, row_number LIMIT 51`})
 
 	add(hotQuery{Name: "staging_cursor", About: "Staging de uma ingestão, página profunda por cursor",
-		Scope: restricted, Args: []any{v.StagedIngestionID, 0, v.N / 4}, MaxMillis: 500,
+		Scope: restricted, Args: []any{v.StagedIngestionID, 0, v.N / 4}, MaxMillis: 500, MaxBuffers: 3000,
 		NoSeqScan: []string{"staging_records"}, NoSort: true,
 		SQL: `SELECT ` + stagingColumns + ` FROM staging_records WHERE ingestion_id = $1 AND (table_index, row_number) > ($2, $3)
 			ORDER BY table_index, row_number LIMIT 51`})
@@ -383,7 +421,7 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 			AND (table_index, row_number) > ($3, $4) ORDER BY table_index, row_number LIMIT 51`})
 
 	add(hotQuery{Name: "staging_resumo", About: "Resumo do staging por situação",
-		Scope: restricted, Args: []any{v.StagedIngestionID}, MaxMillis: 1000, NoSeqScan: []string{"staging_records"},
+		Scope: restricted, Args: []any{v.StagedIngestionID}, MaxMillis: 1000,
 		SQL: `SELECT validation_status, count(*) FROM staging_records WHERE ingestion_id = $1 GROUP BY validation_status`})
 
 	// ---- Trilha de atividade ---------------------------------------------------------------
@@ -406,12 +444,12 @@ func hotQueries(t *testing.T, v *volume) []hotQuery {
 		SQL: `SELECT ` + logColumns + logFrom + ` WHERE l.client_id = $1 ORDER BY l.occurred_at DESC, l.id DESC LIMIT $2`})
 
 	add(hotQuery{Name: "trilha_lista_global", About: "Listagem da trilha sem filtro, 1ª página (tela de logs)",
-		Scope: all, Args: []any{page + 1}, MaxMillis: 500, NoSeqScan: []string{"activity_logs"},
+		Scope: all, Args: []any{page + 1}, MaxMillis: 500, MaxBuffers: 3000, NoSort: true, NoSeqScan: []string{"activity_logs"},
 		SQL: `SELECT ` + logColumns + logFrom + ` ORDER BY l.occurred_at DESC, l.id DESC LIMIT $1`})
 
 	// ---- Tarefas -----------------------------------------------------------------------------
 	add(hotQuery{Name: "tarefas_lista_global", About: "Tarefas sem filtro, 1ª página (tela de tarefas)",
-		Scope: all, Args: []any{page + 1}, MaxMillis: 500, NoSeqScan: []string{"tasks"},
+		Scope: all, Args: []any{page + 1}, MaxMillis: 500, MaxBuffers: 3000, NoSort: true, NoSeqScan: []string{"tasks"},
 		SQL: `SELECT ` + taskColumns + taskFrom + ` ORDER BY t.created_at DESC, t.id DESC LIMIT $1`})
 
 	add(hotQuery{Name: "tarefas_lista_fila", About: "Tarefas de uma fila em dead_letter ou falha, 1ª página",

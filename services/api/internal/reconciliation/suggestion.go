@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -115,6 +116,14 @@ func (s *Service) SuggestForReviewTx(ctx context.Context, tx pgx.Tx, scope db.Sc
 		return uuid.Nil, conflict("reconciliation_suggestion_unavailable",
 			"Nenhuma das movimentações sugeridas pode ser candidata: já estão associadas, foram rejeitadas por uma pessoa, ou têm moeda ou sentido diferentes da transação.")
 	}
+
+	// A ordem dos candidatos é a do avaliador (maior confiança primeiro), não a de quem sugeriu.
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if cmp := candidates[i].ev.Confidence.Cmp(candidates[j].ev.Confidence); cmp != 0 {
+			return cmp > 0
+		}
+		return candidates[i].id.String() < candidates[j].id.String()
+	})
 
 	source := req.Source
 	if source == "" {

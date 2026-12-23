@@ -66,6 +66,7 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   duplicated: 'O mesmo registro foi informado mais de uma vez.',
   many_to_many: 'Não é possível associar vários registros a vários.',
   direction_mismatch: 'Os registros têm sentidos diferentes (entrada e saída).',
+  outdated_term: 'A versão do termo mudou. Recarregue a tela e leia o termo vigente.',
 };
 
 /** Traduz o código de erro de campo da API. Código desconhecido é exibido como veio, sem inventar causa. */
