@@ -1,10 +1,64 @@
 # Runbook · deploy na Railway
 
-> **Estado em 22/12/2026: nenhum deploy da Fase 10 foi feito.** Este roteiro foi escrito a partir do
-> código, dos Dockerfiles e de [`railway.md`](railway.md), e **não foi executado**: a autenticação da
-> CLI estava bloqueada na sessão que o escreveu e deploy de produção exige aprovação humana e
-> backup. Os ambientes `staging` e `production` não têm serviços. Quem executar pela primeira vez
-> deve corrigir este documento onde a realidade divergir.
+> **Estado em 23/12/2026: o ambiente `development` foi publicado pela primeira vez.**
+> Este roteiro deixou de ser teórico. O que está escrito abaixo foi executado; as duas armadilhas
+> encontradas estão registradas na seção "Primeira execução real". Os ambientes `staging` e
+> `production` continuam sem serviços, e deploy de produção segue exigindo aprovação e backup.
+
+## Primeira execução real · 23/12/2026, ambiente `development`
+
+Duas armadilhas que o roteiro não previa, ambas corrigidas no código:
+
+### 1. Volume da Railway × usuário não-root: a API não sobe
+
+Sintoma: o serviço responde **502 `Application failed to respond`** logo após o deploy. O log diz a causa:
+
+```
+[ERRO] armazenamento de documentos indisponível
+erro="criação do diretório de armazenamento falhou:
+      mkdir /app/data/documents/tmp: permission denied"
+```
+
+Causa: as duas imagens rodam como usuário não-root (uid 10001), e o volume da Railway é montado
+como root. **`chown` em tempo de build não resolve** — o ponto de montagem substitui o que o build
+tenha criado. A aplicação se recusa a subir, o que é o comportamento correto: sem armazenamento ela
+não opera.
+
+Correção aplicada: entrypoint que roda como root apenas para criar o diretório e ajustar o dono, e
+então troca para uid 10001 antes de executar o binário — `su-exec` no Alpine da API
+(`services/api/entrypoint.sh`), `setpriv` no Debian do worker
+(`infra/docker/worker-entrypoint.sh`). O processo continua rodando como não-root.
+
+### 2. `BUILD_VERSION`: deploy rotulado com um commit que não contém
+
+O rótulo entra na imagem por `ARG` em tempo de build (`-ldflags -X main.buildVersion`). Alterar a
+variável do serviço **não** reconstrói: a Railway apenas **redistribui a imagem existente** com o
+ambiente novo. Resultado observado: `/version` passou a dizer `build: 9038001b2d0d` enquanto
+`schema_expected` ainda era `0008` — ou seja, o código antigo com o rótulo do commit novo.
+
+Ordem correta, sem exceção: **primeiro** `railway variables --set BUILD_VERSION=<commit>`,
+**depois** `railway up`. Conferir sempre que `/version` traga `build` **e** `schema_expected`
+coerentes entre si antes de declarar o deploy concluído.
+
+### Verificação de disponibilidade obtida de fora
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | `postgres ok`, `redis ok`; `not_ready` só pela versão de migração, até o passo 3 rodar |
+| `GET /version` | `engine_version 1.0.0`, `ruleset_version 2026.12.1`, `schema_expected 0029` |
+| `GET /` do `hermes-web` | **200** |
+| `GET /api/v1/auth/me` pelo proxy do `hermes-web` | **401** — a API responde pelo proxy e exige autenticação |
+| `GET /metrics` sem token | **404** — a rota está desligada por não haver `HERMES_METRICS_TOKEN`; nunca 200 |
+
+### Volume
+
+`hermes-api-volume` criado em `/app/data/documents` e anexado ao `hermes-api`. A decisão de
+arquitetura descrita abaixo (API e worker precisam do mesmo diretório, e um volume monta em um
+serviço só) **continua aberta**: em `development` o worker roda embutido na API
+(`HERMES_WORKER_INLINE` é `true` por padrão), e como a imagem da API **não tem Tesseract**, o OCR
+responde indisponível com motivo explícito. Importação de PDF com texto nativo funciona; PDF
+digitalizado, não.
 
 ## Regra que não tem exceção
 
