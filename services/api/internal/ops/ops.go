@@ -54,11 +54,16 @@ type Waker interface {
 type Handler struct {
 	repo     *Repository
 	settings *Settings
+	vault    *Vault
 	waker    Waker
 }
 
 func NewHandler(repo *Repository, settings *Settings) *Handler {
 	return &Handler{repo: repo, settings: settings}
+}
+
+func (h *Handler) SetVault(v *Vault) {
+	h.vault = v
 }
 
 // SetWaker liga o despertar da fila usado depois de um retry. Sem ele, o worker pega a tarefa na próxima varredura.
@@ -72,6 +77,7 @@ func (h *Handler) Register(r gin.IRouter) {
 	h.RegisterNotifications(r)
 	h.RegisterActivityLogs(r)
 	h.RegisterSettings(r)
+	h.RegisterCredentials(r)
 }
 
 // cursor é a posição (instante, id) do último item entregue; a ordenação é sempre decrescente.

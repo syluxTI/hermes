@@ -132,7 +132,7 @@ func fail(c *gin.Context, err error) bool {
 }
 
 func (h *Handler) status(c *gin.Context) {
-	c.JSON(http.StatusOK, h.service.Status())
+	c.JSON(http.StatusOK, h.service.Status(c.Request.Context()))
 }
 
 func (h *Handler) listConsents(c *gin.Context) {

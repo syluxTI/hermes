@@ -57,6 +57,8 @@ const RBAC_PERMISSIONS = new Set([
   'logs.read',
   'settings.read',
   'settings.write',
+  'credentials.read',
+  'credentials.write',
   'notifications.read',
 ]);
 
@@ -74,7 +76,7 @@ describe('modules.registry', () => {
     const routes = PLATFORM_MODULES.flatMap((m) => moduleRoutes(m));
     expect(new Set(routes).size).toBe(routes.length);
     for (const route of routes) {
-      expect(route).toMatch(/^\/[a-z-]+$/);
+      expect(route).toMatch(/^\/[a-z-]+(\/[a-z-]+)?$/);
     }
   });
 

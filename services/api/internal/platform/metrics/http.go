@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
@@ -59,8 +60,13 @@ func Middleware(reg *Registry) gin.HandlerFunc {
 // tamanho nem o prefixo do token.
 func (r *Registry) Handler(token string) http.Handler {
 	token = strings.TrimSpace(token)
-	expected := sha256.Sum256([]byte(token))
+	return r.HandlerFor(func(context.Context) string { return token })
+}
+
+func (r *Registry) HandlerFor(resolve func(ctx context.Context) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		token := strings.TrimSpace(resolve(req.Context()))
+		expected := sha256.Sum256([]byte(token))
 		if token == "" {
 			http.NotFound(w, req)
 			return

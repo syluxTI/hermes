@@ -2,4 +2,4 @@
 
 package parsers
 
-const orcamentoFator = 4
+const orcamentoFator = 10

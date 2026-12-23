@@ -112,7 +112,9 @@ func main() {
 	queue := jobs.NewQueue(database, cache.Raw(), logger)
 
 	settings := ops.NewSettings(database)
+	vault := ops.NewVault(database, cipher)
 	opsHandler := ops.NewHandler(ops.NewRepository(database), settings)
+	opsHandler.SetVault(vault)
 	opsHandler.SetWaker(queue)
 	accountHandler := accounts.NewHandler(accounts.NewRepository(database), cipher)
 	ledgerHandler := ledger.NewHandler(ledger.NewRepository(database))
@@ -151,8 +153,7 @@ func main() {
 	leakageService := leakage.NewService(database, settings, queue)
 	disputesService := disputes.NewService(database)
 
-	// Sem chave configurada o provedor é nulo: as rotas de IA respondem "indisponível" e nada é enviado.
-	aiService := ai.NewService(database, settings, queue, ai.NewAnthropic(ai.AnthropicOptions{APIKey: cfg.AIAPIKey}),
+	aiService := ai.NewService(database, settings, queue, ai.NewVaultProvider(vault, ai.AnthropicOptions{}),
 		ai.Options{Model: cfg.AIModel, Documents: documentService, Reconciliation: reconciliationService})
 	allQueues := []string{reports.QueueName, ingestion.QueueName, documents.QueueName, reconciliation.QueueName,
 		integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName}
@@ -270,7 +271,14 @@ func main() {
 		c.JSON(status, gin.H{"status": map[bool]string{true: "ready", false: "not_ready"}[status == http.StatusOK], "checks": checks})
 	})
 
-	router.GET("/metrics", gin.WrapH(metricsRegistry.Handler(cfg.MetricsToken)))
+	router.GET("/metrics", gin.WrapH(metricsRegistry.HandlerFor(func(ctx context.Context) string {
+		token, err := vault.Secret(ctx, ops.CredentialMetricsToken)
+		if err != nil {
+			logger.Error("token de métricas do cofre ilegível", slog.String("erro", err.Error()))
+			return ""
+		}
+		return token
+	})))
 
 	router.GET("/version", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{

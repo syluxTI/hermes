@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ func TestUnavailableWithoutProvider(t *testing.T) {
 	fx := e.fx
 	txID := e.seedTx(fx, txSeed{Gross: "100.00", Description: "VENDA BALCAO"})
 	svc := e.service(NewAnthropic(AnthropicOptions{APIKey: ""}))
-	if svc.Available() {
+	if svc.Available(context.Background()) {
 		t.Fatal("serviço sem chave não pode se dizer disponível")
 	}
 	router := e.router(svc, principalOf(fx, allPermissions...))
@@ -92,7 +93,7 @@ func TestConsentAndReadsSurviveMissingKey(t *testing.T) {
 	proposal := e.proposal(fx, run)
 
 	svc := e.service(NewAnthropic(AnthropicOptions{APIKey: ""}))
-	if svc.Available() {
+	if svc.Available(context.Background()) {
 		t.Fatal("serviço sem chave não pode se dizer disponível")
 	}
 	router := e.router(svc, principalOf(fx, allPermissions...))

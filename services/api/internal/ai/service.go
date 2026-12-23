@@ -59,8 +59,19 @@ func (s *Service) SetAIDatabase(database *db.DB) {
 	}
 }
 
-// Available informa se há provedor configurado.
-func (s *Service) Available() bool { return s.provider != nil && s.model != "" }
+type ProviderGate interface {
+	Configured(ctx context.Context) bool
+}
+
+func (s *Service) Available(ctx context.Context) bool {
+	if s.provider == nil || s.model == "" {
+		return false
+	}
+	if gate, ok := s.provider.(ProviderGate); ok {
+		return gate.Configured(ctx)
+	}
+	return true
+}
 
 // asAI executa fn com o papel de banco da camada de IA (BR-101): dentro da transação escopada, os
 // privilégios passam a ser os de hermes_ai — sem INSERT, UPDATE ou DELETE em tabela financeira.
@@ -82,8 +93,8 @@ func purposeInfo(p *Purpose) PurposeInfo {
 }
 
 // Status devolve a disponibilidade do provedor e as capacidades.
-func (s *Service) Status() Status {
-	out := Status{Available: s.Available(), ConsentTermVersion: ConsentTermVersion, Purposes: make([]PurposeInfo, 0, len(purposes))}
+func (s *Service) Status(ctx context.Context) Status {
+	out := Status{Available: s.Available(ctx), ConsentTermVersion: ConsentTermVersion, Purposes: make([]PurposeInfo, 0, len(purposes))}
 	for _, p := range purposes {
 		out.Purposes = append(out.Purposes, purposeInfo(p))
 	}
@@ -305,7 +316,7 @@ func parseParams(purpose *Purpose, req AnalysisRequest) (analysisParams, error) 
 // fila sem provedor configurado, sem consentimento vigente do cliente para a finalidade (BR-106) ou
 // com o orçamento mensal de tokens do cliente esgotado.
 func (s *Service) RequestAnalysis(ctx context.Context, scope db.Scope, req AnalysisRequest, info RequestInfo) (*Run, error) {
-	if !s.Available() {
+	if !s.Available(ctx) {
 		return nil, ErrUnavailable
 	}
 	if scope.UserID == nil {

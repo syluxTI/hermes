@@ -38,7 +38,8 @@ type Entry struct {
 var actorTypes = map[string]bool{"user": true, "system": true, "worker": true, "integration": true, "ai": true}
 
 // sensitiveFragments: qualquer chave que contenha um destes trechos é removida de before/after.
-var sensitiveFragments = []string{"password", "secret", "token", "key", "authorization", "account_number", "mfa"}
+var sensitiveFragments = []string{"password", "secret", "token", "key", "authorization", "account_number", "mfa",
+	"senha", "segredo", "chave", "credencial"}
 
 // LogTx grava um registro em activity_logs dentro da transação do chamador, de modo que a trilha
 // só exista se a escrita que ela descreve também existir.

@@ -66,6 +66,9 @@ INSTÂNCIA (LF Gestão Financeira)
 **`instance_settings`** — `key`, `value JSONB`, `updated_by`, `updated_at`.
 Configuração da instância (dados da LF, parâmetros operacionais, tolerâncias padrão). Chave-valor, não é raiz de isolamento.
 
+**`instance_credentials`** — `id`, `key`, `encrypted_value BYTEA`, `key_version`, `fingerprint CHAR(12)`, `expires_at`, `created_by`, `created_at`, `revoked_at`, `revoked_by`, `revoke_reason`.
+Cofre das chaves das dependências externas da instância (`ai.api_key`, `mail.api_key`, `metrics.token`), cifradas em AES-256-GCM pela mesma `HERMES_ENCRYPTION_KEY` das integrações. Uma credencial ativa por chave (índice parcial `WHERE revoked_at IS NULL`); rotacionar revoga a ativa apagando o segredo da linha revogada e insere outra, de modo que o histórico fica sem segredo algum (`CHECK ((revoked_at IS NULL) = (encrypted_value IS NOT NULL))`). Como `instance_settings`, é tabela global da instância e **não tem RLS**: não há coluna de cliente para a política filtrar, e a proteção é a permissão `credentials.read` / `credentials.write` exigida na rota, somada ao fato de o segredo nunca sair do backend. O cofre vence a variável de ambiente correspondente sempre que houver credencial ativa e não vencida.
+
 **`users`** — `id`, `email` (único na instância), `full_name`, `password_hash`, `mfa_enabled`, `mfa_secret_encrypted`, `status` (`active` | `invited` | `suspended` | `disabled`), `last_login_at`, `failed_login_count`, `locked_until`, timestamps, `deleted_at`.
 
 **`roles`** — `id`, `key`, `name`, `description`, `is_system BOOLEAN`.

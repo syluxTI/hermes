@@ -131,9 +131,6 @@ func Load() (Config, error) {
 	if cfg.MetricsToken != "" && len(cfg.MetricsToken) < 32 {
 		return cfg, errors.New("HERMES_METRICS_TOKEN deve ter pelo menos 32 caracteres (ou ficar vazio para desligar /metrics)")
 	}
-	if cfg.IsProduction() && cfg.MailAPIKey == "" {
-		return cfg, errors.New("HERMES_RESEND_API_KEY é obrigatório em production")
-	}
 	return cfg, nil
 }
 

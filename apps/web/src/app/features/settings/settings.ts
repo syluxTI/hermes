@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { ApiProblem, ApiService, Collection, apiResource, problemOf } from '../../core/api';
 import { AuthService } from '../../core/auth/auth.service';
+import { SETTINGS_TABS } from '../../core/modules/modules.registry';
 import {
   HxBadge,
   HxCard,
@@ -13,6 +14,7 @@ import {
   HxModal,
   HxPageHeader,
   HxSkeleton,
+  HxTabs,
   ToastService,
   formatDateTime,
 } from '../../ui';
@@ -34,7 +36,7 @@ import {
 
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink, HxPageHeader, HxCard, HxField, HxBadge, HxModal, HxEmpty, HxError, HxSkeleton],
+  imports: [RouterLink, HxPageHeader, HxTabs, HxCard, HxField, HxBadge, HxModal, HxEmpty, HxError, HxSkeleton],
   template: `
     <hx-page-header
       eyebrow="Administração"
@@ -46,6 +48,7 @@ import {
       }
       <button type="button" class="ghost compact" [disabled]="settings.loading() || saving()" (click)="reload()">Recarregar</button>
     </hx-page-header>
+    <hx-tabs [tabs]="tabs" aria-label="Configurações" />
 
     @if (settings.loading() && !settings.value()) {
       <hx-skeleton [count]="8" />
@@ -286,6 +289,7 @@ export class Settings {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
+  protected readonly tabs = SETTINGS_TABS;
   protected readonly canWrite = this.auth.can('settings.write');
   protected readonly canSeeLogs = this.auth.can('logs.read');
 

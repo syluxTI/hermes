@@ -3,9 +3,12 @@ package ops
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -13,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/sylux/hermes/services/api/internal/identity"
+	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/dbtest"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
@@ -23,6 +27,7 @@ type env struct {
 	admin    *pgxpool.Pool
 	repo     *Repository
 	settings *Settings
+	vault    *Vault
 	handler  *Handler
 }
 
@@ -32,7 +37,23 @@ func setup(t *testing.T) env {
 	admin := dbtest.Admin(t)
 	repo := NewRepository(database)
 	settings := NewSettings(database)
-	return env{database: database, admin: admin, repo: repo, settings: settings, handler: NewHandler(repo, settings)}
+	vault := newTestVault(t, database)
+	handler := NewHandler(repo, settings)
+	handler.SetVault(vault)
+	return env{database: database, admin: admin, repo: repo, settings: settings, vault: vault, handler: handler}
+}
+
+func newTestVault(t *testing.T, database *db.DB) *Vault {
+	t.Helper()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatalf("aleatoriedade indisponível: %v", err)
+	}
+	cipher, err := crypto.NewCipher(base64.StdEncoding.EncodeToString(key))
+	if err != nil {
+		t.Fatalf("cifra de teste inválida: %v", err)
+	}
+	return &Vault{database: database, cipher: cipher, env: func(string) string { return "" }, now: time.Now}
 }
 
 func userName(t *testing.T, admin *pgxpool.Pool, id uuid.UUID) string {

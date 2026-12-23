@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12; **CI executando pela primeira vez** no PR #2, inclusive `-race` e o ensaio de backup |
+| 10 — Produção | **Parcial — sem deploy** | Volume criado e Railway destravada em 23/12. **CI executado pela primeira vez**: Backend Go (com `-race` e ensaio de backup), Imagens Docker e Varredura de segredos **passaram** |
 
 ---
 
@@ -464,6 +464,67 @@ Estado da nuvem no início da sessão, registrado: `readyz` **não pronto** (`ve
 ### Higiene de repositório — falso alarme registrado
 
 Dois agentes relataram `gofmt -l .` acusando 250 dos 289 arquivos `.go` e sugeriram criar `.gitattributes` com `*.go text eol=lf`. **Esse arquivo já existe e já tem essa regra.** O que acontece é que o working tree está em CRLF por `core.autocrlf=true`, enquanto o git normaliza para LF no commit — o CI, que faz checkout em Linux, vê os arquivos formatados. Não há nada a corrigir, e normalizar o working tree atropelaria trabalho em curso sem ganho.
+
+### CI executado pela primeira vez — e o que ele pegou
+
+O PR [#2](https://github.com/syluxTI/hermes/pull/2) fez o workflow rodar pela primeira vez. Ele **reprovou de saída**, que era exatamente o ponto: três achados que nenhuma execução local tinha produzido.
+
+| # | Achado | Natureza | Desfecho |
+|---|---|---|---|
+| 1 | **Nome de variável sensível no bundle do frontend** — o build carregava a string literal `HERMES_ANTHROPIC_API_KEY`, escrita numa mensagem de interface (`assistant.ts:110`). Derrubava os dois jobs do portão de segurança | Defeito real de segurança | Corrigido: a mensagem passa a usar o campo `reason` que o backend já devolve em `GET /ai/status`, que era o desenho certo desde o início. O varredor foi de "1 problema" para "77 arquivos, nenhum segredo" |
+| 2 | **`-race` reprovou o backend** — `TestPathologicalInputs`, "leitor não terminou em 30s (1000000 bytes)" | Limite de teste, não defeito | Corrigido no ponto certo, depois de medir |
+| 3 | **Quatro vulnerabilidades de dependência alcançáveis** | Real, com correção publicada | Em tratamento |
+
+**Sobre o achado 2, o percurso importa mais que a correção.** A primeira tentativa mexeu no orçamento externo de 15 s por caso — lugar errado: quem estourava era um prazo interno de 30 s dentro de `exercise`, que roda cinco leitores sobre a mesma entrada. E o fator escolhido (4×) foi estimativa, não medição.
+
+Antes de afrouxar qualquer limite, a escala foi medida, para não esconder defeito atrás de número maior:
+
+| Entrada | Tempo do leitor CSV |
+|---|---|
+| 125 KB | 157 ms |
+| 250 KB | 395 ms |
+| 500 KB | 561 ms |
+| 1 MB | 1,11 s |
+
+**Escala linear.** Não há comportamento quadrático nem vetor de negação de serviço em arquivo enviado por usuário — que é precisamente o que essa guarda existe para pegar. A sobrecarga real do detector de corrida, medida em contêiner Linux, ficou entre **12× e 25×**, não 4×. O fator passou a 10×, aplicado aos dois limites por restrição de build (`//go:build race`), de modo que a guarda continua apertada na execução normal.
+
+**Resultado final do CI:**
+
+| Job | Estado |
+|---|---|
+| **Backend Go** (fmt, vet, build, migrações, `-race`, ensaio de backup com restauração) | **passou — 2m34s** |
+| **Imagens Docker** (API, worker, frontend + varredura da imagem) | **passou — 1m43s** |
+| **Varredura de segredos** | **passou** |
+| Frontend Angular | ver abaixo |
+| Vulnerabilidades (Go) | informativo; quatro correções pendentes |
+
+É a primeira vez que `-race` roda no projeto inteiro e a primeira vez que o ensaio de backup e restauração roda fora desta máquina.
+
+### Flake do Vitest, reproduzido e corrigido na raiz
+
+O job de frontend reprovava com `No test suite found in file assistant.logic.spec.ts`, enquanto a suíte passava aqui — inclusive com o cache do Angular apagado (57 arquivos, 1.074 testes).
+
+A diferença foi reproduzida em contêiner Linux com `npm ci` limpo, igual ao CI, e a causa apareceu: **`TestTimeoutError: Test timed out in 5000ms`**. O limite padrão do Vitest é apertado demais para teste de componente Angular em máquina de dois núcleos; quando um worker é estrangulado durante a coleta, o relato vira "nenhuma suíte encontrada" em vez de "tempo esgotado", e por isso o sintoma no CI não parecia tempo.
+
+Três agentes distintos já haviam esbarrado nisso e registrado como "flakiness sob carga". Corrigido na raiz: `apps/web/vitest-base.config.mts` com `testTimeout` e `hookTimeout` de 30 s, ligado ao builder por `runnerConfig` em `angular.json`.
+
+### Cofre de credenciais da instância — primeira metade do escopo novo
+
+Fecha a lacuna levantada: chave da IA, chave de e-mail e token de métricas eram variável de ambiente em claro, lidas uma única vez no boot, sem tela, endpoint nem tabela.
+
+**Migração 0028**, tabela `instance_credentials` espelhando `integration_credentials`: `encrypted_value BYTEA` cifrado em AES-256-GCM pela `HERMES_ENCRYPTION_KEY`, `key_version`, `fingerprint` de 12 hex, validade, autor, e `CHECK ((revoked_at IS NULL) = (encrypted_value IS NOT NULL))` — credencial ativa tem segredo, histórico nunca tem. Índice único parcial garante uma ativa por chave.
+
+| Decisão | Como ficou |
+|---|---|
+| Precedência | O cofre vence a variável de ambiente quando há credencial **ativa e não vencida**; a variável é a reserva do primeiro boot e do CI. Cofre vazio com env presente não quebra nada |
+| **Recarga em runtime** | `Vault.Secret` lê e decifra **a cada chamada, sem cache**: registrar a chave pela tela passa a valer sem reiniciar API nem worker, e em todos os processos. O provedor de IA só reconstrói o cliente HTTP quando a chave muda |
+| Permissão | `credentials.read` e `credentials.write`, próprias, só para `owner` e `admin`. `settings.write` **não** abre o cofre, e há teste para isso |
+| RLS | A tabela é global da instância e não tem coluna de cliente; sem RLS, como `instance_settings`. Declarado em `COMMENT ON TABLE` e na lista fechada do teste de catálogo de RLS |
+| Tela | `/configuracoes/credenciais`, com situação, origem do valor, impressão digital, autor, validade e histórico de rotações. Campo de segredo sempre vazio ao abrir, nunca devolvido pela API |
+
+A prova exigida existe como teste: `TestCredencialNaoVazaEmRespostaNemNaTrilha` confere que o segredo não aparece no corpo do `PUT`, nem no do `GET`, nem na coluna do banco, nem em `activity_logs` — e que a trilha registra o fingerprint, não o valor.
+
+**Uma trava foi removida com justificativa:** `config.Load()` abortava o boot em `production` sem `HERMES_RESEND_API_KEY`, embora **não exista cliente de e-mail no repositório** — `MailAPIKey` não é consumido por nenhum código fora do `config.go`. Com a chave podendo vir do cofre, essa trava passaria a derrubar instalação legítima. A chave segue sendo lida como reserva.
 
 ### Escopo novo pedido pelo produto em 23/12/2026
 

@@ -122,6 +122,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/settings/settings').then((m) => m.Settings),
   },
   {
+    path: 'configuracoes/credenciais',
+    canActivate: [authGuard],
+    data: { permission: 'credentials.read' },
+    loadComponent: () => import('./features/settings/credentials').then((m) => m.Credentials),
+  },
+  {
     path: 'integracoes',
     canActivate: [authGuard],
     data: { permission: 'integrations.read' },

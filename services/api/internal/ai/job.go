@@ -149,7 +149,7 @@ func (s *Service) prepare(ctx context.Context, scope db.Scope, runID uuid.UUID) 
 			return ops.LogTx(ctx, tx, s.aiEntry(out.clientID, action, runID, nil, map[string]any{
 				"purpose": purposeKey, "status": status, "failure_code": code, "reason": reason, "provider_requests": 0}))
 		}
-		if !s.Available() {
+		if !s.Available(ctx) {
 			return end(StatusFailed, failureUnavailable, unavailableDetail, "ai.analysis_failed")
 		}
 		purpose, ok := purposeOf(purposeKey)

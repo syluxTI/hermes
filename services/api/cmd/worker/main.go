@@ -116,13 +116,13 @@ func main() {
 		os.Exit(1)
 	}
 	integrationsService := integrations.NewService(database, cipher, queue, integrations.DefaultRegistry(), settings, logger)
+	vault := ops.NewVault(database, cipher)
 
 	expectedVersion, err := migrate.Latest(cfg.MigrationsDir)
 	if err != nil {
 		logger.Warn("diretório de migrações não encontrado", slog.String("erro", err.Error()))
 	}
-	// Sem chave configurada o provedor é nulo: as rotas de IA respondem "indisponível" e nada é enviado.
-	aiService := ai.NewService(database, settings, queue, ai.NewAnthropic(ai.AnthropicOptions{APIKey: cfg.AIAPIKey}),
+	aiService := ai.NewService(database, settings, queue, ai.NewVaultProvider(vault, ai.AnthropicOptions{}),
 		ai.Options{Model: cfg.AIModel, Documents: documentService, Reconciliation: reconciliationService})
 	queues := []string{ingestion.QueueName, reports.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName}
 	metricsRegistry := metrics.NewRegistry()
@@ -151,7 +151,14 @@ func main() {
 				health.Migrations(database, expectedVersion),
 				health.WritableDir("storage", cfg.StorageRoot),
 			},
-			health.Routes{"/metrics": metricsRegistry.Handler(cfg.MetricsToken)})
+			health.Routes{"/metrics": metricsRegistry.HandlerFor(func(ctx context.Context) string {
+				token, err := vault.Secret(ctx, ops.CredentialMetricsToken)
+				if err != nil {
+					logger.Error("token de métricas do cofre ilegível", slog.String("erro", err.Error()))
+					return ""
+				}
+				return token
+			})})
 		if err := health.Serve(ctx, cfg.WorkerHTTPPort, mux, logger); err != nil {
 			logger.Error("servidor de saúde do worker encerrou com erro", slog.String("erro", err.Error()))
 			stop()

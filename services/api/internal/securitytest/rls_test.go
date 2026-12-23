@@ -29,6 +29,7 @@ var instanceTables = map[string]string{
 	"role_permissions":        "catálogo RBAC",
 	"user_roles":              "concessões de papel (o escopo por cliente nasce daqui)",
 	"instance_settings":       "configuração da instância",
+	"instance_credentials":    "cofre de credenciais da instância: sem cliente, protegido pela permissão na rota",
 	"schema_migrations":       "controle de migrações",
 	"legal_references":        "base legal versionada, comum a todos os clientes",
 	"legal_reference_reviews": "revisões da base legal",
