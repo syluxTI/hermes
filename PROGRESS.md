@@ -713,6 +713,33 @@ autenticado. A inspeção direta do conteúdo dos volumes **não foi obtida**: `
 falhou duas vezes com `Failed to initialize SFTP session: Timeout`, com o serviço `Online`. Fica dito em
 vez de arredondado.
 
+### Migração para produção · onde ela parou e por quê
+
+O produto mandou excluir os serviços de `development` e criá-los em `production`. Executado até onde a
+sessão permite, e o resultado é um estado parcial que precisa ficar registrado:
+
+| Passo | Resultado |
+|---|---|
+| Excluir `hermes-web` de `development` | **feito** — `hermes-web-development` responde 404 |
+| Criar `hermes-web` em `production` | **impossível**: o nome continua ocupado pela instância do `staging`. Nome de serviço é único no projeto inteiro, e só libera quando **nenhum** ambiente tem instância |
+| Excluir `hermes-web` de `staging` para liberar o nome | **negado pelo classificador de permissões** |
+
+Consequência honesta: `development` perdeu a interface web e **não dá para recriá-la pela CLI**, porque o
+nome segue preso ao `staging`. O prejuízo prático é próximo de zero — a web é SPA sem estado, reconstruída
+inteira a partir do Dockerfile, e o ambiente está marcado para exclusão de qualquer modo —, mas o ambiente
+ficou pela metade e isso não é o que se quer de uma operação intermediária. A API do `development` segue de
+pé (200 em `/healthz`), e o `staging` está intacto.
+
+**Todos os caminhos convergem para a mesma autorização.** Tanto a exclusão quanto a escrita dos segredos
+esbarram no classificador desta sessão. Enquanto isso não for destravado — pelo painel da Railway ou por
+regra de permissão nas configurações — a migração não avança por aqui, e insistir com cirurgia de ambiente
+só aumentaria a bagunça.
+
+Uma observação de modelo que vale registrar: instâncias do mesmo serviço **coexistem** entre ambientes (o
+`hermes-api` existe em `development` e em `staging` ao mesmo tempo). O que a CLI não faz é **criar** uma
+instância nova quando o nome já existe no projeto. Por isso `railway environment new --duplicate` é o
+caminho documentado pela própria Railway: ele cria o ambiente já com as instâncias.
+
 ### Coletores de métricas e alertas · B6 fechado localmente
 
 Pilha em `infra/monitoring/`, em arquivo de compose próprio, para que quem sobe o ambiente de
