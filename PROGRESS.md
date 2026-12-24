@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **`development` e `staging` no ar; `production` provisionado** | `development` e `staging` verificados de fora em 23/12 na migração `0029`. **CI verde nos cinco jobs.** B2 e B3 fechados em 23/12; B7 provisionado em 24/12 (Postgres, Redis e bucket de produção no ar). `hermes-api` e `hermes-web` **não implantados em produção**: dependem dos seis segredos, que só uma pessoa define |
+| 10 — Produção | **No ar e verificada de fora** | Os cinco serviços Online em `production`, único ambiente restante. `/readyz` **ready** na migração `0031`, `/version` coerente, web em `hermes.sylux.com.br`, CORS conferido, OCR disponível no worker (`tesseract 5.3.0`), `owner` criado exigindo MFA. **Backup dispensado por decisão de produto.** Falta trocar a chave de criptografia, que hoje é a de desenvolvimento |
 
 ---
 
@@ -637,6 +637,97 @@ O levantamento mostrou o tamanho real de cada uma: o cofre AES-256-GCM existente
 ---
 
 ## Sessão de 24 de dezembro de 2026 · staging, produção e decisões de produto
+
+### Produção no ar · 24/12/2026
+
+Os cinco serviços estão **Online** e a verificação de disponibilidade foi obtida **de fora**, como a regra
+sem exceção do runbook exige:
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0031`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 1a04d928ef65`, `env production`, `schema_expected 0031` — rótulo e esquema coerentes |
+| `GET /metrics` sem token | **401** (há token configurado; 404 é o caso de não haver nenhum) |
+| `GET /` do web em `hermes.sylux.com.br` | **200** |
+| `/api/v1/auth/me` pelo proxy do web | **401** |
+| CORS a partir do domínio real | `access-control-allow-origin: https://hermes.sylux.com.br` com credenciais |
+
+Serviços: `hermes-api`, `hermes-web`, `hermes-worker`, `Postgres-hM4y` e `Redis-yqJz`, todos em `sfo`,
+com o bucket `files-production` em `sjc`.
+
+### O defeito que travava o deploy, e por que nenhum teste o pegaria
+
+A API subia e morria em laço com `failed SASL auth: password authentication failed for user "hermes_app"`
+— exatamente a armadilha nº 3 já documentada. A causa, porém, era nova: **a Railway descontinuou
+config-as-code em 2026-12-01**, e o aviso dizia `Existing files keep working until 2026-12-01`. Isto é,
+o prazo venceu há 23 dias. O `railway.json` que eu havia escrito **nunca foi lido**, o pré-deploy não
+rodou, e o banco ficou sem migração e sem senha no papel de aplicação.
+
+A sucessora é `.railway/railway.ts` (infraestrutura como código). O `railway config migrate --show`
+mostrou o arquivo que ele geraria e **não o adotei**: ele declara o projeto inteiro — volumes, buckets,
+comandos de partida — e marcava `builder: "RAILPACK"` para serviços que constroem por Dockerfile.
+Escrever um arquivo declarativo que descreve mal o que já existe é trocar um problema conhecido por um
+desconhecido.
+
+**Correção adotada:** o pré-deploy saiu da plataforma e entrou no `entrypoint.sh` da imagem, atrás de
+`HERMES_MIGRATE_ON_BOOT` (desligado por padrão). É idempotente, versionado, funciona em qualquer
+ambiente e **falha fechado** — se a migração falhar, o contêiner não sobe, em vez de servir sobre banco
+não migrado. Ressalva registrada: com mais de uma réplica os processos disputariam a migração; produção
+roda uma.
+
+Outra dúvida fechada no caminho: **`sslmode=require` funciona** neste PostgreSQL. O erro era de
+autenticação, não de TLS.
+
+### Worker no ar · o OCR deixou de ser lacuna
+
+`hermes-worker` subiu como quinto serviço e o log fecha uma pendência antiga:
+`motor de OCR disponível — motor="tesseract 5.3.0" idioma="por"`. A imagem da API não tem Tesseract; a do
+worker tem. Enquanto `HERMES_WORKER_INLINE=true` fazia a API processar a fila, importação de PDF
+digitalizado falharia. Agora não.
+
+Com o worker dedicado, `HERMES_WORKER_INLINE` da API passou a `false` e a API reiniciou **sem** a linha
+`runner de tarefas iniciado` — só um runner disputa as filas, que é o que a Fase 10 pede.
+
+As 19 variáveis do worker foram definidas **por variável de referência** ao `hermes-api`
+(`${{hermes-api.HERMES_ENCRYPTION_KEY}}` e companhia), de modo que nenhum segredo passou por linha de
+comando e existe uma única fonte da verdade.
+
+### Domínio próprio
+
+O `hermes-web` passou a responder em **`hermes.sylux.com.br`**, domínio próprio configurado pelo produto,
+que substituiu o gerado. O domínio antigo passou a devolver 404 — o que, por um instante, pareceu queda.
+Não era: os logs mostravam tráfego real sendo servido com 200 no domínio novo.
+
+Consequência que **precisou de correção**: `HERMES_CORS_ORIGINS` continuava apontando para o domínio
+gerado. Com origem fechada e sem curinga, requisição do navegador a partir do domínio real seria
+recusada. Ajustado e conferido na prática pelo cabeçalho de resposta.
+
+### Usuário owner
+
+Criado `admsylux@gmail.com`, papel `owner`, com senha gerada **dentro do contêiner** e nunca impressa em
+lugar nenhum — nem no transcrito, nem no histórico de shell. O primeiro acesso exige redefinição de senha
+e matrícula de MFA, porque `HERMES_MFA_ENFORCED=true` e o papel `owner` exige segundo fator.
+
+Estado conferido no banco: `mfa_ativo=false`, `mfa_cifrado=false`. **Nada foi cifrado ainda.**
+
+### Decisão de produto · backup dispensado
+
+A pedido do produto, em 24/12/2026, o backup **deixa de ser pendência de go-live**. Fica registrado o que
+isso significa, sem alarde e sem esconder: PITR, backup manual e agendamento do PostgreSQL são exclusivos
+de workspace Pro e o projeto está no Hobby, então **não existe backup de nenhum tipo em produção** — nem
+do banco, nem do acervo. O bucket da Railway não tem versionamento nem *object lock*, de modo que um
+`DELETE` em objeto do acervo é definitivo. Os scripts de backup existem e estão ensaiados; o que não
+existe é agenda e destino. A responsabilidade pela perda eventual é de quem dispensou a rotina.
+
+### A única coisa que ainda falta
+
+**A chave de criptografia de produção é a mesma do `.env` de desenvolvimento.** Verificado comparando
+digests, sem expor nenhuma das duas: `18bbf3caacb4cbeb` nos dois lados. Enquanto `mfa_cifrado=false` e
+não houver credencial de integração nem número de conta, trocar custa um comando e **zero recifragem**.
+Depois da primeira matrícula de MFA, passa a exigir rotação com janela de duas chaves.
+
+
 
 ### Bucket do staging
 
