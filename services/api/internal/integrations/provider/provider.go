@@ -400,6 +400,26 @@ type RecordError struct {
 
 func (e *RecordError) Error() string { return e.Reason }
 
+func Retryable(err error) bool {
+	if err == nil {
+		return false
+	}
+	var limited *RateLimitedError
+	var transient *TransientError
+	var protocol *ProtocolError
+	var record *RecordError
+	switch {
+	case errors.As(err, &limited), errors.As(err, &transient):
+		return true
+	case errors.Is(err, ErrUnauthorized), errors.Is(err, ErrAuthExpired), errors.Is(err, ErrCredentialMissing),
+		errors.Is(err, ErrCapabilityUnsupported), errors.Is(err, ErrInvalidSignature), errors.Is(err, ErrReplay):
+		return false
+	case errors.As(err, &protocol), errors.As(err, &record):
+		return false
+	}
+	return true
+}
+
 // Reject cria um RecordError.
 func Reject(format string, args ...any) error {
 	return &RecordError{Reason: fmt.Sprintf(format, args...)}

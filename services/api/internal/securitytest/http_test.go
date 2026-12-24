@@ -31,6 +31,10 @@ var publicRoutes = map[string]string{
 	"POST /api/v1/auth/refresh":                         "exige o cookie de renovação (HttpOnly, SameSite=Strict)",
 	"POST /api/v1/auth/logout":                          "revoga a sessão do cookie de renovação; sem cookie não faz nada",
 	"POST /api/v1/webhooks/integrations/:connection_id": "chamada de terceiro; autenticada pela assinatura do webhook da conexão",
+	"GET /api/v1/legal/documents":                       "termo, privacidade e cookies precisam ser legíveis antes do login; não expõem dado de ninguém",
+	"GET /api/v1/legal/documents/:slug":                 "o texto legal vigente é público por desenho",
+	"GET /api/v1/legal/cookies":                         "o aviso de cookies aparece antes do login; devolve o catálogo e a decisão do próprio navegador",
+	"PUT /api/v1/legal/cookies/consent":                 "o visitante sem login precisa poder manifestar e revogar; a linha é do navegador (cookie hermes_visitor), não de uma conta",
 }
 
 // authenticatedOnly é a lista fechada de rotas privadas que não exigem permissão RBAC: operam
@@ -43,6 +47,9 @@ var authenticatedOnly = map[string]string{
 	"POST /api/v1/auth/mfa/activate":      "ativa o MFA da própria conta",
 	"POST /api/v1/auth/mfa/disable":       "desliga o MFA da própria conta, mediante senha e código",
 	"GET /api/v1/notifications":           "caixa de entrada do próprio usuário",
+	"GET /api/v1/legal/acceptances/me":    "os próprios aceites e o que falta aceitar",
+	"POST /api/v1/legal/acceptances":      "registra o aceite da própria conta",
+	"GET /api/v1/legal/cookies/history":   "histórico de manifestação do próprio navegador",
 	"POST /api/v1/notifications/read-all": "marca como lidas só as notificações do próprio usuário",
 	"POST /api/v1/notifications/:id/read": "marca como lida só notificação do próprio usuário (404 se de outro)",
 }

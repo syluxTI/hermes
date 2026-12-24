@@ -339,3 +339,57 @@ O código dos handlers em `services/api/internal/` é a referência.
 - **Dashboard**: `/dashboard/summary`, `/dashboard/charts/{chart_key}`, `/dashboard/filters`. Indicadores de fases futuras vêm com `available: false` e o motivo.
 - **Operação**: `/tasks` (lista, `/queues/status`, detalhe, `retry`, `cancel`), `/notifications` (lista com `meta.unread_count`, `read`, `read-all`), `/activity-logs`, `/settings` (`GET` e `PATCH` atômico com motivo), `/credentials` (cofre de chaves externas, sem segredo na resposta).
 - **Erros de domínio novos (422)**: `external_id_conflict` (staging), `company_mismatch` e `currency_mismatch` (lançamento manual), `ocr_unconfirmed` e `nothing_to_promote` (commit).
+
+---
+
+## Adendo de 23/12/2026 · documentos legais e consentimento de cookies
+
+Doze rotas sob `/api/v1/legal`. Quatro são **públicas por desenho** — o aviso de cookies e as páginas
+de termos e privacidade precisam funcionar antes do login — e estão declaradas como tal na lista
+fechada `publicRoutes` do teste de segurança, que exige 401 de toda rota não listada.
+
+### Públicas
+
+| Método | Rota | Devolve |
+|---|---|---|
+| `GET` | `/legal/documents` | Coleção das versões vigentes dos três documentos, **sem o corpo** |
+| `GET` | `/legal/documents/:slug` | A versão vigente **com o corpo** em Markdown. `slug` ∈ `termos` \| `privacidade` \| `cookies` |
+| `GET` | `/legal/cookies` | `policy_version`, `policy_sha256`, o catálogo por categoria, o consentimento vigente deste navegador e `needs_decision` |
+| `PUT` | `/legal/cookies/consent` | Registra a manifestação. Corpo: `decision` e `preferences` |
+
+`PUT /legal/cookies/consent` aceita `accepted_all` (exige `preferences` verdadeiro),
+`rejected_optional` e `withdrawn` (exigem falso) e `custom` (livre). Combinação incoerente responde
+**422** com código `invalid_decision` — a mesma regra vale no banco, por restrição. A rota emite os
+cookies `hermes_visitor` (identificador aleatório do navegador, `HttpOnly`) e `hermes_consent`
+(decisão e versão aceita, legível pelo cliente para que a interface não precise consultar a API a cada
+carga).
+
+### Privadas
+
+| Método | Rota | Permissão |
+|---|---|---|
+| `GET` | `/legal/acceptances/me` | só autenticação — `pending` e `accepted` do próprio usuário |
+| `POST` | `/legal/acceptances` | só autenticação — registra o aceite da própria conta |
+| `GET` | `/legal/cookies/history` | só autenticação — histórico de manifestação do próprio navegador |
+| `GET` | `/legal/documents/:slug/history` | `legal.read` |
+| `POST` | `/legal/documents` | `legal.publish` |
+
+`POST /legal/acceptances` recebe `kind`, `version`, `content_sha256` e `context`. O hash não é
+decorativo: se a versão deixou de ser a vigente responde **409** (`a versão aceita não é mais a
+vigente`), e se o hash não corresponde ao texto vigente responde **409** (`o texto aceito não
+corresponde ao texto vigente`). Isso impede registrar aceite de um texto que não era o que estava em
+tela. Aceitar duas vezes a mesma versão é **idempotente**: devolve o mesmo registro, com a data
+original.
+
+`POST /legal/documents` recebe `kind`, `version`, `title`, `summary`, `body`, `effective_from`
+opcional e `no_acceptance` opcional. Publicar aposenta a versão anterior na mesma transação. O corpo
+precisa de pelo menos 200 caracteres (**422** `too_short`), a versão precisa seguir `AAAA-MM-DD[.N]`
+com mês e dia válidos (**422** `invalid_version`) e versão repetida responde **409**.
+
+### Portão de aceite
+
+Um middleware aplicado ao grupo privado responde **403** com código `legal_acceptance_required` a
+qualquer requisição que não seja `GET`, `HEAD` ou `OPTIONS` enquanto houver documento vigente que
+exija aceite e ainda não aceito pelo usuário. As próprias rotas de `/legal` ficam de fora, para que o
+usuário consiga ler e aceitar. Leitura permanece liberada: a interface bloqueia tudo, a API bloqueia a
+escrita.

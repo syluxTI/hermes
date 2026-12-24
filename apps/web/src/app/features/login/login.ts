@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ParticleField } from '../../shared/particle-field/particle-field';
@@ -17,7 +17,7 @@ type Step = 'credentials' | 'setup' | 'verify' | 'codes';
 
 @Component({
   selector: 'app-login',
-  imports: [HxCard, HxCopy, HxError, HxField, HxSkeleton, HxStepper, ParticleField],
+  imports: [HxCard, HxCopy, HxError, HxField, HxSkeleton, HxStepper, ParticleField, RouterLink],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })

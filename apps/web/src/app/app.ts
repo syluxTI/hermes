@@ -12,12 +12,14 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { filter } from 'rxjs';
 
 import { AuthService } from './core/auth/auth.service';
+import { LegalService } from './core/legal/legal.service';
 import { MotionService } from './core/motion/motion.service';
 import { PLATFORM_MODULES, PlatformModule, isModuleActive } from './core/modules/modules.registry';
 import { NotificationsService } from './core/notifications/notifications.service';
 import { ThemeService } from './core/theme/theme.service';
 // Importações diretas, não pelo barril `./ui`: o shell está no bundle inicial e o barril
 // arrastaria a biblioteca inteira (gráficos, formulários) para fora do lazy loading.
+import { CookieBanner } from './features/legal/cookie-banner';
 import { HxCursor } from './ui/cursor';
 import { HxGrain, HxVignette } from './ui/overlays';
 import { HxToastHost } from './ui/toast';
@@ -28,7 +30,7 @@ export interface ModuleSector {
 }
 
 @Component({
-  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxToastHost, HxCursor],
+  imports: [RouterOutlet, RouterLink, HxGrain, HxVignette, HxToastHost, HxCursor, CookieBanner],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -39,6 +41,7 @@ export class App {
   private readonly motion = inject(MotionService);
   private readonly router = inject(Router);
   private readonly notifications = inject(NotificationsService);
+  private readonly legal = inject(LegalService);
 
   private readonly linkRow = viewChild<ElementRef<HTMLElement>>('linkRow');
 
@@ -48,6 +51,7 @@ export class App {
   readonly pill = signal<{ x: number; w: number } | null>(null);
   readonly url = signal(this.router.url);
   readonly unreadLabel = this.notifications.label;
+  readonly showCookieNotice = this.legal.needsCookieDecision;
 
   readonly sectors = computed<readonly ModuleSector[]>(() => {
     const groups = new Map<string, PlatformModule[]>();
@@ -65,6 +69,8 @@ export class App {
   });
 
   constructor() {
+    this.legal.loadCookieState();
+
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((event) => {
       this.url.set(event.urlAfterRedirects);
       this.schedulePill();
@@ -78,6 +84,7 @@ export class App {
         this.notifications.start();
       } else {
         this.notifications.stop();
+        this.legal.invalidatePending();
       }
     });
 

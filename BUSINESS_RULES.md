@@ -180,3 +180,29 @@ Havendo conflito, prevalece a fonte de maior hierarquia, e o conflito é **regis
 | BR-113 | Todo número é rastreável: clicar no indicador leva aos registros que o compõem. |
 | BR-114 | Todo relatório traz período, cliente, filtros, fontes, metodologia, data de geração, responsável, evidências, observações e limitações (Seção 18). |
 | BR-115 | Dado parcial é rotulado como parcial, com a razão (sincronização incompleta, integração em erro, período sem cobertura). |
+
+---
+
+## 11. Documentos legais, aceite e cookies (BR-120 a BR-129)
+
+Acrescentadas em 23/12/2026. Cada uma tem teste nomeado em `internal/legal`.
+
+| # | Regra |
+|---|---|
+| BR-120 | O hash do conteúdo de um documento legal é calculado **pelo banco**, a partir do próprio corpo, e nunca informado pela aplicação. Não existe documento cujo hash não corresponda ao texto. |
+| BR-121 | Versão publicada é imutável: texto, vigência e exigência de aceite não podem ser alterados, e a versão não pode ser apagada. Mudar o texto significa publicar versão nova. |
+| BR-122 | Há no máximo uma versão vigente por tipo de documento. Publicar aposenta a anterior na mesma transação. |
+| BR-123 | O aceite registra o **hash do texto aceito**, não apenas a versão. Aceite cujo hash não seja o do texto vigente é recusado: não se registra aceite de um texto que não estava em tela. |
+| BR-124 | Aceitar a mesma versão duas vezes é idempotente — devolve o registro original, com a data original, sem gerar linha nova. |
+| BR-125 | O aceite é append-only: não pode ser alterado nem apagado, nem pela aplicação (privilégio revogado) nem por gatilho. |
+| BR-126 | Enquanto houver documento vigente que exija aceite e ainda não aceito, nenhuma **escrita** é aceita pela API. A leitura permanece liberada, e as rotas de leitura e aceite dos documentos ficam de fora do bloqueio. |
+| BR-127 | Cookie estritamente necessário não é objeto de escolha: a coluna que o marca é sempre verdadeira por restrição de banco. A política declara isso em vez de oferecer opção inexistente. |
+| BR-128 | A recusa da categoria opcional tem efeito observável: o tema deixa de ser gravado, o sistema passa a seguir a preferência do sistema operacional e o valor já gravado é removido do navegador no momento da recusa. |
+| BR-129 | A manifestação sobre cookies é trilha append-only: mudar de ideia grava linha nova e aposenta a anterior, sem apagar a decisão anterior. Há no máximo uma vigente por navegador, e um visitante sem login pode manifestar e revogar. |
+
+**Nota sobre revogação.** A revogação do consentimento — tanto de cookies quanto da camada de IA
+(BR-106) — não depende de o provedor externo estar disponível nem de nenhuma credencial estar
+configurada. O caminho de revogação é deliberadamente separado do caminho de uso, para que uma falha
+técnica nunca bloqueie um direito do titular. Essa separação foi uma correção de defeito real, feita
+em 23/12/2026 na camada de IA, e vale como princípio para toda manifestação de vontade registrada no
+sistema.

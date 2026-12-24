@@ -288,3 +288,97 @@ Logs estruturados em JSON com `request_id`, `user_id`, `client_id` e `module`, c
 | ~~Q-08~~ | ~~Retenção documental~~ — **resolvida em 18/12/2026**: 5 anos fiscal, 10 anos contratual, expurgo real depois (ADR-013) | — |
 
 Com Q-02, Q-03, Q-04, Q-06 e Q-08 resolvidas em 18/12/2026, **nenhuma decisão de produto bloqueia as Fases 3 e 4**. Resta Q-05, que bloqueia apenas a declaração de integração funcional na Fase 5. Dois bloqueios passaram a ser de **acesso de infraestrutura**, não de decisão: a CLI da Railway autenticada numa conta sem acesso ao projeto `hermes`, e o Docker Desktop parado na máquina de desenvolvimento.
+
+---
+
+## Adendo de 23/12/2026 · ADR-016 e ADR-017
+
+### ADR-016 — Acervo de originais no bucket nativo da Railway
+
+**Contexto.** ADR-008 definiu o volume da Railway como armazenamento dos originais. Duas limitações
+reais apareceram depois: um volume da Railway **monta em um único serviço**, e API e worker precisam do
+mesmo acervo (bloqueio B2 do checklist de go-live); e o volume não tem snapshot próprio.
+
+**Decisão.** O acervo passa a viver num **bucket nativo da Railway** — armazenamento de objetos
+privado, S3-compatível, cobrado por GB armazenado, que fica no mesmo projeto ao lado dos serviços. No
+Hermes ele é um serviço próprio chamado `files`. O destino é selecionado por `HERMES_STORAGE_DRIVER`:
+
+| Valor | Comportamento |
+|---|---|
+| `volume` (padrão) | Volume em disco, como em ADR-008 |
+| `bucket` | Bucket da Railway, por `BUCKET_ENDPOINT`, `BUCKET_NAME`, `BUCKET_ACCESS_KEY_ID` e `BUCKET_SECRET_ACCESS_KEY` |
+| `auto` | Usa o bucket quando há credencial; sem credencial, usa o volume e **declara o motivo** no log |
+
+Os três módulos que consomem armazenamento (`ingestion`, `documents`, `reports`) já dependiam de
+interface, não do tipo concreto, então o driver novo entrou sem tocar em regra de negócio.
+
+**Consequências.** Resolve B2: o bucket é acessado por HTTP e API e worker enxergam o mesmo acervo, sem
+disputa de montagem. Em troca, o acervo deixa de estar no mesmo ponto de recuperação do banco — banco e
+bucket passam a ter pontos de recuperação independentes, e isso precisa constar do procedimento de
+restauração.
+
+**Correção de 24/12/2026 a uma afirmação anterior deste ADR.** Estava escrito aqui que o bucket "resolve
+também a ausência de snapshot: a durabilidade passa a ser do provedor". **Está parcialmente errado**, e a
+pesquisa de RPO/RTO mostrou por quê: o bucket da Railway **não tem versionamento, não tem *object lock* e
+não tem backup nem instantâneo automático** — a própria documentação do provedor declara isso. O que o
+bucket resolve é durabilidade contra falha de disco. Contra **remoção** — acidental, equivocada ou
+maliciosa — ele não protege: um `DELETE` em objeto do acervo é **definitivo**. Bucket inteiro excluído
+volta em 52 h; objeto apagado, não.
+
+Consequência prática, e é séria para um produto cujo original é prova: **o acervo precisa de uma segunda
+cópia mantida por nós**, não pelo provedor. As duas ferramentas para isso já existem — o pacote
+verificável de `infra/backup/documents-backup.sh` e a cópia entre destinos do `hermesctl copy-storage`,
+que serve tanto para migrar quanto para manter uma réplica em outro bucket ou em volume. O que falta é
+**agendamento**, e isso está aberto em `docs/runbooks/rpo-rto.md`.
+
+**Alternativa descartada: guardar o conteúdo no PostgreSQL em base64.** Chegou a ser implementada
+(tabela `document_blobs`, migração aplicada e suíte verde) e foi **removida** quando o produto decidiu
+pelo bucket nativo. O custo que a condenava: base64 ocupa cerca de 4/3 do original antes da compressão
+TOAST, a leitura carrega o arquivo inteiro em memória, e todo backup do banco passaria a carregar o
+acervo junto. Resolvia B2 ao preço de inchar o banco.
+
+**Migração entre destinos.** Trocar o driver não move arquivo: a cópia é operação explícita, pelo
+`hermesctl copy-storage`, nos dois sentidos, com conferência de hash em cada ponta e sem nunca remover
+nada da origem. Procedimento em `docs/runbooks/operacao.md` §6.
+
+**O que preserva a garantia de ADR-010.** O endereço continua sendo o conteúdo (SHA-256) e o original
+segue imutável: objeto existente nunca é reescrito, e a leitura reconfere o hash antes de devolver o
+arquivo. O prefixo do objeto separa os acervos (`operational/` e `documents/`), mantendo o isolamento
+que antes era dado por dois diretórios: o descarte de uma importação não alcança o original de um
+documento, ainda que o arquivo seja byte a byte idêntico.
+
+**Particularidades da Railway, medidas no bucket real em 23/12/2026:**
+
+| Fato | Consequência no código |
+|---|---|
+| O endpoint é `https://t3.storageapi.dev`, comum a todos os buckets | O bucket não é identificado pelo endereço, e sim pelo nome |
+| `urlStyle` é **`virtual-host`**: o bucket vai no host, não no caminho | O driver suporta os dois estilos (`BUCKET_URL_STYLE`); o padrão é `virtual-host`. A assinatura SigV4 precisa assinar o host com o bucket embutido — path-style assinaria o host errado e toda chamada seria recusada |
+| O nome recebe um sufixo: `files` virou `files-v56czvrumxelwxdljvi` | `BUCKET_NAME` é o nome real devolvido pela credencial, nunca o nome digitado |
+| `region` é `auto` | Entra assim no escopo da assinatura |
+| O bucket pertence a **um ambiente** | `staging` e `production` precisam de bucket próprio, com credencial própria |
+| As regiões são `sjc`, `iad`, `ams` e `sin` — **não há região no Brasil** | O bucket foi criado em `sjc`, junto dos serviços do projeto, que rodam em `sfo`. A transferência internacional já estava declarada na Política de Privacidade |
+
+**Dependência: nenhuma.** A assinatura SigV4 foi escrita no repositório. São quatro operações e o SDK da
+AWS traria cerca de quinze módulos — logo depois de o projeto ter limpado quatro vulnerabilidades de
+dependência. Segue a mesma escolha já feita nos leitores de XLSX e XLS.
+
+### ADR-017 — Rotação da chave de criptografia por anel de versões
+
+**Contexto.** Havia uma única chave AES-256-GCM e nenhuma recifragem: trocar a chave perdia segredos de
+MFA, credenciais de integração e números de conta. Era bloqueio declarado para produção (B3).
+
+**Decisão.** Anel de chaves indexado por versão. A aplicação cifra com a vigente
+(`HERMES_ENCRYPTION_KEY` + `HERMES_ENCRYPTION_KEY_VERSION`) e decifra pela versão gravada na linha,
+aceitando a anterior (`HERMES_ENCRYPTION_KEY_PREVIOUS`) durante a janela de rotação. A recifragem é um
+comando de operação (`hermesctl rotate-encryption-key`), em lotes transacionais, reexecutável, com
+conferência por linha e trilha append-only em `encryption_key_rotations`.
+
+**Alternativa descartada.** Envelope encryption com chave de dados por registro (DEK/KEK) rotacionaria
+só a chave mestra, sem reescrever conteúdo. Foi descartada porque exigiria migrar o formato de todas as
+colunas cifradas já existentes — justamente a operação arriscada que se queria evitar — e porque o
+volume de segredos aqui é pequeno: a recifragem completa termina em segundos.
+
+**Consequência operacional.** A janela de rotação exige as duas chaves configuradas ao mesmo tempo nos
+dois serviços. Enquanto `HERMES_ENCRYPTION_KEY_PREVIOUS` estiver definida, a chave antiga continua
+podendo abrir o que ainda não foi recifrado — e por isso ela precisa sair da configuração assim que a
+rotação terminar.

@@ -34,6 +34,7 @@ export const LEDGER_TABS: readonly ModuleSubview[] = [
 export const SETTINGS_TABS: readonly ModuleSubview[] = [
   { label: 'Parâmetros', route: '/configuracoes' },
   { label: 'Credenciais', route: '/configuracoes/credenciais', permission: 'credentials.read' },
+  { label: 'Privacidade e cookies', route: '/configuracoes/privacidade' },
 ];
 
 export const PLATFORM_MODULES: readonly PlatformModule[] = [

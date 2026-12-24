@@ -48,7 +48,7 @@ in_container() { docker exec -i -e PGUSER="$HERMES_PG_USER" -e PGDATABASE="$HERM
 remote_prepare() {
   [ "$HERMES_BACKUP_MODE" = docker ] || return 0
   [ "$REMOTE_READY" = 1 ] && return 0
-  in_container sh -c "mkdir -p '$REMOTE_DIR' && cat > '$REMOTE_DIR/db-core.sh'" < "$LIB_DIR/db-core.sh"
+  in_container sh -c "mkdir -p '$REMOTE_DIR' && tr -d '\r' > '$REMOTE_DIR/db-core.sh'" < "$LIB_DIR/db-core.sh"
   REMOTE_READY=1
 }
 

@@ -335,3 +335,60 @@ A proibição de escrita em tabela financeira (BR-101) é **privilégio de banco
 - não herda os `DEFAULT PRIVILEGES` da migração 0001, que alcançam só `hermes_app`: tabela nova nunca fica legível para a IA por omissão.
 
 A 0026 também **revoga** de `hermes_app` o `INSERT` em `ai_proposals` e o `UPDATE` em `ai_runs`: uma proposta só pode nascer da camada de IA.
+
+---
+
+## Adendo de 23/12/2026 · documentos legais, cookies e rotação de chave
+
+Migrações `0030` e `0031`. Todas as tabelas abaixo são **de instância**: não têm `client_id`,
+não têm RLS, e estão declaradas na lista fechada `instanceTables` do teste de catálogo de RLS.
+
+### Documentos legais e aceite (migração 0030)
+
+**`legal_documents`** — `id`, `kind`, `version`, `title`, `summary`, `body`, `content_sha256`,
+`requires_acceptance`, `effective_from`, `published_at`, `published_by`, `retired_at`,
+`counsel_reviewed_at`, `counsel_reviewed_by`.
+`kind` ∈ `terms_of_use` | `privacy_policy` | `cookie_policy`. `version` segue `AAAA-MM-DD[.N]`, com mês
+e dia validados por restrição — `2027-13-01` é recusado.
+
+O ponto central: **`content_sha256` nunca é informado pela aplicação.** Um gatilho `BEFORE INSERT`
+calcula `encode(sha256(convert_to(body,'UTF8')),'hex')` a partir do próprio corpo. É impossível gravar
+um documento cujo hash não corresponda ao texto. Outro gatilho recusa `DELETE` e recusa alterar
+`kind`, `version`, `body`, `content_sha256`, `effective_from` e `requires_acceptance` de uma versão já
+publicada: mudar texto significa **publicar versão nova**. Índice único parcial garante uma versão
+vigente por tipo.
+
+`counsel_reviewed_at` nulo significa que o texto ainda não passou por revisão jurídica. Os três textos
+iniciais nascem nulos de propósito: são minuta operacional, não parecer.
+
+**`legal_acceptances`** — `id`, `user_id`, `document_id`, `kind`, `version`, `content_sha256`,
+`context`, `accepted_at`, `ip`, `user_agent`, `request_id`.
+Append-only: gatilho `forbid_mutation` em `UPDATE` e `DELETE`, e `UPDATE`/`DELETE` revogados de
+`hermes_app`. Único por `(user_id, document_id)`, o que torna o aceite idempotente sem `UPDATE`.
+Guarda o **hash do texto aceito**, não apenas a versão: o aceite é verificável contra o documento, e o
+serviço recusa aceite cujo hash não seja o vigente (`ErrContentMismatch`).
+
+**`cookie_consents`** — `id`, `visitor_id`, `user_id`, `policy_id`, `policy_version`, `decision`,
+`necessary`, `preferences`, `recorded_at`, `superseded_at`, `ip`, `user_agent`, `request_id`.
+`decision` ∈ `accepted_all` | `rejected_optional` | `custom` | `withdrawn`, com restrições cruzadas que
+impedem combinação incoerente (aceitar tudo com preferências desligadas, por exemplo).
+`CHECK (necessary)` mantém a categoria necessária sempre verdadeira: cookie estritamente necessário
+não é objeto de escolha, e a política declara isso em vez de oferecer uma opção que não existe.
+Trilha append-only — mudar de ideia grava linha nova e aposenta a anterior; o gatilho recusa `DELETE`,
+recusa alterar qualquer campo que não seja `superseded_at`/`user_id`, e recusa tocar linha já
+aposentada. Índice único parcial garante um consentimento vigente por `visitor_id`.
+
+### Rotação da chave de criptografia (migração 0031)
+
+`financial_accounts` ganhou **`account_number_key_version`**, que faltava: sem ela não havia como saber
+qual chave abre a coluna, e a rotação era impossível sem perder o número da conta.
+
+Nenhuma tabela guarda conteúdo de arquivo. O acervo de originais vive fora do banco — no volume ou no
+bucket — e o banco guarda apenas a chave endereçada por conteúdo.
+
+**`encryption_key_rotations`** — `id`, `from_version`, `to_version`, `status`, `started_at`,
+`finished_at`, `counts`, `actor`, `failure`.
+Trilha append-only das rotações. Restrições amarram o estado: `running` exige `finished_at` nulo,
+`failed` exige motivo preenchido, e `to_version` tem de ser maior que `from_version`. Índice único
+parcial permite **uma única rotação em andamento** por vez. O gatilho recusa `DELETE` e só deixa
+preencher `status`, `finished_at`, `counts` e `failure`.

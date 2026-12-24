@@ -71,11 +71,23 @@
     <router-outlet />
   </main>
 
-  <footer class="shell-footer mono">© 2026 Sylux Technologies · Hermes</footer>
+  <footer class="shell-footer">
+    <nav class="legal" aria-label="Documentos legais">
+      <a routerLink="/termos">Termos de Uso</a>
+      <a routerLink="/privacidade">Política de Privacidade</a>
+      <a routerLink="/cookies">Política de Cookies</a>
+      <a routerLink="/configuracoes/privacidade">Privacidade e cookies</a>
+    </nav>
+    <p class="mono">© 2026 Sylux Technologies · Hermes</p>
+  </footer>
 
   <hx-toast-host />
 } @else {
   <router-outlet />
+}
+
+@defer (when showCookieNotice()) {
+  <app-cookie-banner />
 }
 
 <hx-vignette />

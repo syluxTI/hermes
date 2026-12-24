@@ -10,6 +10,27 @@ export const routes: Routes = [
     loadComponent: () => import('./features/login/login').then((m) => m.Login),
   },
   {
+    path: 'termos',
+    data: { slug: 'termos' },
+    loadComponent: () => import('./features/legal/legal-document').then((m) => m.LegalDocumentPage),
+  },
+  {
+    path: 'privacidade',
+    data: { slug: 'privacidade' },
+    loadComponent: () => import('./features/legal/legal-document').then((m) => m.LegalDocumentPage),
+  },
+  {
+    path: 'cookies',
+    data: { slug: 'cookies' },
+    loadComponent: () => import('./features/legal/legal-document').then((m) => m.LegalDocumentPage),
+  },
+  {
+    path: 'aceite-legal',
+    canActivate: [authGuard],
+    data: { legalGate: true },
+    loadComponent: () => import('./features/legal/acceptance-gate').then((m) => m.AcceptanceGate),
+  },
+  {
     path: 'visao-geral',
     canActivate: [authGuard],
     loadComponent: () => import('./features/overview/overview').then((m) => m.Overview),
@@ -126,6 +147,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
     data: { permission: 'credentials.read' },
     loadComponent: () => import('./features/settings/credentials').then((m) => m.Credentials),
+  },
+  {
+    path: 'configuracoes/privacidade',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/settings/privacy').then((m) => m.Privacy),
   },
   {
     path: 'integracoes',

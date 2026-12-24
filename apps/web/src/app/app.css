@@ -232,8 +232,31 @@ a.module:hover,
 }
 
 .shell-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
   padding: var(--section) var(--gutter) 32px;
   color: var(--fg-label);
   letter-spacing: 0.1em;
   text-align: center;
+}
+
+.shell-footer .legal {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+  letter-spacing: 0;
+}
+
+.shell-footer .legal a {
+  color: var(--fg-body);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shell-footer .legal a:hover {
+  color: var(--fg);
 }

@@ -108,6 +108,15 @@ function defaults(status: number): { title: string; detail: string } {
   return { title: 'Falha na requisição', detail: 'A requisição não pôde ser concluída.' };
 }
 
+function codeOf(type: unknown): string | null {
+  if (typeof type !== 'string') {
+    return null;
+  }
+  const parts = type.split('/');
+  const last = parts[parts.length - 1].trim();
+  return last === '' ? null : last;
+}
+
 function isProblem(body: unknown): body is Partial<Problem> {
   return typeof body === 'object' && body !== null && !(body instanceof Blob) && !(body instanceof ArrayBuffer);
 }
@@ -124,6 +133,7 @@ export function problemOf(error: unknown): ApiProblem {
       detail: 'Ocorreu um erro inesperado na interface.',
       fields: {},
       codes: [],
+      code: null,
       requestId: null,
     };
   }
@@ -152,6 +162,7 @@ export function problemOf(error: unknown): ApiProblem {
     detail: detail ?? fallback.detail,
     fields,
     codes,
+    code: codeOf(body?.type),
     requestId:
       (typeof body?.request_id === 'string' && body.request_id) || error.headers?.get('X-Request-Id') || null,
   };

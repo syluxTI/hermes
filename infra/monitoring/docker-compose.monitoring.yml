@@ -1,0 +1,56 @@
+name: hermes-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    container_name: hermes-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.listen-address=:9090
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.local.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./targets:/etc/prometheus/targets:ro
+      - ./secrets:/etc/prometheus/secrets:ro
+      - hermes_prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: hermes-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=:9093
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - hermes_alertmanager_data:/alertmanager
+    depends_on:
+      - webhook
+
+  webhook:
+    image: mendhak/http-https-echo:37
+    container_name: hermes-alert-webhook
+    restart: unless-stopped
+    environment:
+      HTTP_PORT: "8080"
+      DISABLE_REQUEST_LOGS: "false"
+      JWT_HEADER: "ignored"
+    ports:
+      - "9095:8080"
+
+volumes:
+  hermes_prometheus_data:
+  hermes_alertmanager_data:

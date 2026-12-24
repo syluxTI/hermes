@@ -216,6 +216,9 @@ func (s *Service) persistRecords(ctx context.Context, tx pgx.Tx, c *Connection, 
 		if err != nil || strings.TrimSpace(rec.ExternalID) == "" {
 			return out, &provider.ProtocolError{Detail: "o provedor entregou um registro sem identificador ou que não é JSON"}
 		}
+		if detail := unstorable(rec.ExternalID, canonical); detail != "" {
+			return out, &provider.ProtocolError{Detail: detail}
+		}
 		var recID uuid.UUID
 		err = tx.QueryRow(ctx,
 			`INSERT INTO integration_records (client_id, integration_id, integration_sync_id, webhook_event_id, resource,
@@ -272,6 +275,23 @@ func (s *Service) persistRecords(ctx context.Context, tx pgx.Tx, c *Connection, 
 		}
 	}
 	return out, nil
+}
+
+const (
+	maxExternalIDBytes = 2048
+)
+
+var nulEscape = string([]byte{92, 'u', '0', '0', '0', '0'})
+
+func unstorable(externalID string, canonical []byte) string {
+	if n := len(externalID); n > maxExternalIDBytes {
+		return fmt.Sprintf("o provedor entregou um registro com identificador de %d bytes, acima do limite de %d que o armazenamento aceita",
+			n, maxExternalIDBytes)
+	}
+	if strings.ContainsRune(externalID, 0) || strings.Contains(string(canonical), nulEscape) {
+		return "o provedor entregou um registro com byte nulo no conteúdo, que o armazenamento não aceita"
+	}
+	return ""
 }
 
 type recordOutcome struct {
