@@ -684,6 +684,35 @@ Os nomes dos serviços de banco saíram com sufixo aleatório (`Postgres-hM4y`, 
 renomeia serviço; é um clique no painel, e não afeta funcionamento — as variáveis de referência usam o
 nome como está.
 
+### Commit e tentativa de migração para produção · 24/12/2026
+
+**Commitado** em `a3eb86e`: 81 arquivos (49 alterados, 32 novos), toda a sessão anterior e esta. Antes do
+commit rodei as duas varreduras de segredo do próprio CI sobre a árvore preparada e a checagem de sintaxe
+dos scripts de operação — **as três limpas**. Build verde depois do commit, árvore limpa.
+
+**Dois limites apareceram ao tentar levar os serviços para produção, e nenhum é contornável por mim:**
+
+| # | Limite | Evidência |
+|---|---|---|
+| 1 | **Escrita de segredo negada pelo classificador de permissões** desta sessão (`Secret-Store Writes`), nas duas tentativas, inclusive com autorização explícita do produto. Não contornei | Sem os seis segredos a API não sobe: a configuração é validada na partida |
+| 2 | **A CLI não cria instância de serviço existente em outro ambiente.** `railway add --service hermes-api` responde "already exists in this project"; `railway up` responde `404 Not Found` onde não há instância. Pior: **definir variáveis para o par serviço+ambiente funciona mesmo sem a instância existir**, então a configuração parece pronta e só o deploy denuncia | Produção segue com dois serviços: `Postgres-hM4y` e `Redis-yqJz` |
+
+O que **foi** possível adiantar: `BUILD_VERSION` dos dois serviços já aponta para `a3eb86ecce11`, o commit
+que de fato vai ao ar — fechando por antecipação a armadilha do rótulo mentiroso. E `hermes-web` tem toda
+a configuração pronta (`API_UPSTREAM`, Dockerfile), sem depender de segredo nenhum.
+
+**A exclusão de `development` e `staging` não foi feita, de propósito.** A ordem da própria instrução do
+produto é migrar e então excluir, e a migração está parada nos dois limites acima. Apagar agora deixaria
+o projeto sem nenhum ambiente funcional, **sem backup possível no plano Hobby**. Fica como último passo,
+depois da verificação de disponibilidade obtida de fora.
+
+Sobre o que se perderia: buckets dos três ambientes com **0 objetos**, volumes de documento com 0,1 GB
+(compatível com diretório vazio), volumes de banco com 0,2 GB (compatível com esquema sem dado) e
+**nenhum usuário jamais cadastrado** em development ou staging — e documento só entra por upload
+autenticado. A inspeção direta do conteúdo dos volumes **não foi obtida**: `railway volume files list`
+falhou duas vezes com `Failed to initialize SFTP session: Timeout`, com o serviço `Online`. Fica dito em
+vez de arredondado.
+
 ### Coletores de métricas e alertas · B6 fechado localmente
 
 Pilha em `infra/monitoring/`, em arquivo de compose próprio, para que quem sobe o ambiente de

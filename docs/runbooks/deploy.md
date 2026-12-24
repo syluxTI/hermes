@@ -376,6 +376,25 @@ Como documento só entra por upload autenticado e nunca houve usuário nesses am
 pelo qual um original de cliente tenha chegado lá. Mas a inspeção direta não foi obtida, e isso fica
 dito em vez de arredondado.
 
+### Limite da CLI: instância de serviço em ambiente novo
+
+Medido em 24/12/2026, tentando levar `hermes-api` e `hermes-web` para `production`:
+
+- `railway add --service hermes-api` responde **"A service named 'hermes-api' already exists in this
+  project"** — nome de serviço é único no projeto inteiro.
+- `railway up --service hermes-web --environment production` responde **`Failed to upload code with
+  status code 404 Not Found`**, porque não existe instância do serviço naquele ambiente.
+- Definir variáveis para o par serviço+ambiente **funciona** mesmo sem a instância existir, o que torna o
+  404 ainda menos óbvio: a configuração parece pronta e o deploy falha.
+
+Ou seja: **a CLI não cria instância de um serviço existente em outro ambiente.** Os caminhos são:
+
+| Caminho | Observação |
+|---|---|
+| **Painel da Railway** (recomendado) | Adicionar `hermes-api` e `hermes-web` ao ambiente `production`. Mantém os nomes consistentes entre ambientes, que é do que dependem o DNS interno (`hermes-api.railway.internal`) e as variáveis de referência |
+| `railway environment new production --duplicate staging` | Exige apagar o `production` atual primeiro, e **herda os segredos do staging** — a armadilha que já mordeu este projeto uma vez. Se for por aqui, rotacione os três segredos antes de qualquer dado entrar |
+| Criar com outro nome (`hermes-api-prod`) | Contorna a unicidade, mas quebra a convenção: o `API_UPSTREAM` passaria a apontar para `hermes-api-prod.railway.internal`, e os nomes deixariam de bater entre ambientes |
+
 ### Falta: os seis segredos, que só uma pessoa define
 
 Segredo de produção não é definido por automação. Estes seis precisam ser criados **por um humano**, no
