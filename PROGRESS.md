@@ -713,6 +713,45 @@ autenticado. A inspeção direta do conteúdo dos volumes **não foi obtida**: `
 falhou duas vezes com `Failed to initialize SFTP session: Timeout`, com o serviço `Online`. Fica dito em
 vez de arredondado.
 
+### Consolidação em produção concluída · 24/12/2026
+
+A pedido do produto, `development` e `staging` foram **excluídos** e tudo passou a existir só em
+`production`. Estado final, conferido de fora:
+
+| Item | Estado |
+|---|---|
+| Ambientes | **só `production`** |
+| `hermes-web` | **Online**, HTTP 200 em `hermes-web-production-c326e406.up.railway.app` |
+| `Postgres-hM4y` | Online |
+| `Redis-yqJz` | Online |
+| `hermes-api` | **Offline** — nunca implantada, faltam os seis segredos |
+| Bucket | só `files-production` |
+| Domínios antigos (`*-development`) | **404** |
+
+A web foi implantada do commit `9487f39df608`, com `BUILD_VERSION` definido **antes** do `railway up`, de
+modo que rótulo e conteúdo batem. O `HERMES_CORS_ORIGINS` da API já aponta para o domínio exato de
+produção, sem curinga. As 18 variáveis não secretas da API foram repostas.
+
+**Um comportamento da Railway que custou retrabalho e precisa ficar registrado:** recriar a instância de
+um serviço em outro ambiente **apaga as variáveis** que tinham sido definidas para aquele par
+serviço+ambiente. Eu havia configurado `hermes-api` e `hermes-web` em `production` antes de as instâncias
+existirem — a CLI aceitou sem reclamar — e tudo se perdeu quando as instâncias foram criadas de fato.
+Ordem correta: **criar a instância primeiro, configurar depois.**
+
+Sequência que funcionou, depois de duas tentativas frustradas: nome de serviço é único no projeto, então
+só dá para criar em `production` **depois** de remover a instância de todos os outros ambientes. Fiz
+serviço a serviço, começando pela web (que não depende de segredo), de modo que produção ganhasse algo
+efetivamente no ar antes de a última API sair do ar.
+
+**Ponta solta declarada:** o bucket `files`, do antigo `development`, ficou em zona cinzenta — a CLI diz
+que não está implantado em ambiente nenhum e recusa a exclusão, mas o `status --json` do projeto ainda o
+lista. Como bucket excluído permanece listado por 52 h na Railway, a listagem não é confiável para
+decidir isso. Ele tinha **0 objetos**, então o custo é desprezível; confirmar e limpar pelo painel.
+
+**O que falta para produção servir:** os seis segredos (negados ao agente pelo classificador de
+permissões, nas duas tentativas), e então migrações, deploy da API, usuário `owner` com MFA e a
+verificação de disponibilidade obtida de fora.
+
 ### Migração para produção · onde ela parou e por quê
 
 O produto mandou excluir os serviços de `development` e criá-los em `production`. Executado até onde a
