@@ -1,4 +1,4 @@
-# SECURITY.md
+﻿# SECURITY.md
 
 **Hermes · Segurança, privacidade e LGPD**
 Versão 0.2 · Fase 2 em implementação.
@@ -180,7 +180,7 @@ Acréscimo factual: o que está comprovado por teste automatizado ou por execuç
 - **Varredura de vulnerabilidades em dependências Go**: `govulncheck` não está instalado na máquina de desenvolvimento e não foi executado; o CI passou a ter uma tarefa informativa. `npm audit --omit=dev`: 0 vulnerabilidades. Há módulos Go diretos com atualização disponível (gin, pgx, go-redis, golang-jwt, x/crypto) ainda não avaliados por ferramenta.
 - **Limite de tentativas de MFA (429)** e **renovação concorrente de sessão** não têm teste dedicado.
 - **Nada disto foi verificado em ambiente remoto.** Não há `staging` nem `production` com serviços; cabeçalhos, TLS, proxy e cookies precisam ser conferidos no ambiente real no primeiro deploy (`docs/runbooks/deploy.md`).
-- Metas de RPO/RTO (§9) continuam por definir; os valores medidos localmente estão no runbook de backup.
+- Metas de RPO/RTO (§9): **dispensadas por decisão de produto em 24/12/2026**, fora do passo a passo de go-live. A recomendação fundamentada segue em `docs/runbooks/rpo-rto.md`; não há backup de nenhum tipo em produção, conforme registrado em `docs/runbooks/go-live.md` (B4).
 
 ---
 

@@ -1,4 +1,4 @@
-# Checklist de go-live · estado real em 23/12/2026
+﻿# Checklist de go-live · estado real em 23/12/2026
 
 Legenda: **✅ feito e verificado** (executado, com resultado registrado) · **🟡 feito, não
 verificado** (existe, mas não rodou onde precisa rodar) · **❌ não feito**.
@@ -97,18 +97,7 @@ A responsabilidade pela adequação jurídica dos textos é de quem decidiu disp
 - [ ] Backup automático do Postgres habilitado e **um ensaio de restauração executado contra a Railway**, com tempos registrados em `backup-restore.md`.
 - [x] Rotina de backup do acervo funcionando e ensaiada **no ambiente local, no CI e contra o bucket real da Railway** (23/12/2026); falta executá-la de dentro de um serviço da Railway, pôr um cliente S3 na imagem e definir o destino externo do pacote.
 - [ ] Backup do acervo agendado, com destino fora do serviço de origem e cifrado.
-- [ ] RPO e RTO definidos com a Sylux e registrados. **Recomendação fundamentada pronta em
-      [`rpo-rto.md`](rpo-rto.md)** (24/12/2026), com fonte para cada prática citada e alvo separado por
-      classe de dado: banco transacional **RPO 15 min / RTO 4 h**; acervo de originais **zero perda
-      tolerada em objeto com duas cópias, 24 h de janela máxima em cópia única / RTO 1 h para um
-      documento e 24 h para o acervo inteiro**; trilha de auditoria **RPO 15 min, herdado do banco /
-      RTO 8 h**. **Falta a aprovação da Sylux com a LF** — nenhuma norma prescreve valor, o alvo tem
-      de ser aprovado por quem responde pelo negócio. A capacidade real hoje, medida em 24/12/2026 por
-      leitura na CLI da Railway, é **RPO e RTO indefinidos nos três ambientes**: PITR desabilitado,
-      nenhuma agenda de cópia de volume e nenhuma cópia existente em `development`, `staging` e
-      `production`; o bucket não tem versionamento, *object lock* nem instantâneo. A lacuna item a
-      item e o que depende de decisão ou de custo estão nas seções 8 e 10 de
-      [`rpo-rto.md`](rpo-rto.md).
+- [x] ~~RPO e RTO definidos com a Sylux e registrados~~ — **dispensado por decisão de produto em 24/12/2026**, junto com B4. Saiu do passo a passo de go-live. A recomendação fundamentada continua em [`rpo-rto.md`](rpo-rto.md) para quando houver interesse; a capacidade real hoje, sem backup de nenhum tipo em produção, está registrada em B4.
 - [ ] Health check da Railway apontando para `/readyz` em `hermes-api` e `hermes-worker`.
 - [ ] Coletor de métricas instalado, `alerts.yml` carregado, um alerta de teste recebido por um humano.
 - [ ] Alerta de uso de disco (banco e volume de documentos) configurado na plataforma.
