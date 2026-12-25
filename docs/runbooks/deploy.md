@@ -36,9 +36,20 @@ variável do serviço **não** reconstrói: a Railway apenas **redistribui a ima
 ambiente novo. Resultado observado: `/version` passou a dizer `build: 9038001b2d0d` enquanto
 `schema_expected` ainda era `0008` — ou seja, o código antigo com o rótulo do commit novo.
 
-Ordem correta, sem exceção: **primeiro** `railway variables --set BUILD_VERSION=<commit>`,
-**depois** `railway up`. Conferir sempre que `/version` traga `build` **e** `schema_expected`
-coerentes entre si antes de declarar o deploy concluído.
+Ordem correta, sem exceção: **primeiro** `railway variable set BUILD_VERSION=<commit>`,
+**depois** `railway deployment up`. Conferir sempre que `/version` traga `build` **e**
+`schema_expected` coerentes entre si antes de declarar o deploy concluído.
+
+**Correção de 25/12/2026.** Esta ordem dependia de alguém lembrar dela, e não foi lembrada: em
+25/12 os três serviços subiram e `/version` continuou dizendo `build: 1a04d928ef65`, de três dias
+antes, porque a variável ficou com o valor que alguém digitou uma vez. O endpoint não estava
+atrasado, estava **mentindo com cara de certo**, e o critério de conclusão do deploy que depende
+dele era impossível de cumprir.
+
+Passou a existir `infra/railway/deploy.sh`, que carimba e publica num passo só. Ele **recusa**
+publicar com a árvore suja, porque `railway up` envia o diretório de trabalho e não o commit: com
+alteração não registrada, o carimbo descreveria um código que não é o que vai ao ar. E avisa
+quando o commit não está no remoto.
 
 ### Verificação de disponibilidade obtida de fora
 
@@ -255,14 +266,16 @@ No Git Bash do Windows, prefixe `railway ssh` com `MSYS_NO_PATHCONV=1`.
 
 ```bash
 railway link --project hermes --environment <ambiente>
-railway up --service hermes-api    --detach
-railway up --service hermes-worker --detach
-railway up --service hermes-web    --detach
+infra/railway/deploy.sh hermes-api    <ambiente>
+infra/railway/deploy.sh hermes-worker <ambiente>
+infra/railway/deploy.sh hermes-web    <ambiente>
 ```
 
-Passe o commit como `BUILD_VERSION` (variável de build do serviço) para que `/version` identifique
-o que está no ar. Publique a API e o worker do **mesmo** commit: os dois compartilham esquema e
-formato de tarefa.
+O script carimba `BUILD_VERSION` com o commit de `HEAD` antes de publicar, para que `/version`
+identifique o que está no ar, e recusa publicar com a árvore suja. Publique a API e o worker do
+**mesmo** commit: os dois compartilham esquema e formato de tarefa. O `hermes-web` não consome
+`BUILD_VERSION` (o Dockerfile dele não declara o `ARG`), e o script diz isso em vez de carimbar à
+toa.
 
 ### 5. Verificação real de disponibilidade
 
