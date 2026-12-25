@@ -168,7 +168,9 @@ describe('Login · matrícula do autenticador em passos separados', () => {
     const qr = host().querySelector('app-qr-code svg');
     expect(qr).not.toBeNull();
     expect(qr!.querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(200);
-    expect(qr!.querySelector('image')!.getAttribute('href')).toContain('hermes-mark');
+    const mark = qr!.querySelector('g')!;
+    expect(mark.getAttribute('transform')).toMatch(/^translate\(/);
+    expect(mark.querySelector('path')!.getAttribute('fill')).toBe('#f0eee6');
     expect(host().querySelector('.kind')?.textContent).toContain('TOTP');
     expect(host().querySelector('.kind')?.textContent).toContain('30');
 

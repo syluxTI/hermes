@@ -1,13 +1,4 @@
-import {
-  Component,
-  ElementRef,
-  afterNextRender,
-  computed,
-  effect,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -43,12 +34,9 @@ export class App {
   private readonly notifications = inject(NotificationsService);
   private readonly legal = inject(LegalService);
 
-  private readonly linkRow = viewChild<ElementRef<HTMLElement>>('linkRow');
-
   readonly principal = this.auth.principal;
   readonly isAuthenticated = this.auth.isAuthenticated;
   readonly theme = this.themes.theme;
-  readonly pill = signal<{ x: number; w: number } | null>(null);
   readonly url = signal(this.router.url);
   readonly unreadLabel = this.notifications.label;
   readonly showCookieNotice = this.legal.needsCookieDecision;
@@ -73,7 +61,6 @@ export class App {
 
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((event) => {
       this.url.set(event.urlAfterRedirects);
-      this.schedulePill();
       if (this.isAuthenticated()) {
         this.notifications.refresh();
       }
@@ -88,16 +75,6 @@ export class App {
       }
     });
 
-    effect(() => {
-      this.sectors();
-      this.principal();
-      this.schedulePill();
-    });
-
-    afterNextRender(() => {
-      this.schedulePill();
-      addEventListener('resize', () => this.movePill(), { passive: true });
-    });
   }
 
   toggleTheme(): void {
@@ -123,6 +100,10 @@ export class App {
     return isModuleActive(module, this.url());
   }
 
+  hasActive(sector: ModuleSector): boolean {
+    return sector.modules.some((module) => this.isActive(module));
+  }
+
   lockLabel(module: PlatformModule): string | null {
     if (!this.isAvailable(module)) {
       return `Fase ${module.phase}`;
@@ -137,36 +118,4 @@ export class App {
     this.motion.nudge(event.target as Element);
   }
 
-  private schedulePill(): void {
-    if (typeof requestAnimationFrame !== 'function') {
-      return;
-    }
-    requestAnimationFrame(() => requestAnimationFrame(() => this.movePill()));
-  }
-
-  private movePill(): void {
-    const row = this.linkRow()?.nativeElement;
-    if (!row) {
-      this.pill.set(null);
-      return;
-    }
-    const target = row.querySelector<HTMLElement>('.module.active');
-    if (!target || target.offsetWidth === 0) {
-      this.pill.set(null);
-      return;
-    }
-    this.pill.set({ x: target.offsetLeft, w: target.offsetWidth });
-    this.revealActive(target);
-  }
-
-  private revealActive(target: HTMLElement): void {
-    if (typeof target.scrollIntoView !== 'function') {
-      return;
-    }
-    target.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: this.motion.reduced ? 'auto' : 'smooth',
-    });
-  }
 }

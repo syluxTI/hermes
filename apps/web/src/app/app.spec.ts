@@ -58,8 +58,8 @@ describe('App · barra horizontal de módulos', () => {
     expect(items().length).toBe(PLATFORM_MODULES.length);
 
     const sectors = Array.from(bar().querySelectorAll<HTMLElement>('.sector'));
-    expect(sectors.map((s) => (s.querySelector('.eyebrow')?.textContent ?? '').trim())).toEqual(SECTORS);
-    expect(sectors.reduce((total, s) => total + s.querySelectorAll('.module').length, 0)).toBe(19);
+    expect(sectors.map((s) => (s.querySelector('.sector-name')?.textContent ?? '').trim())).toEqual(SECTORS);
+    expect(sectors.reduce((total, s) => total + s.querySelectorAll('.panel .module').length, 0)).toBe(19);
   });
 
   it('rotula a nav e liga a lista de cada setor ao seu rótulo', async () => {
@@ -68,9 +68,9 @@ describe('App · barra horizontal de módulos', () => {
     expect(bar().getAttribute('aria-label')).toBe('Módulos da plataforma');
 
     for (const sector of Array.from(bar().querySelectorAll<HTMLElement>('.sector'))) {
-      const label = sector.querySelector<HTMLElement>('.eyebrow');
+      const label = sector.querySelector<HTMLElement>('.sector-name');
       expect(label?.id).toBeTruthy();
-      expect(sector.querySelector('ul')?.getAttribute('aria-labelledby')).toBe(label?.id);
+      expect(sector.querySelector('ul.panel-list')?.getAttribute('aria-labelledby')).toBe(label?.id);
     }
   });
 
@@ -121,18 +121,28 @@ describe('App · barra horizontal de módulos', () => {
     expect(fixture.nativeElement.querySelector('hx-drawer')).toBeNull();
   });
 
-  it('preserva a pílula deslizante dentro da barra, atrás do módulo ativo', async () => {
+  it('separa os setores por ponto e guarda os módulos num painel por setor', async () => {
     await mount(ALL_PERMISSIONS, '/clientes');
 
+    const dots = Array.from(bar().querySelectorAll<HTMLElement>('li.dot'));
+    expect(dots.length).toBe(SECTORS.length - 1);
+    for (const dot of dots) {
+      expect((dot.textContent ?? '').trim()).toBe('•');
+      expect(dot.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const sectors = Array.from(bar().querySelectorAll<HTMLElement>('.sector'));
+    expect(sectors.every((s) => s.querySelector('.panel') !== null)).toBe(true);
     expect(bar().querySelector('.pill')).toBeNull();
+    expect(bar().querySelector('.track')).toBeNull();
+  });
 
-    fixture.componentInstance.pill.set({ x: 128, w: 96 });
-    fixture.detectChanges();
+  it('marca o setor que contém a tela aberta', async () => {
+    await mount(ALL_PERMISSIONS, '/clientes');
 
-    const pill = bar().querySelector<HTMLElement>('.track > .pill');
-    expect(pill).not.toBeNull();
-    expect(pill?.style.transform).toBe('translateX(128px)');
-    expect(pill?.style.width).toBe('96px');
+    const marked = Array.from(bar().querySelectorAll<HTMLElement>('.sector.on'));
+    expect(marked.length).toBe(1);
+    expect((marked[0].querySelector('.sector-name')?.textContent ?? '').trim()).toBe('operação');
   });
 
   it('não monta a casca quando ninguém está autenticado', async () => {

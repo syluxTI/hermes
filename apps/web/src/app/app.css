@@ -40,70 +40,101 @@
 
 .module-bar {
   margin: 10px var(--gutter) 0;
-  padding: 6px 12px;
+  padding: 5px 14px;
   border-radius: var(--r-pill);
   background: var(--glass);
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
   backdrop-filter: blur(26px) saturate(180%);
   -webkit-backdrop-filter: blur(26px) saturate(180%);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
 }
 
-.module-bar::-webkit-scrollbar {
-  height: 4px;
-}
-
-.module-bar::-webkit-scrollbar-thumb {
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--fg) 22%, transparent);
-}
-
-.track {
-  position: relative;
+.sectors {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: max-content;
-  min-width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.pill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
-  transition: transform var(--d-transform) var(--ease), width var(--d-transform) var(--ease);
-  pointer-events: none;
+li.dot {
+  color: var(--fg-label);
+  font-size: 10px;
+  line-height: 1;
+  user-select: none;
 }
 
 .sector {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
+  position: relative;
 }
 
-.sector + .sector {
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
+.sector-name {
+  display: inline-block;
+  padding: 8px 13px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--fg-label);
+  white-space: nowrap;
+  cursor: default;
+  transition: color var(--d-color) var(--ease), background var(--d-color) var(--ease);
 }
 
-.sector > .eyebrow {
-  flex: none;
-  letter-spacing: 0.2em;
+.sector.on > .sector-name {
+  color: var(--fg);
 }
 
-.sector ul {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+.sector:hover > .sector-name,
+.sector:focus-within > .sector-name {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  min-width: 214px;
+  padding: 7px;
+  border-radius: var(--r-card);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -7px);
+  transition:
+    opacity var(--d-color) var(--ease),
+    transform var(--d-transform) var(--pe),
+    visibility 0s linear var(--d-color);
+  z-index: var(--z-drawer);
+}
+
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: -11px 0 100% 0;
+}
+
+.sector:hover > .panel,
+.sector:focus-within > .panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+  transition-delay: 0s, 0s, 0s;
+}
+
+.panel-list {
+  display: grid;
+  gap: 1px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -111,21 +142,27 @@
 
 .module {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border-radius: var(--r-pill);
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: var(--r-grid);
   font-size: 12.5px;
   color: var(--fg-body);
   text-decoration: none;
   white-space: nowrap;
-  transition: color var(--d-color) var(--ease);
+  transition: color var(--d-color) var(--ease), background var(--d-color) var(--ease);
 }
 
-a.module:hover,
+a.module:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
 .module.active {
   color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 11%, transparent);
 }
 
 .module.locked {
@@ -201,13 +238,13 @@ a.module:hover,
     padding: 6px 10px;
   }
 
-  .track {
-    gap: 10px;
+  .sector-name {
+    padding: 7px 10px;
+    letter-spacing: 0.14em;
   }
 
-  .module {
-    padding: 7px 11px;
-    font-size: 12px;
+  .panel {
+    min-width: 186px;
   }
 }
 
