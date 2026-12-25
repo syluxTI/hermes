@@ -24,43 +24,127 @@
       </form>
     }
 
-    @if (step() === 'setup') {
-      <h3>Configure o segundo fator</h3>
-      <p class="lead">Seu papel exige MFA. Cadastre o segredo abaixo no aplicativo autenticador e confirme com o código gerado.</p>
+    @if (step() === 'install') {
+      <p class="phase mono">Passo 1 de 2</p>
+      <h3>Instale um aplicativo autenticador</h3>
 
-      <p class="eyebrow">Segredo TOTP</p>
-      <div class="secret">
-        @if (secret(); as totp) {
-          <hx-copy [value]="totp" label="Copiar o segredo TOTP" />
-        } @else {
-          <hx-skeleton [count]="1" [height]="16" />
-        }
-      </div>
+      <p class="required">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="1.1" fill="currentColor" />
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+        <span><strong>Isto é obrigatório.</strong> Sua conta exige um segundo fator, e sem o aplicativo você não consegue entrar — nem agora, nem nos próximos acessos.</span>
+      </p>
 
-      <p class="eyebrow">Códigos de recuperação · uso único</p>
-      <ul class="codes mono">
-        @for (recovery of recoveryCodes(); track recovery) {
-          <li>{{ recovery }}</li>
+      <p class="lead">
+        O aplicativo fica no seu celular e gera um número de seis dígitos que muda a cada 30 segundos.
+        É esse número que o Hermes vai pedir toda vez, depois da senha. Ele funciona offline e não
+        recebe nada por SMS nem por e-mail.
+      </p>
+
+      <p class="eyebrow">Escolha um e instale no seu celular</p>
+
+      <ul class="apps">
+        @for (app of apps; track app.name) {
+          <li>
+            <div class="app-head">
+              <span class="app-name">{{ app.name }}</span>
+            </div>
+            <p class="app-note">{{ app.note }}</p>
+            <div class="stores">
+              <a class="store" [href]="app.ios" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M16.2 12.8c0-2 1.6-3 1.7-3-.9-1.4-2.4-1.5-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7-1.3 0-2.6.8-3.3 2-1.4 2.4-.4 6 1 8 .7 1 1.5 2 2.5 2 1 0 1.4-.6 2.6-.6s1.5.6 2.6.6 1.7-.9 2.4-1.8c.7-1 1-2 1-2.1 0 0-1.9-.7-2-2.5Z" fill="currentColor" />
+                  <path d="M14.4 6.6c.5-.7.9-1.6.8-2.6-.8 0-1.8.5-2.4 1.2-.5.6-1 1.6-.8 2.5.9.1 1.8-.4 2.4-1.1Z" fill="currentColor" />
+                </svg>
+                iPhone
+              </a>
+              <a class="store" [href]="app.android" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M5 8.5 19 16 5 23.5V8.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                  <path d="M7 6.5 9.5 10M17 6.5 14.5 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+                Android
+              </a>
+            </div>
+          </li>
         }
       </ul>
-      <p class="note">Guarde estes códigos agora. Eles não serão exibidos novamente.</p>
 
-      <form (submit)="submitCode($event)">
-        <hx-field label="Código de 6 dígitos" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />
+      @if (error(); as detail) {
+        <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
+      }
 
-        @if (error(); as detail) {
-          <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
-        }
+      <button class="primary" type="button" [disabled]="loading()" (click)="goToActivation()">
+        {{ loading() ? 'Preparando...' : 'Já instalei, continuar' }}
+      </button>
+    }
 
-        <button class="primary" type="submit" [disabled]="loading() || !code()">
-          {{ loading() ? 'Ativando...' : 'Ativar e entrar' }}
-        </button>
-      </form>
+    @if (step() === 'activate') {
+      @if (celebrating()) {
+        <div class="celebrate" role="status">
+          <svg class="check" viewBox="0 0 52 52" aria-hidden="true">
+            <circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" stroke-width="2" />
+            <path d="M14 27l8 8 16-16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <p>Autenticador ativado</p>
+        </div>
+      } @else {
+        <p class="phase mono">Passo 2 de 2</p>
+        <h3>Cadastre a chave e confirme</h3>
+        <p class="lead">
+          No aplicativo que você instalou, toque em adicionar conta e escolha inserir a chave
+          manualmente. Cole a chave abaixo e dê o nome que quiser à conta.
+        </p>
+
+        <p class="eyebrow">Chave secreta · toque para copiar</p>
+        <div class="secret">
+          @if (secret(); as totp) {
+            <hx-copy [value]="totp" label="Copiar a chave do autenticador" />
+          } @else {
+            <hx-skeleton [count]="1" [height]="16" />
+          }
+        </div>
+
+        <form (submit)="submitCode($event)">
+          <hx-field
+            label="Os 6 dígitos que o aplicativo mostra agora"
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            [(value)]="code"
+          />
+
+          @if (error(); as detail) {
+            <hx-error role="alert" [title]="errorTitle()" [detail]="detail" />
+          }
+
+          <button class="primary" type="submit" [disabled]="loading() || !code()">
+            {{ loading() ? 'Ativando...' : 'Confirmar e ativar' }}
+          </button>
+        </form>
+
+        <button class="link" type="button" (click)="backToInstall()">Ainda não instalei o aplicativo</button>
+      }
     }
 
     @if (step() === 'codes') {
-      <h3>Guarde seus códigos de recuperação</h3>
-      <p class="lead">São a única forma de recuperar o acesso se você perder a senha. Cada um serve uma vez só e eles não serão exibidos de novo.</p>
+      <h3>Seus códigos de recuperação</h3>
+
+      <p class="once">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle cx="12" cy="16.5" r="1.1" fill="currentColor" />
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+        <span><strong>Esta tela aparece uma única vez.</strong> Ao sair daqui os códigos somem para sempre — nem você nem o suporte conseguem vê-los de novo. Baixe o arquivo antes de continuar.</span>
+      </p>
+
+      <p class="lead">
+        São a sua saída se perder o celular do autenticador. Cada um serve uma única vez e no lugar
+        dos seis dígitos.
+      </p>
 
       <ul class="codes mono">
         @for (recovery of recoveryCodes(); track recovery) {
@@ -68,16 +152,25 @@
         }
       </ul>
 
-      <button class="ghost download" type="button" (click)="downloadCodes()">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path d="M12 3v12m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-        </svg>
-        Baixar imagem com os códigos
-      </button>
+      <div class="downloads">
+        <button class="ghost download" type="button" (click)="downloadPdf()">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          PDF
+        </button>
+        <button class="ghost download" type="button" (click)="downloadXls()">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          Excel
+        </button>
+      </div>
 
       @if (saved()) {
-        <p class="note saved">Imagem baixada. Confira o arquivo antes de continuar.</p>
+        <p class="note saved">Arquivo baixado. Abra e confira antes de continuar.</p>
       }
 
       @if (error(); as detail) {
@@ -91,7 +184,7 @@
 
     @if (step() === 'verify') {
       <h3>Segundo fator</h3>
-      <p class="lead">Informe o código do seu aplicativo autenticador ou um código de recuperação.</p>
+      <p class="lead">Informe os seis dígitos do seu aplicativo autenticador ou um código de recuperação.</p>
 
       <form (submit)="submitCode($event)">
         <hx-field label="Código" name="code" inputmode="numeric" autocomplete="one-time-code" [(value)]="code" />

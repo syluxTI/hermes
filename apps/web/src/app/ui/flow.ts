@@ -7,10 +7,18 @@ import type { AccentState } from './values';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ol>
-      @for (step of steps(); track step; let i = $index) {
+      @for (step of steps(); track step; let i = $index, last = $last) {
         <li [class.done]="i < current()" [class.now]="i === current()" [attr.aria-current]="i === current() ? 'step' : null">
-          <span class="num mono">{{ i + 1 }}</span>
+          <span class="num mono">
+            <span class="digit">{{ i + 1 }}</span>
+            <svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
           <span class="label">{{ step }}</span>
+          @if (!last) {
+            <span class="rail" aria-hidden="true"><i></i></span>
+          }
         </li>
       }
     </ol>
@@ -21,8 +29,9 @@ import type { AccentState } from './values';
       margin: 0;
       padding: 0;
       display: flex;
-      gap: var(--s-5);
+      gap: var(--s-3);
       flex-wrap: wrap;
+      align-items: center;
     }
 
     li {
@@ -35,6 +44,7 @@ import type { AccentState } from './values';
     }
 
     .num {
+      position: relative;
       display: grid;
       place-items: center;
       width: 22px;
@@ -42,6 +52,46 @@ import type { AccentState } from './values';
       border-radius: 50%;
       border: 1px solid var(--line);
       font-size: 11px;
+      flex: none;
+      transition:
+        border-color var(--d-color) var(--ease),
+        background var(--d-color) var(--ease),
+        color var(--d-color) var(--ease),
+        transform var(--d-transform) var(--pe);
+    }
+
+    .num .digit,
+    .num .tick {
+      grid-area: 1 / 1;
+      transition:
+        opacity var(--d-color) var(--ease),
+        transform var(--d-transform) var(--pe);
+    }
+
+    .num .tick {
+      width: 13px;
+      height: 13px;
+      opacity: 0;
+      transform: scale(0.5);
+    }
+
+    .rail {
+      width: clamp(16px, 4vw, 34px);
+      height: 1px;
+      background: var(--line);
+      overflow: hidden;
+      flex: none;
+      margin: 0 var(--s-1);
+    }
+
+    .rail i {
+      display: block;
+      height: 100%;
+      width: 100%;
+      background: var(--fg);
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform var(--d-pill) var(--ease);
     }
 
     li.now {
@@ -50,6 +100,7 @@ import type { AccentState } from './values';
 
     li.now .num {
       border-color: var(--fg);
+      transform: scale(1.08);
     }
 
     li.done {
@@ -60,6 +111,33 @@ import type { AccentState } from './values';
       background: var(--fg);
       border-color: var(--fg);
       color: var(--bg);
+    }
+
+    li.done .num .digit {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+
+    li.done .num .tick {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    li.done .rail i {
+      transform: scaleX(1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .num,
+      .num .digit,
+      .num .tick,
+      .rail i {
+        transition: none;
+      }
+
+      li.now .num {
+        transform: none;
+      }
     }
   `,
 })
