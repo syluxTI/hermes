@@ -295,6 +295,8 @@ Com Q-02, Q-03, Q-04, Q-06 e Q-08 resolvidas em 18/12/2026, **nenhuma decisão d
 
 ### ADR-016 — Acervo de originais no bucket nativo da Railway
 
+> **Superado em 25/12/2026 quanto ao destino, por [ADR-018](#adr-018--acervo-de-originais-no-cloudflare-r2-substituindo-o-bucket-da-railway).** O acervo saiu do bucket da Railway para o Cloudflare R2. A arquitetura do driver, o endereçamento por SHA-256 e a separação por prefixo descritos abaixo continuam valendo; as particularidades medidas na Railway (endpoint comum, `virtual-host`, nome com sufixo, região `sjc`) **não** valem para o R2.
+
 **Contexto.** ADR-008 definiu o volume da Railway como armazenamento dos originais. Duas limitações
 reais apareceram depois: um volume da Railway **monta em um único serviço**, e API e worker precisam do
 mesmo acervo (bloqueio B2 do checklist de go-live); e o volume não tem snapshot próprio.
@@ -382,3 +384,73 @@ volume de segredos aqui é pequeno: a recifragem completa termina em segundos.
 dois serviços. Enquanto `HERMES_ENCRYPTION_KEY_PREVIOUS` estiver definida, a chave antiga continua
 podendo abrir o que ainda não foi recifrado — e por isso ela precisa sair da configuração assim que a
 rotação terminar.
+
+### ADR-018 — Acervo de originais no Cloudflare R2, substituindo o bucket da Railway
+
+**Contexto.** ADR-008 pôs os originais num volume da Railway; ADR-016 os moveu para o bucket nativo da
+Railway e, na correção de 24/12/2026, registrou que esse bucket **não tem versionamento, *object lock*
+nem instantâneo**. Em 25/12/2026 o produto decidiu levar o acervo para o **Cloudflare R2**, revertendo a
+parte de Q-02 que dizia "sem provedor externo".
+
+**Decisão.** O acervo passa a viver no bucket `hermes-files` do R2, na conta `admsylux@gmail.com`
+(`f59efedb…`), com token de conta `Hermes producao (api + worker)` — permissão *Object Read & Write*,
+restrito a esse bucket, sem filtro de IP.
+
+| Variável | Valor |
+|---|---|
+| `HERMES_STORAGE_DRIVER` | `bucket`, inalterado |
+| `BUCKET_ENDPOINT` | `https://<conta>.r2.cloudflarestorage.com` |
+| `BUCKET_NAME` | `hermes-files` |
+| `BUCKET_REGION` | `auto` |
+| `BUCKET_URL_STYLE` | **`path`** |
+
+**O que não muda.** Nenhuma linha de regra de negócio. O driver, os três módulos que consomem
+armazenamento, o endereçamento por SHA-256 de ADR-010, a imutabilidade do original e a separação por
+prefixo (`operational/` e `documents/`) seguem iguais. A assinatura SigV4 continua escrita no
+repositório, sem SDK.
+
+**O que muda em relação a ADR-016.** As particularidades medidas na Railway não valem para o R2:
+
+| Fato | Bucket da Railway | R2 |
+|---|---|---|
+| Endpoint | `https://t3.storageapi.dev`, comum a todos os buckets | Próprio da conta |
+| `BUCKET_URL_STYLE` | `virtual-host` | **`path`** |
+| Nome | Recebe sufixo (`files` → `files-v56czv…`) | Exatamente o nome criado |
+| Região | `sjc`, escolhida | *Eastern North America*, atribuída pela opção *Automatic* |
+
+**Migração: não houve.** O acervo estava **vazio** — 0 objetos em `operational` e em `documents`,
+medido com `copy-storage -dry-run` contra o bucket da Railway antes da troca. Registre-se para a próxima
+vez: o `copy-storage` copia entre **volume e bucket**, não entre dois buckets. Com dado dentro, o
+caminho seria bucket → volume → bucket, em duas etapas, e não a troca direta de variáveis.
+
+**Residência de dados.** O R2 não tem região na América do Sul, e as jurisdições oferecidas são apenas
+UE e FedRAMP. O acervo fica fora do Brasil — como já ficava em `sjc`, então não é piora, mas é
+transferência internacional de dado pessoal e precisa continuar declarada na Política de Privacidade.
+
+**O que esta troca não resolve.** O bucket foi criado sem versionamento e sem *object lock*: um `DELETE`
+em objeto continua **definitivo**. A necessidade registrada em ADR-016 — uma segunda cópia mantida por
+nós, não pelo provedor — segue aberta, e agora sem contrapartida: as metas de RPO/RTO foram dispensadas
+por decisão de produto em 24/12/2026, junto com o bloqueio B4, de modo que **não existe backup de
+nenhum tipo em produção**, nem do banco nem do acervo.
+
+**Dois defeitos encontrados ao executar esta troca**, ambos registrados porque custaram tempo:
+
+1. `statusError` extraía o `<Code>` e a `<Message>` da resposta S3 e os **descartava** no ramo de 403 e
+   401, devolvendo sempre "credencial do bucket inválida ou sem permissão". `InvalidAccessKeyId`,
+   `SignatureDoesNotMatch` e `AccessDenied` viravam a mesma frase — três causas, três correções, uma
+   mensagem só. Corrigido no commit `c99d9bc`.
+2. Gravar as credenciais com `railway variable set --stdin` **pelo PowerShell acrescenta um byte** ao
+   valor: ficaram com 33 e 65 caracteres em vez de 32 e 64. O `strings.TrimSpace` do `config.go` não deu
+   conta do que sobrou e toda assinatura saía diferente. **Use a forma inline** (`railway variable set
+   "CHAVE=valor"`) para credencial, ou confira o tamanho depois de gravar.
+
+O primeiro escondia o segundo: enquanto a mensagem foi genérica, o byte a mais era invisível.
+
+**Verificação executada em 25/12/2026.** Contra o bucket real, assinando à mão: `LIST` 200, `PUT` 200,
+`GET` 200 com conteúdo idêntico byte a byte e `DELETE` 204, inclusive com a query exata que o driver
+monta. Pelo caminho do próprio código, depois do deploy: `copy-storage -dry-run` enumera os dois acervos
+sem recusa, e API e worker registram na partida `armazenamento operacional pronto` e `armazenamento da
+biblioteca pronto`, com a raiz no R2. **Não verificado:** nenhum upload real passou pela interface — isso
+depende do primeiro login.
+
+**O bucket da Railway.** `files-production` não existe mais no projeto.
