@@ -45,7 +45,6 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
               <div class="about">
                 <p class="eyebrow">{{ item.kind_label }} · versão {{ item.version }}</p>
                 <h2>{{ item.title }}</h2>
-                <p class="summary">{{ item.summary }}</p>
                 <p class="reason">{{ reason(item) }}</p>
                 @if (document.value(); as doc) {
                   <p class="micro">
@@ -126,12 +125,13 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       gap: var(--s-3);
       padding: var(--s-5);
       border-radius: var(--r-modal);
-      background: var(--glass);
+      background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+      background-image: var(--glass);
       border: 1px solid var(--line);
       box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
       backdrop-filter: var(--glass-blur);
       -webkit-backdrop-filter: var(--glass-blur);
-      max-height: min(78svh, 620px);
+      max-height: min(74svh, 548px);
       overflow: hidden;
       animation: sheet-in var(--d-page) var(--pe) both;
     }
@@ -154,11 +154,20 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       gap: 5px;
     }
 
+    hx-card {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+
     .doc {
       display: flex;
       flex-direction: column;
       gap: var(--s-3);
       min-height: 0;
+      flex: 1;
     }
 
     h1 {
@@ -176,10 +185,6 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       color: var(--fg-body);
     }
 
-    .summary {
-      font-size: 12.5px;
-    }
-
     .reason {
       font-size: 12px;
       color: var(--fg);
@@ -187,11 +192,18 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
 
     .micro {
       font-size: 11px;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .about {
+      flex: none;
     }
 
     .scroll {
-      max-height: 26svh;
+      flex: 1 1 auto;
+      min-height: 84px;
       overflow-y: auto;
       padding: var(--s-3);
       border: 1px solid var(--line);
@@ -203,6 +215,7 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       display: flex;
       gap: var(--s-2);
       flex-wrap: wrap;
+      flex: none;
     }
 
     .actions button {

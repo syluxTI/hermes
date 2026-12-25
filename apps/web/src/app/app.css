@@ -101,7 +101,8 @@ li.dot {
   min-width: 214px;
   padding: 7px;
   border-radius: var(--r-card);
-  background: var(--glass);
+  background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+  background-image: var(--glass);
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
   backdrop-filter: var(--glass-blur);

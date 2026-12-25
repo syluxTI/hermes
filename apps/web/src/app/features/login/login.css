@@ -179,8 +179,9 @@ app-qr-code {
   margin: 0;
   text-align: center;
   font-size: 11px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.04em;
   color: var(--fg-label);
+  white-space: nowrap;
 }
 
 .alt {

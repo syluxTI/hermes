@@ -51,6 +51,10 @@ export class App {
     return Array.from(groups, ([name, modules]) => ({ name, modules }));
   });
 
+  readonly onAuthScreen = computed(() => this.url().startsWith('/entrar'));
+
+  readonly showShell = computed(() => this.isAuthenticated() && !this.onAuthScreen());
+
   readonly bellLabel = computed(() => {
     const label = this.unreadLabel();
     return label ? `Notificações: ${label} não lida(s)` : 'Notificações';
