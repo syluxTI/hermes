@@ -23,8 +23,8 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
         <p class="eyebrow">Aceite obrigatório</p>
         <h1>Leia e aceite antes de continuar.</h1>
         <p class="lead">
-          Enquanto houver documento pendente, nenhuma alteração é aceita pelo sistema: a leitura segue liberada, a
-          escrita não. O botão de aceite só é habilitado depois que o texto for rolado até o fim.
+          Enquanto houver documento pendente a escrita fica bloqueada. O aceite libera depois que o texto for
+          rolado até o fim.
         </p>
       </header>
 
@@ -108,54 +108,112 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
     </main>
   `,
   styles: `
+    :host {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: var(--z-modal);
+      display: flex;
+      justify-content: center;
+      padding: 0 var(--s-4) clamp(14px, 3vw, 26px);
+      pointer-events: none;
+    }
+
     .page {
+      pointer-events: auto;
+      width: min(100%, 560px);
       display: flex;
       flex-direction: column;
-      gap: var(--s-5);
-      padding: clamp(28px, 6vw, 64px) var(--gutter) var(--s-7);
-      max-width: 1000px;
-      margin: 0 auto;
+      gap: var(--s-3);
+      padding: var(--s-5);
+      border-radius: var(--r-modal);
+      background: var(--glass);
+      border: 1px solid var(--line);
+      box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      max-height: min(78svh, 620px);
+      overflow: hidden;
+      animation: sheet-in var(--d-page) var(--pe) both;
+    }
+
+    @keyframes sheet-in {
+      from {
+        opacity: 0;
+        transform: translateY(22px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     .head,
     .about {
       display: flex;
       flex-direction: column;
-      gap: var(--s-3);
+      gap: 5px;
     }
 
     .doc {
       display: flex;
       flex-direction: column;
-      gap: var(--s-4);
+      gap: var(--s-3);
+      min-height: 0;
+    }
+
+    h1 {
+      font-size: 17px;
+      line-height: 1.35;
     }
 
     h2 {
-      font-size: clamp(22px, 3vw, 32px);
+      font-size: 15px;
+    }
+
+    .lead {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--fg-body);
     }
 
     .summary {
-      font-size: 13.5px;
-      max-width: 72ch;
+      font-size: 12.5px;
     }
 
     .reason {
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--fg);
     }
 
+    .micro {
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+
     .scroll {
-      max-height: 54svh;
+      max-height: 26svh;
       overflow-y: auto;
-      padding: var(--s-4);
+      padding: var(--s-3);
       border: 1px solid var(--line);
       border-radius: var(--r-input);
+      font-size: 12.5px;
     }
 
     .actions {
       display: flex;
       gap: var(--s-2);
       flex-wrap: wrap;
+    }
+
+    .actions button {
+      flex: 1;
+      min-width: 140px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .page {
+        animation: none;
+      }
     }
   `,
 })
