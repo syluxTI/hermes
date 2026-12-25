@@ -386,8 +386,8 @@ func (s *BucketStore) statusError(action string, response *http.Response) error 
 		detail = "sem corpo"
 	}
 	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusUnauthorized {
-		return fmt.Errorf("%s no bucket recusada (HTTP %d): credencial do bucket inválida ou sem permissão",
-			action, response.StatusCode)
+		return fmt.Errorf("%s no bucket recusada (HTTP %d): credencial do bucket inválida ou sem permissão (%s)",
+			action, response.StatusCode, detail)
 	}
 	return fmt.Errorf("%s no bucket falhou (HTTP %d): %s", action, response.StatusCode, detail)
 }
