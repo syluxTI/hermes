@@ -94,9 +94,19 @@
         <p class="phase mono">Passo 2 de 2</p>
         <h3>Cadastre a chave e confirme</h3>
         <p class="lead">
-          No aplicativo que você instalou, toque em adicionar conta e escolha inserir a chave
-          manualmente. Cole a chave abaixo e dê o nome que quiser à conta.
+          No aplicativo que você instalou, toque em adicionar conta e aponte a câmera para o código
+          abaixo. Ele já leva o nome da conta, o emissor e a chave.
         </p>
+
+        @if (otpauth(); as url) {
+          <app-qr-code [value]="url" label="Código QR com a chave do autenticador Hermes" />
+        } @else {
+          <hx-skeleton [count]="1" [height]="200" />
+        }
+
+        <p class="kind mono">TOTP · SHA-1 · 6 dígitos · troca a cada 30 s</p>
+
+        <p class="alt"><span>ou cadastre à mão</span></p>
 
         <p class="eyebrow">Chave secreta · toque para copiar</p>
         <div class="secret">
@@ -106,6 +116,11 @@
             <hx-skeleton [count]="1" [height]="16" />
           }
         </div>
+
+        <p class="hint">
+          Se preferir digitar, escolha <strong>inserir chave manualmente</strong> no aplicativo e
+          cole a chave acima. O tipo é <strong>baseado em tempo</strong>, não em contador.
+        </p>
 
         <form (submit)="submitCode($event)">
           <hx-field

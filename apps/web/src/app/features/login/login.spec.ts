@@ -165,6 +165,13 @@ describe('Login · matrícula do autenticador em passos separados', () => {
     expect(fixture.componentInstance.step()).toBe('activate');
     expect(host().querySelector('hx-copy')?.textContent).toContain('JBSWY3DPEHPK3PXP');
 
+    const qr = host().querySelector('app-qr-code svg');
+    expect(qr).not.toBeNull();
+    expect(qr!.querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(200);
+    expect(qr!.querySelector('image')!.getAttribute('href')).toContain('hermes-mark');
+    expect(host().querySelector('.kind')?.textContent).toContain('TOTP');
+    expect(host().querySelector('.kind')?.textContent).toContain('30');
+
     type('Os 6 dígitos que o aplicativo mostra agora', '123456');
     await settle();
     submit();

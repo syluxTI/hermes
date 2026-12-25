@@ -7,6 +7,7 @@ import { ParticleField } from '../../shared/particle-field/particle-field';
 import { problemOf } from '../../core/api/problem';
 import { Problem, isMfaChallenge, isMfaSetupChallenge } from '../../core/auth/auth.models';
 import { downloadBlob, recoveryPdf, recoveryXls } from '../../shared/recovery-card/recovery-files';
+import { QrCode } from '../../shared/qr-code/qr-code';
 import { HxCopy } from '../../ui/display';
 import { HxField } from '../../ui/forms';
 import { HxStepper } from '../../ui/flow';
@@ -39,7 +40,7 @@ export const AUTHENTICATOR_APPS: readonly AuthenticatorApp[] = [
 
 @Component({
   selector: 'app-login',
-  imports: [HxCard, HxCopy, HxError, HxField, HxSkeleton, HxStepper, ParticleField, RouterLink],
+  imports: [HxCard, HxCopy, HxError, HxField, HxSkeleton, HxStepper, ParticleField, QrCode, RouterLink],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -53,6 +54,7 @@ export class Login {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly secret = signal<string | null>(null);
+  readonly otpauth = signal<string | null>(null);
   readonly recoveryCodes = signal<string[]>([]);
   readonly celebrating = signal(false);
 
@@ -203,11 +205,13 @@ export class Login {
     }
     this.loading.set(true);
     this.secret.set(null);
+    this.otpauth.set(null);
     this.step.set('install');
     this.auth.enrollWithSetupToken(this.setupToken).subscribe({
       next: (result) => {
         this.loading.set(false);
         this.secret.set(result.secret);
+        this.otpauth.set(result.otpauth_url);
         this.recoveryCodes.set(result.recovery_codes);
       },
       error: (error) => {
