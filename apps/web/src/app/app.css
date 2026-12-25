@@ -39,14 +39,8 @@
 }
 
 .module-bar {
-  margin: 10px var(--gutter) 0;
-  padding: 5px 14px;
-  border-radius: var(--r-pill);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  flex: 1;
+  min-width: 0;
 }
 
 .sectors {
@@ -96,7 +90,7 @@ li.dot {
 
 .panel {
   position: absolute;
-  top: calc(100% + 9px);
+  top: calc(100% + 15px);
   left: 50%;
   min-width: 214px;
   padding: 7px;
@@ -233,12 +227,6 @@ a.module:hover {
 }
 
 @media (max-width: 720px) {
-  .module-bar {
-    margin-left: 12px;
-    margin-right: 12px;
-    padding: 6px 10px;
-  }
-
   .sector-name {
     padding: 7px 10px;
     letter-spacing: 0.14em;

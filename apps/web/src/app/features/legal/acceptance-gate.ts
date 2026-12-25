@@ -18,7 +18,7 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, HxCard, HxEmpty, HxError, HxSkeleton, HxStepper, HxMarkdown],
   template: `
-    <main class="page" id="aceite-legal">
+    <main class="page" [class.lendo]="reading()" id="aceite-legal">
       <header class="head">
         <p class="eyebrow">Aceite obrigatório</p>
         <h1>Leia e aceite antes de continuar.</h1>
@@ -41,65 +41,94 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
 
         @if (current(); as item) {
           <hx-card>
-            <article class="doc">
-              <div class="about">
+            <article class="doc" [class.reading]="reading()">
+              @if (reading()) {
                 <p class="eyebrow">{{ item.kind_label }} · versão {{ item.version }}</p>
-                <h2>{{ item.title }}</h2>
-                <p class="reason">{{ reason(item) }}</p>
-                @if (document.value(); as doc) {
-                  <p class="micro">
-                    Vigente desde {{ effectiveFrom(doc) }} · hash {{ doc.content_sha256 }}
-                  </p>
-                }
-              </div>
 
-              @if (stale(); as message) {
-                <hx-error title="O texto mudou enquanto você lia" [detail]="message" role="alert" />
-              }
-
-              @if (document.loading() && !document.value()) {
-                <hx-skeleton [count]="10" />
-              } @else if (document.error(); as problem) {
-                <hx-error [title]="problem.title" [detail]="problem.detail">
-                  <button type="button" class="ghost compact" (click)="reload()">Tentar de novo</button>
-                </hx-error>
-              } @else if (text(); as body) {
                 <div
-                  #box
                   class="scroll"
                   tabindex="0"
                   role="region"
                   [attr.aria-label]="'Texto integral de ' + item.kind_label"
                   (scroll)="track($event)"
                 >
-                  <hx-markdown [source]="body" />
+                  <hx-markdown [source]="text() ?? ''" />
                 </div>
 
                 <p class="micro" aria-live="polite">
                   {{ read() ? 'Texto lido até o fim.' : 'Role o texto até o fim para habilitar o aceite.' }}
                 </p>
+
+                @if (problem(); as failure) {
+                  <p class="alert" role="alert">{{ failure.detail }}</p>
+                }
+
+                <div class="actions">
+                  <button type="button" class="ghost" [disabled]="saving()" (click)="closeReader()">Voltar</button>
+                  <button
+                    type="button"
+                    class="primary"
+                    [disabled]="!read() || saving() || !document.value()"
+                    (click)="accept()"
+                  >
+                    {{ saving() ? 'Registrando…' : 'Li e aceito' }}
+                  </button>
+                </div>
               } @else {
-                <hx-empty
-                  label="Texto não devolvido"
-                  message="A API respondeu sem o corpo deste documento. Sem o texto não há o que aceitar."
-                />
-              }
+                <div class="about">
+                  <p class="eyebrow">{{ item.kind_label }} · versão {{ item.version }}</p>
+                  <h2>{{ item.title }}</h2>
+                  <p class="reason">{{ reason(item) }}</p>
+                  @if (document.value(); as doc) {
+                    <p class="micro">
+                      Vigente desde {{ effectiveFrom(doc) }} · hash {{ doc.content_sha256 }}
+                    </p>
+                  }
+                </div>
 
-              @if (problem(); as failure) {
-                <p class="alert" role="alert">{{ failure.detail }}</p>
-              }
+                @if (stale(); as message) {
+                  <hx-error title="O texto mudou enquanto você lia" [detail]="message" role="alert" />
+                }
 
-              <div class="actions">
-                <button
-                  type="button"
-                  class="primary"
-                  [disabled]="!read() || saving() || !document.value()"
-                  (click)="accept()"
-                >
-                  {{ saving() ? 'Registrando…' : 'Li e aceito' }}
-                </button>
-                <button type="button" class="ghost" [disabled]="saving()" (click)="leave()">Sair da conta</button>
-              </div>
+                @if (document.loading() && !document.value()) {
+                  <hx-skeleton [count]="4" />
+                } @else if (document.error(); as problem) {
+                  <hx-error [title]="problem.title" [detail]="problem.detail">
+                    <button type="button" class="ghost compact" (click)="reload()">Tentar de novo</button>
+                  </hx-error>
+                } @else if (text()) {
+                  <button type="button" class="opener" (click)="openReader()">
+                    <span class="opener-main">
+                      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                        <path d="M4 5.5h7v14H4zM20 5.5h-7v14h7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                      </svg>
+                      Ler o documento
+                    </span>
+                    <span class="opener-state">{{ read() ? 'lido até o fim' : 'é preciso rolar até o fim' }}</span>
+                  </button>
+                } @else {
+                  <hx-empty
+                    label="Texto não devolvido"
+                    message="A API respondeu sem o corpo deste documento. Sem o texto não há o que aceitar."
+                  />
+                }
+
+                @if (problem(); as failure) {
+                  <p class="alert" role="alert">{{ failure.detail }}</p>
+                }
+
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="primary"
+                    [disabled]="!read() || saving() || !document.value()"
+                    (click)="accept()"
+                  >
+                    {{ saving() ? 'Registrando…' : 'Li e aceito' }}
+                  </button>
+                  <button type="button" class="ghost" [disabled]="saving()" (click)="leave()">Sair da conta</button>
+                </div>
+              }
             </article>
           </hx-card>
         }
@@ -117,6 +146,15 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       pointer-events: none;
     }
 
+    .page.lendo {
+      max-height: min(78svh, 616px);
+    }
+
+    .page.lendo > .head,
+    .page.lendo > hx-stepper {
+      display: none;
+    }
+
     .page {
       pointer-events: auto;
       width: min(100%, 560px);
@@ -132,6 +170,7 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       backdrop-filter: var(--glass-blur);
       -webkit-backdrop-filter: var(--glass-blur);
       max-height: min(74svh, 548px);
+      transition: max-height var(--d-transform) var(--ease);
       overflow: hidden;
       animation: sheet-in var(--d-page) var(--pe) both;
     }
@@ -201,6 +240,42 @@ import { contextFor, reachedEnd, withoutAccepted } from './acceptance.logic';
       flex: none;
     }
 
+    .opener {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s-3);
+      width: 100%;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-input);
+      background: color-mix(in srgb, var(--fg) 4%, transparent);
+      color: var(--fg);
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: border-color var(--d-color) var(--ease), background var(--d-color) var(--ease);
+    }
+
+    .opener:hover {
+      border-color: var(--fg-body);
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+
+    .opener-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .opener-state {
+      font-size: 11.5px;
+      color: var(--fg-label);
+    }
+
+    .doc.reading {
+      gap: var(--s-2);
+    }
+
     .scroll {
       flex: 1 1 auto;
       min-height: 84px;
@@ -238,6 +313,7 @@ export class AcceptanceGate {
   private readonly toast = inject(ToastService);
 
   readonly read = signal(false);
+  protected readonly reading = signal(false);
   protected readonly saving = signal(false);
   protected readonly problem = signal<ApiProblem | null>(null);
   protected readonly stale = signal<string | null>(null);
@@ -257,6 +333,7 @@ export class AcceptanceGate {
     effect(() => {
       this.document.value();
       this.read.set(false);
+      this.reading.set(false);
     });
   }
 
@@ -281,6 +358,14 @@ export class AcceptanceGate {
     if (reachedEnd(target)) {
       this.read.set(true);
     }
+  }
+
+  protected openReader(): void {
+    this.reading.set(true);
+  }
+
+  protected closeReader(): void {
+    this.reading.set(false);
   }
 
   protected reload(): void {

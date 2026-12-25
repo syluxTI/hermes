@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 import { UNKNOWN_TITLE, absDecimal, formatMoney, isNegativeDecimal, isZeroDecimal, parseDecimal } from '../core/format';
 
@@ -214,7 +226,31 @@ export class HxSparkline {
       <p class="absent">—</p>
       <p class="micro">{{ absentReason() }}</p>
     } @else {
-      <p class="value">{{ value() }}</p>
+      <div class="row">
+        <p #alvo class="value" [class.full]="revealed()">{{ value() }}</p>
+        @if (truncated()) {
+          <button
+            type="button"
+            class="peek"
+            [attr.aria-label]="revealed() ? 'Encurtar o número' : 'Ver o número completo'"
+            [attr.aria-expanded]="revealed()"
+            [attr.title]="revealed() ? 'Encurtar' : value()"
+            (click)="toggle($event)"
+          >
+            @if (revealed()) {
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M3 3l18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                <path d="M10.6 5.2A9.6 9.6 0 0 1 12 5c5 0 9 4.5 9 7 0 .9-.6 2.1-1.6 3.2M6.4 7.2C4.3 8.6 3 10.6 3 12c0 2.5 4 7 9 7 1.5 0 2.9-.4 4.1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M3 12s3.6-7 9-7 9 7 9 7-3.6 7-9 7-9-7-9-7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+              </svg>
+            }
+          </button>
+        }
+      </div>
       @if (caption()) {
         <p class="micro">{{ caption() }}</p>
       }
@@ -230,12 +266,51 @@ export class HxSparkline {
       border-radius: var(--r-input);
     }
 
+    .row {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--s-2);
+      min-width: 0;
+    }
+
     .value {
+      flex: 1;
+      min-width: 0;
       font-family: 'IBM Plex Mono', ui-monospace, monospace;
       font-variant-numeric: tabular-nums;
       font-size: 28px;
       color: var(--fg);
       letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .value.full {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      overflow: visible;
+      font-size: 20px;
+      line-height: 1.3;
+    }
+
+    .peek {
+      flex: none;
+      margin-top: 5px;
+      padding: 4px;
+      background: none;
+      border: 0;
+      border-radius: var(--r-grid);
+      color: var(--fg-label);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+      transition: color var(--d-color) var(--ease), background var(--d-color) var(--ease);
+    }
+
+    .peek:hover {
+      color: var(--fg);
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
     }
 
     .absent {
@@ -250,4 +325,46 @@ export class HxKpi {
   readonly value = input<string | null>(null);
   readonly caption = input<string | null>(null);
   readonly absentReason = input('sem dado real registrado');
+
+  protected readonly revealed = signal(false);
+  protected readonly truncated = signal(false);
+
+  private readonly alvo = viewChild<ElementRef<HTMLElement>>('alvo');
+
+  constructor() {
+    effect(() => {
+      this.value();
+      this.revealed.set(false);
+      afterNextRender(() => this.measure(), { injector: this.injector });
+    });
+  }
+
+  private readonly injector = inject(Injector);
+
+  protected toggle(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.revealed.update((on) => !on);
+  }
+
+  private measure(): void {
+    const el = this.alvo()?.nativeElement;
+    if (!el) {
+      return;
+    }
+    if (typeof ResizeObserver === 'function' && !this.watching) {
+      this.watching = true;
+      new ResizeObserver(() => this.check(el)).observe(el);
+    }
+    this.check(el);
+  }
+
+  private check(el: HTMLElement): void {
+    if (this.revealed()) {
+      return;
+    }
+    this.truncated.set(el.scrollWidth > el.clientWidth + 1);
+  }
+
+  private watching = false;
 }

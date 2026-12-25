@@ -8,6 +8,44 @@
         <span class="eyebrow">Hermes</span>
       </a>
 
+      <nav class="module-bar" aria-label="Módulos da plataforma">
+        <ul class="sectors">
+          @for (sector of sectors(); track sector.name; let last = $last) {
+            <li class="sector" [class.on]="hasActive(sector)">
+              <span class="sector-name" [id]="'setor-' + sector.name">{{ sector.name }}</span>
+
+              <div class="panel">
+                <ul class="panel-list" [attr.aria-labelledby]="'setor-' + sector.name">
+                  @for (module of sector.modules; track module.key) {
+                    <li>
+                      @if (isAvailable(module) && canSee(module)) {
+                        <a
+                          class="module"
+                          [routerLink]="module.route"
+                          [class.active]="isActive(module)"
+                          [attr.aria-current]="isActive(module) ? 'page' : null"
+                          [attr.title]="module.name"
+                          (mouseenter)="onLinkHover($event)"
+                          >{{ module.navName ?? module.name }}</a
+                        >
+                      } @else {
+                        <span class="module locked" [attr.title]="module.name">
+                          <span>{{ module.navName ?? module.name }}</span>
+                          <span class="tag grid">{{ lockLabel(module) }}</span>
+                        </span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            </li>
+            @if (!last) {
+              <li class="dot" aria-hidden="true">•</li>
+            }
+          }
+        </ul>
+      </nav>
+
       <div class="actions">
         <a class="round bell" routerLink="/notificacoes" [attr.aria-label]="bellLabel()" [attr.title]="bellLabel()">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -30,44 +68,6 @@
         <button type="button" class="ghost compact" (click)="logout()">Sair</button>
       </div>
     </header>
-
-    <nav class="module-bar" aria-label="Módulos da plataforma">
-      <ul class="sectors">
-        @for (sector of sectors(); track sector.name; let last = $last) {
-          <li class="sector" [class.on]="hasActive(sector)">
-            <span class="sector-name" [id]="'setor-' + sector.name">{{ sector.name }}</span>
-
-            <div class="panel">
-              <ul class="panel-list" [attr.aria-labelledby]="'setor-' + sector.name">
-                @for (module of sector.modules; track module.key) {
-                  <li>
-                    @if (isAvailable(module) && canSee(module)) {
-                      <a
-                        class="module"
-                        [routerLink]="module.route"
-                        [class.active]="isActive(module)"
-                        [attr.aria-current]="isActive(module) ? 'page' : null"
-                        [attr.title]="module.name"
-                        (mouseenter)="onLinkHover($event)"
-                        >{{ module.navName ?? module.name }}</a
-                      >
-                    } @else {
-                      <span class="module locked" [attr.title]="module.name">
-                        <span>{{ module.navName ?? module.name }}</span>
-                        <span class="tag grid">{{ lockLabel(module) }}</span>
-                      </span>
-                    }
-                  </li>
-                }
-              </ul>
-            </div>
-          </li>
-          @if (!last) {
-            <li class="dot" aria-hidden="true">•</li>
-          }
-        }
-      </ul>
-    </nav>
   </div>
 
   <main class="shell-body" id="conteudo" tabindex="-1">

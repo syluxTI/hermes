@@ -109,15 +109,18 @@ describe('App · barra horizontal de módulos', () => {
     }
   });
 
-  it('tira do cabeçalho os links de módulo, o botão Módulos e a gaveta', async () => {
+  it('mantém uma barra só: marca, setores e ações dentro do mesmo cabeçalho', async () => {
     await mount(ALL_PERMISSIONS);
 
     const header = fixture.nativeElement.querySelector('header.shell-nav') as HTMLElement;
     expect(header).not.toBeNull();
-    expect(header.querySelector('.module')).toBeNull();
-    expect(header.textContent).not.toContain('Módulos');
     expect(header.querySelector('.brand')).not.toBeNull();
-    expect(header.querySelector('.bell')).not.toBeNull();
+    expect(header.querySelector('nav.module-bar')).not.toBeNull();
+    expect(header.querySelector('.actions .bell')).not.toBeNull();
+
+    expect(fixture.nativeElement.querySelectorAll('nav.module-bar').length).toBe(1);
+    expect(fixture.nativeElement.querySelector('.shell-head > nav.module-bar')).toBeNull();
+    expect(header.textContent).not.toContain('Módulos');
     expect(fixture.nativeElement.querySelector('hx-drawer')).toBeNull();
   });
 

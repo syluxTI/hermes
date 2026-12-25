@@ -100,7 +100,20 @@ describe('AcceptanceGate · portão de aceite', () => {
     fixture.detectChanges();
   }
 
+  async function abrirLeitor(): Promise<void> {
+    if (el().querySelector('.scroll')) {
+      return;
+    }
+    const abrir = el().querySelector<HTMLButtonElement>('button.opener');
+    if (!abrir) {
+      throw new Error('botão de abrir o documento não encontrado');
+    }
+    abrir.click();
+    await settle();
+  }
+
   async function scrollTo(position: number, total = 1000, visible = 400): Promise<void> {
+    await abrirLeitor();
     const target = box();
     Object.defineProperty(target, 'scrollHeight', { configurable: true, value: total });
     Object.defineProperty(target, 'clientHeight', { configurable: true, value: visible });
@@ -130,8 +143,23 @@ describe('AcceptanceGate · portão de aceite', () => {
     vi.restoreAllMocks();
   });
 
-  it('mostra o texto integral do documento pendente, renderizado do Markdown', () => {
+  it('guarda o texto atrás de um botão e o abre ocupando a folha inteira', async () => {
     expect(el().querySelector('h2')?.textContent).toContain('Termos de Uso do Hermes');
+    expect(el().querySelector('.scroll')).toBeNull();
+
+    const abrir = el().querySelector<HTMLButtonElement>('button.opener');
+    expect(abrir).not.toBeNull();
+    expect(abrir!.textContent).toContain('Ler o documento');
+
+    await abrirLeitor();
+
+    expect(el().querySelector('.page')?.classList.contains('lendo')).toBe(true);
+    expect(el().querySelector('.doc')?.classList.contains('reading')).toBe(true);
+    const voltar = Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => (b.textContent ?? '').trim() === 'Voltar',
+    );
+    expect(voltar).not.toBeNull();
+
     const rendered = box().textContent ?? '';
     expect(rendered).toContain('Texto integral do documento.');
     expect(box().querySelectorAll('li')).toHaveLength(2);
@@ -140,6 +168,7 @@ describe('AcceptanceGate · portão de aceite', () => {
 
   it('mantém o aceite desabilitado até o texto ser rolado até o fim', async () => {
     expect(acceptButton().disabled).toBe(true);
+    await abrirLeitor();
     expect(el().textContent).toContain('Role o texto até o fim para habilitar o aceite.');
 
     await scrollTo(100);
