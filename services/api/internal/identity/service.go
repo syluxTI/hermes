@@ -13,7 +13,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 )
 
-const recoveryCodeQty = 10
+const recoveryCodeQty = 8
 
 var (
 	ErrInvalidCredentials = errors.New("credenciais inválidas")

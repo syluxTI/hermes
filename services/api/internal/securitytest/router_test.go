@@ -39,6 +39,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/integrations"
 	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ledger"
+	"github.com/sylux/hermes/services/api/internal/legal"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
@@ -106,6 +107,8 @@ func mainHasBodyLimit(t *testing.T) bool {
 var registrations = []string{
 	"identityHandler.RegisterPublic(v1)",
 	"integrationsHandler.RegisterPublic(v1)",
+	"legalHandler.RegisterPublic(v1)",
+	"legalHandler.RegisterPrivate(private)",
 	"identityHandler.RegisterPrivate(private)",
 	"clientHandler.Register(private)",
 	"accountHandler.Register(private)",
@@ -216,6 +219,11 @@ func newHarness(t *testing.T) *harness {
 	auditsService := audits.NewService(database, settings, queue)
 	leakageService := leakage.NewService(database, settings, queue)
 	disputesService := disputes.NewService(database)
+	legalService := legal.NewService(database, 720*time.Hour, logger)
+	if err := legalService.EnsureSeeded(context.Background()); err != nil {
+		t.Fatalf("semeadura dos documentos legais: %v", err)
+	}
+	legalHandler := legal.NewHandler(legalService, legal.Options{})
 
 	router := gin.New()
 	if err := router.SetTrustedProxies(nil); err != nil {
@@ -242,9 +250,11 @@ func newHarness(t *testing.T) *harness {
 	v1 := router.Group("/api/v1")
 	identityHandler.RegisterPublic(v1)
 	integrationsHandler.RegisterPublic(v1)
+	legalHandler.RegisterPublic(v1)
 
 	private := v1.Group("")
 	private.Use(identity.Authenticate(identityService))
+	legalHandler.RegisterPrivate(private)
 	identityHandler.RegisterPrivate(private)
 	clientHandler.Register(private)
 	accountHandler.Register(private)

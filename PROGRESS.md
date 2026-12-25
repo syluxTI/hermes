@@ -19,7 +19,7 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 | 7 — Auditoria e vazamento | **Implementada** | Backend verificado; telas sem validação em navegador |
 | 8 — Documentos e tributação | **Implementada** | Backend verificado; base de regras tributárias vazia por decisão |
 | 9 — Inteligência artificial | **Implementada e revisada** | Revisão independente feita em 23/12; A1, A2 e M2 corrigidos; chave e modelo validados contra a API real |
-| 10 — Produção | **`development` no ar e verificado** | Deploy executado e conferido de fora em 23/12; `readyz` **ready** na migração `0029`. **CI verde nos cinco jobs**, inclusive `-race`, ensaio de backup e vulnerabilidades. `staging` e `production` seguem sem serviços |
+| 10 — Produção | **No ar e verificada de fora** | Os cinco serviços Online em `production`, único ambiente restante. `/readyz` **ready** na migração `0031`, `/version` coerente, web em `hermes.sylux.com.br`, CORS conferido, OCR disponível no worker (`tesseract 5.3.0`), `owner` criado exigindo MFA. **Backup dispensado por decisão de produto.** Falta trocar a chave de criptografia, que hoje é a de desenvolvimento |
 
 ---
 
@@ -187,7 +187,7 @@ A Fase 3 previa Three.js restrito a superfícies pontuais. **Não foi instalado.
 
 | Pendência | Observação |
 |---|---|
-| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo` |
+| ~~Transição de página em cortina~~ | **Resolvida em 23/12/2026**: `HxCurtain` com as cinco faixas do PDF §6.2, `--z-curtain`, defasagem de 0,055 s por faixa e `expo.out`; sob `prefers-reduced-motion` cai a 0,01 ms com defasagem zero. Ligada ao router e demonstrada em `/catalogo`. **Removida em 23/12/2026 a pedido do produto**: `HxCurtain`, `MotionService.curtain`, `MotionService.enterPage` e `--z-curtain` saíram do projeto |
 | ~~Login e clientes nos componentes novos~~ | **Resolvida em 23/12/2026**: clientes já estava migrado desde o `big-update`; o login passou a `hx-card` + `hx-stepper` + `hx-field` + `hx-copy` + `hx-error`, com o tratamento de `:-webkit-autofill` travado por teste |
 | ~~Cursor custom de 34–52px~~ | **Resolvida em 23/12/2026**: a geometria virou `CURSOR_GEOMETRY` publicada como variáveis CSS, com teste conferindo as faixas do PDF §6.3 e o desligamento sob `hover: none` e `prefers-reduced-motion` |
 
@@ -596,6 +596,35 @@ Era a lacuna declarada mais ampla: nenhuma tela das Fases 4 a 9 jamais havia sid
 
 **Ressalva mantida:** a travessia usou papel `viewer`, de leitura. As escritas pela interface — criar, editar, importar, confirmar — continuam cobertas apenas por teste automatizado, não por navegador.
 
+### `staging` provisionado e no ar — 23/12/2026
+
+Segundo ambiente da Fase 10, criado com `railway environment new staging --duplicate development`: quatro serviços, volume de documentos anexado, banco e Redis religados às instâncias do próprio ambiente.
+
+**Três armadilhas encontradas, todas registradas em [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md):**
+
+| # | Armadilha | Consequência | Correção |
+|---|---|---|---|
+| 1 | **Duplicar ambiente copia os segredos da origem** | `staging` nasceu com a mesma `HERMES_JWT_SEED`, a mesma `HERMES_ENCRYPTION_KEY` e a mesma `HERMES_DB_APP_PASSWORD` do `development` — o que a tabela de variáveis do runbook proíbe | Os três rotacionados antes de qualquer dado entrar. Não há rotação de chave implementada: trocar depois perderia o que foi cifrado |
+| 2 | **O comando de migração no Custom Start Command derruba o serviço** | Ele **substitui o processo principal**: o contêiner roda a migração, imprime `nenhuma migração pendente` e **encerra**. O deployment fica `Completed` em vez de `Online` e o domínio responde 502. Aconteceu no `development` e o derrubou | Campo limpo, para o `ENTRYPOINT` da imagem assumir — é ele que prepara o volume e troca para o usuário não-root |
+| 3 | **A Railway executa o pré-deploy sem shell** | Sem `sh -c`, o `&&` e o `$HERMES_DB_APP_PASSWORD` não são interpretados: o segundo comando vira argumento ignorado do primeiro. O resultado é traiçoeiro — **as 29 migrações aplicam, o deploy parece ter dado certo, e a API segue sem subir** com `failed SASL auth`, porque a senha nunca foi definida | Comando envolvido em `sh -c '...'` |
+
+A armadilha 3 fechou um detalhe que já estava registrado: a migração `0001` cria `hermes_app` com **`NOLOGIN` e sem senha**, então migrar sozinho nunca destrava o primeiro boot — quem concede o acesso é o `set-app-password`.
+
+**Verificação de disponibilidade do `staging`, obtida de fora:**
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0029`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 6f54fc1ce518`, `env staging`, `schema_expected 0029` |
+| `GET /` do `hermes-web` | **200** |
+| `GET /api/v1/auth/me` pelo proxy | **401** |
+| `GET /metrics` sem token | **404** |
+
+O `development` foi reconferido depois da correção e segue **ready** na migração `0029`.
+
+O comando de pré-deploy ficou configurado nos dois ambientes, o que resolve o primeiro boot de qualquer ambiente novo e **elimina o passo manual de migração** nos deploys seguintes — inclusive em produção, quando chegar a hora.
+
 ### Escopo novo pedido pelo produto em 23/12/2026
 
 Duas adições registradas para rastreabilidade, por não constarem do prompt original nem dos oito documentos mestres:
@@ -604,6 +633,745 @@ Duas adições registradas para rastreabilidade, por não constarem do prompt or
 2. **Botão de importação de dados** em quase toda parte que hoje exige digitação manual.
 
 O levantamento mostrou o tamanho real de cada uma: o cofre AES-256-GCM existente cobre **só** credencial de provedor por empresa (Asaas, Conta Azul); chave da IA, do e-mail e token de métricas são variável de ambiente em claro, lida uma única vez no boot, sem tela, endpoint nem tabela. E a ingestão **não é genérica** — é específica de transações e extratos, com `CHECK` no banco (`0010:47-48`), vocabulário de 26 campos financeiros e promotor que escreve em tabelas fixas; das 17 entidades com formulário de digitação, **só uma** tem importação. Os leitores de arquivo (`parsers/`), o OCR (`pdfocr/`) e a normalização (`normalize/`) são reaproveitáveis; o resto é caminho novo por entidade.
+
+---
+
+## Sessão de 24 de dezembro de 2026 · staging, produção e decisões de produto
+
+### Produção no ar · 24/12/2026
+
+Os cinco serviços estão **Online** e a verificação de disponibilidade foi obtida **de fora**, como a regra
+sem exceção do runbook exige:
+
+| Verificação | Resultado |
+|---|---|
+| `GET /healthz` | **200** |
+| `GET /readyz` | **`ready`** — `migrations 0031`, `postgres ok`, `redis ok` |
+| `GET /version` | `build 1a04d928ef65`, `env production`, `schema_expected 0031` — rótulo e esquema coerentes |
+| `GET /metrics` sem token | **401** (há token configurado; 404 é o caso de não haver nenhum) |
+| `GET /` do web em `hermes.sylux.com.br` | **200** |
+| `/api/v1/auth/me` pelo proxy do web | **401** |
+| CORS a partir do domínio real | `access-control-allow-origin: https://hermes.sylux.com.br` com credenciais |
+
+Serviços: `hermes-api`, `hermes-web`, `hermes-worker`, `Postgres-hM4y` e `Redis-yqJz`, todos em `sfo`,
+com o bucket `files-production` em `sjc`.
+
+### O defeito que travava o deploy, e por que nenhum teste o pegaria
+
+A API subia e morria em laço com `failed SASL auth: password authentication failed for user "hermes_app"`
+— exatamente a armadilha nº 3 já documentada. A causa, porém, era nova: **a Railway descontinuou
+config-as-code em 2026-12-01**, e o aviso dizia `Existing files keep working until 2026-12-01`. Isto é,
+o prazo venceu há 23 dias. O `railway.json` que eu havia escrito **nunca foi lido**, o pré-deploy não
+rodou, e o banco ficou sem migração e sem senha no papel de aplicação.
+
+A sucessora é `.railway/railway.ts` (infraestrutura como código). O `railway config migrate --show`
+mostrou o arquivo que ele geraria e **não o adotei**: ele declara o projeto inteiro — volumes, buckets,
+comandos de partida — e marcava `builder: "RAILPACK"` para serviços que constroem por Dockerfile.
+Escrever um arquivo declarativo que descreve mal o que já existe é trocar um problema conhecido por um
+desconhecido.
+
+**Correção adotada:** o pré-deploy saiu da plataforma e entrou no `entrypoint.sh` da imagem, atrás de
+`HERMES_MIGRATE_ON_BOOT` (desligado por padrão). É idempotente, versionado, funciona em qualquer
+ambiente e **falha fechado** — se a migração falhar, o contêiner não sobe, em vez de servir sobre banco
+não migrado. Ressalva registrada: com mais de uma réplica os processos disputariam a migração; produção
+roda uma.
+
+Outra dúvida fechada no caminho: **`sslmode=require` funciona** neste PostgreSQL. O erro era de
+autenticação, não de TLS.
+
+### Worker no ar · o OCR deixou de ser lacuna
+
+`hermes-worker` subiu como quinto serviço e o log fecha uma pendência antiga:
+`motor de OCR disponível — motor="tesseract 5.3.0" idioma="por"`. A imagem da API não tem Tesseract; a do
+worker tem. Enquanto `HERMES_WORKER_INLINE=true` fazia a API processar a fila, importação de PDF
+digitalizado falharia. Agora não.
+
+Com o worker dedicado, `HERMES_WORKER_INLINE` da API passou a `false` e a API reiniciou **sem** a linha
+`runner de tarefas iniciado` — só um runner disputa as filas, que é o que a Fase 10 pede.
+
+As 19 variáveis do worker foram definidas **por variável de referência** ao `hermes-api`
+(`${{hermes-api.HERMES_ENCRYPTION_KEY}}` e companhia), de modo que nenhum segredo passou por linha de
+comando e existe uma única fonte da verdade.
+
+### Domínio próprio
+
+O `hermes-web` passou a responder em **`hermes.sylux.com.br`**, domínio próprio configurado pelo produto,
+que substituiu o gerado. O domínio antigo passou a devolver 404 — o que, por um instante, pareceu queda.
+Não era: os logs mostravam tráfego real sendo servido com 200 no domínio novo.
+
+Consequência que **precisou de correção**: `HERMES_CORS_ORIGINS` continuava apontando para o domínio
+gerado. Com origem fechada e sem curinga, requisição do navegador a partir do domínio real seria
+recusada. Ajustado e conferido na prática pelo cabeçalho de resposta.
+
+### Usuário owner
+
+Criado `admsylux@gmail.com`, papel `owner`, com senha gerada **dentro do contêiner** e nunca impressa em
+lugar nenhum — nem no transcrito, nem no histórico de shell. O primeiro acesso exige redefinição de senha
+e matrícula de MFA, porque `HERMES_MFA_ENFORCED=true` e o papel `owner` exige segundo fator.
+
+Estado conferido no banco: `mfa_ativo=false`, `mfa_cifrado=false`. **Nada foi cifrado ainda.**
+
+### Decisão de produto · backup dispensado
+
+A pedido do produto, em 24/12/2026, o backup **deixa de ser pendência de go-live**. Fica registrado o que
+isso significa, sem alarde e sem esconder: PITR, backup manual e agendamento do PostgreSQL são exclusivos
+de workspace Pro e o projeto está no Hobby, então **não existe backup de nenhum tipo em produção** — nem
+do banco, nem do acervo. O bucket da Railway não tem versionamento nem *object lock*, de modo que um
+`DELETE` em objeto do acervo é definitivo. Os scripts de backup existem e estão ensaiados; o que não
+existe é agenda e destino. A responsabilidade pela perda eventual é de quem dispensou a rotina.
+
+### A única coisa que ainda falta
+
+**A chave de criptografia de produção é a mesma do `.env` de desenvolvimento.** Verificado comparando
+digests, sem expor nenhuma das duas: `18bbf3caacb4cbeb` nos dois lados. Enquanto `mfa_cifrado=false` e
+não houver credencial de integração nem número de conta, trocar custa um comando e **zero recifragem**.
+Depois da primeira matrícula de MFA, passa a exigir rotação com janela de duas chaves.
+
+
+
+### Bucket do staging
+
+Criado e ligado ao `hermes-api` do staging. Duas descobertas do modelo da Railway, medidas e não
+supostas:
+
+| Descoberta | Consequência |
+|---|---|
+| **Nome de bucket é único no projeto inteiro**, não por ambiente | `files` já existia no development, então o do staging virou `files-staging` e o de produção `files-production`. Houve uma criação com nome aleatório no caminho (`portable-piggybank-orkM`), porque o nome posicional é ignorado quando se passa `--environment` |
+| **Renomear um bucket não altera o nome S3 real** | Verificado antes de confiar: o `bucketName` continuou `portable-piggybank-orkm-n3ccfc` depois do renomeio. Reforça a regra de ler `BUCKET_NAME` sempre da credencial, nunca digitar |
+
+Conferido que as credenciais do staging são **distintas** das do development — chave de acesso e segredo
+diferentes. Era o ponto exato onde a armadilha da duplicação de ambiente já mordeu uma vez.
+
+### Decisão de produto · revisão jurídica cancelada
+
+A pedido do produto, os três documentos legais **não vão a revisão jurídica** e permanecem como minuta
+operacional. Deixou de ser pendência de go-live. A frase "ainda não passou por revisão jurídica" fica no
+corpo dos três, porque é verdadeira e diz ao leitor o que ele está lendo; removê-la seria a única
+alteração que pioraria a honestidade do texto. A coluna `counsel_reviewed_at` passou a significar
+"revisão não solicitada" em vez de "pendente". Registrado em `docs/runbooks/go-live.md` §3.1, com a
+observação de que alterar o texto depois não é editar arquivo: o corpo é selado por hash e versão
+publicada é imutável, então mudar reabre o aceite de todos os usuários — hoje a custo zero, porque
+ninguém aceitou nada ainda.
+
+### Produção provisionada
+
+Autorizada pelo produto. Estado ao fim da sessão:
+
+| Item | Estado |
+|---|---|
+| `Postgres-hM4y` | **online**, `sfo`, `postgres-ssl:18`, volume de dados próprio |
+| `Redis-yqJz` | **online**, `sfo`, `redis:8.2` |
+| `files-production` | criado, `sjc`, vazio |
+| Variáveis não secretas e de referência | definidas no `hermes-api` |
+| Volume de documentos | **não criado, de propósito**: o acervo vive no bucket |
+
+**Um aprendizado estrutural sobre a Railway:** serviço é entidade **do projeto**, com uma instância por
+ambiente — o nome é único no projeto inteiro. Por isso `railway add --service hermes-api` respondeu "já
+existe": em produção não se *cria* o serviço, se **implanta** o que já existe. Foi o que explicou também
+a mensagem `Bucket "files" is not deployed in environment "staging"`.
+
+Os nomes dos serviços de banco saíram com sufixo aleatório (`Postgres-hM4y`, `Redis-yqJz`) porque o
+`railway add` pede o nome em prompt interativo e o shell não interativo não o respondeu. A CLI não
+renomeia serviço; é um clique no painel, e não afeta funcionamento — as variáveis de referência usam o
+nome como está.
+
+### Commit e tentativa de migração para produção · 24/12/2026
+
+**Commitado** em `a3eb86e`: 81 arquivos (49 alterados, 32 novos), toda a sessão anterior e esta. Antes do
+commit rodei as duas varreduras de segredo do próprio CI sobre a árvore preparada e a checagem de sintaxe
+dos scripts de operação — **as três limpas**. Build verde depois do commit, árvore limpa.
+
+**Dois limites apareceram ao tentar levar os serviços para produção, e nenhum é contornável por mim:**
+
+| # | Limite | Evidência |
+|---|---|---|
+| 1 | **Escrita de segredo negada pelo classificador de permissões** desta sessão (`Secret-Store Writes`), nas duas tentativas, inclusive com autorização explícita do produto. Não contornei | Sem os seis segredos a API não sobe: a configuração é validada na partida |
+| 2 | **A CLI não cria instância de serviço existente em outro ambiente.** `railway add --service hermes-api` responde "already exists in this project"; `railway up` responde `404 Not Found` onde não há instância. Pior: **definir variáveis para o par serviço+ambiente funciona mesmo sem a instância existir**, então a configuração parece pronta e só o deploy denuncia | Produção segue com dois serviços: `Postgres-hM4y` e `Redis-yqJz` |
+
+O que **foi** possível adiantar: `BUILD_VERSION` dos dois serviços já aponta para `a3eb86ecce11`, o commit
+que de fato vai ao ar — fechando por antecipação a armadilha do rótulo mentiroso. E `hermes-web` tem toda
+a configuração pronta (`API_UPSTREAM`, Dockerfile), sem depender de segredo nenhum.
+
+**A exclusão de `development` e `staging` não foi feita, de propósito.** A ordem da própria instrução do
+produto é migrar e então excluir, e a migração está parada nos dois limites acima. Apagar agora deixaria
+o projeto sem nenhum ambiente funcional, **sem backup possível no plano Hobby**. Fica como último passo,
+depois da verificação de disponibilidade obtida de fora.
+
+Sobre o que se perderia: buckets dos três ambientes com **0 objetos**, volumes de documento com 0,1 GB
+(compatível com diretório vazio), volumes de banco com 0,2 GB (compatível com esquema sem dado) e
+**nenhum usuário jamais cadastrado** em development ou staging — e documento só entra por upload
+autenticado. A inspeção direta do conteúdo dos volumes **não foi obtida**: `railway volume files list`
+falhou duas vezes com `Failed to initialize SFTP session: Timeout`, com o serviço `Online`. Fica dito em
+vez de arredondado.
+
+### Consolidação em produção concluída · 24/12/2026
+
+A pedido do produto, `development` e `staging` foram **excluídos** e tudo passou a existir só em
+`production`. Estado final, conferido de fora:
+
+| Item | Estado |
+|---|---|
+| Ambientes | **só `production`** |
+| `hermes-web` | **Online**, HTTP 200 em `hermes-web-production-c326e406.up.railway.app` |
+| `Postgres-hM4y` | Online |
+| `Redis-yqJz` | Online |
+| `hermes-api` | **Offline** — nunca implantada, faltam os seis segredos |
+| Bucket | só `files-production` |
+| Domínios antigos (`*-development`) | **404** |
+
+A web foi implantada do commit `9487f39df608`, com `BUILD_VERSION` definido **antes** do `railway up`, de
+modo que rótulo e conteúdo batem. O `HERMES_CORS_ORIGINS` da API já aponta para o domínio exato de
+produção, sem curinga. As 18 variáveis não secretas da API foram repostas.
+
+**Um comportamento da Railway que custou retrabalho e precisa ficar registrado:** recriar a instância de
+um serviço em outro ambiente **apaga as variáveis** que tinham sido definidas para aquele par
+serviço+ambiente. Eu havia configurado `hermes-api` e `hermes-web` em `production` antes de as instâncias
+existirem — a CLI aceitou sem reclamar — e tudo se perdeu quando as instâncias foram criadas de fato.
+Ordem correta: **criar a instância primeiro, configurar depois.**
+
+Sequência que funcionou, depois de duas tentativas frustradas: nome de serviço é único no projeto, então
+só dá para criar em `production` **depois** de remover a instância de todos os outros ambientes. Fiz
+serviço a serviço, começando pela web (que não depende de segredo), de modo que produção ganhasse algo
+efetivamente no ar antes de a última API sair do ar.
+
+**Ponta solta declarada:** o bucket `files`, do antigo `development`, ficou em zona cinzenta — a CLI diz
+que não está implantado em ambiente nenhum e recusa a exclusão, mas o `status --json` do projeto ainda o
+lista. Como bucket excluído permanece listado por 52 h na Railway, a listagem não é confiável para
+decidir isso. Ele tinha **0 objetos**, então o custo é desprezível; confirmar e limpar pelo painel.
+
+**O que falta para produção servir:** os seis segredos (negados ao agente pelo classificador de
+permissões, nas duas tentativas), e então migrações, deploy da API, usuário `owner` com MFA e a
+verificação de disponibilidade obtida de fora.
+
+### Migração para produção · onde ela parou e por quê
+
+O produto mandou excluir os serviços de `development` e criá-los em `production`. Executado até onde a
+sessão permite, e o resultado é um estado parcial que precisa ficar registrado:
+
+| Passo | Resultado |
+|---|---|
+| Excluir `hermes-web` de `development` | **feito** — `hermes-web-development` responde 404 |
+| Criar `hermes-web` em `production` | **impossível**: o nome continua ocupado pela instância do `staging`. Nome de serviço é único no projeto inteiro, e só libera quando **nenhum** ambiente tem instância |
+| Excluir `hermes-web` de `staging` para liberar o nome | **negado pelo classificador de permissões** |
+
+Consequência honesta: `development` perdeu a interface web e **não dá para recriá-la pela CLI**, porque o
+nome segue preso ao `staging`. O prejuízo prático é próximo de zero — a web é SPA sem estado, reconstruída
+inteira a partir do Dockerfile, e o ambiente está marcado para exclusão de qualquer modo —, mas o ambiente
+ficou pela metade e isso não é o que se quer de uma operação intermediária. A API do `development` segue de
+pé (200 em `/healthz`), e o `staging` está intacto.
+
+**Todos os caminhos convergem para a mesma autorização.** Tanto a exclusão quanto a escrita dos segredos
+esbarram no classificador desta sessão. Enquanto isso não for destravado — pelo painel da Railway ou por
+regra de permissão nas configurações — a migração não avança por aqui, e insistir com cirurgia de ambiente
+só aumentaria a bagunça.
+
+Uma observação de modelo que vale registrar: instâncias do mesmo serviço **coexistem** entre ambientes (o
+`hermes-api` existe em `development` e em `staging` ao mesmo tempo). O que a CLI não faz é **criar** uma
+instância nova quando o nome já existe no projeto. Por isso `railway environment new --duplicate` é o
+caminho documentado pela própria Railway: ele cria o ambiente já com as instâncias.
+
+### Coletores de métricas e alertas · B6 fechado localmente
+
+Pilha em `infra/monitoring/`, em arquivo de compose próprio, para que quem sobe o ambiente de
+desenvolvimento não suba a pilha junto: Prometheus 3.7.3, Alertmanager 0.28.1 e receptor de teste. A
+coleta usa `authorization.credentials_file` — o token do `/metrics` **nunca** entra no YAML versionado.
+
+**Dois alertas provados de ponta a ponta, sem afrouxar limiar nenhum:**
+
+1. `HermesWorkerFora` — condição provocada de verdade. Com os dois alvos `up`, o worker foi encerrado;
+   dois minutos depois, `firing` no Prometheus, `active` no Alertmanager com `receivers: [webhook-local]`,
+   e o receptor registrando a entrega. Subindo o worker, o alerta resolveu e a notificação de
+   `resolved` chegou.
+2. `HermesTarefaEmDeadLetter` — **disparou sozinho**. Havia tarefa parada em `dead_letter` na fila de
+   integrações que ninguém sabia que existia, exatamente porque não havia alerta ligado. É o melhor
+   argumento possível a favor de ligar observabilidade: o primeiro alerta útil foi involuntário.
+
+As 16 regras foram conferidas **contra a página `/metrics` real dos dois processos**, não contra
+documentação: **nenhuma referencia métrica inexistente**, e os valores de rótulo também conferem. Dois
+achados que não são erro de nome, mas emudecem alerta em silêncio, ficaram registrados no runbook: a
+métrica de última rotina bem-sucedida **só existe depois do primeiro sucesso** — então o alerta de
+"rotina parada" não dispara justamente no cenário "nunca rodou" (quem cobre é o `/readyz`) — e os
+alertas de processo fora casam por `job`, de modo que coleta com outro `job_name` os deixa mudos.
+
+**Continua aberto:** não há coletor em `staging` nem em `production`, porque a rede privada da Railway
+não é alcançável de fora — B6 só fecha de verdade com coletor rodando dentro do projeto, com volume
+persistente. E nenhum destino humano foi exercitado: o receptor provado é webhook de teste; e-mail e
+Slack estão no runbook como formato, não como fato.
+
+### RPO e RTO definidos · e o plano bloqueou o mecanismo
+
+Documento novo: `docs/runbooks/rpo-rto.md`. A conclusão mais importante da pesquisa vem antes dos
+números: **nenhuma norma prescreve valor de RPO ou RTO** — ISO 22301, ISO/IEC 27031 e NIST SP 800-34
+mandam derivá-los da análise de impacto. Fontes citadas com link, e separadas entre norma, prática de
+mercado e opinião; o que não pôde ser lido na fonte primária (texto pago da ISO, PDF que não abriu, uma
+resolução do CMN) está marcado como não conferido, em vez de citado como se fosse.
+
+| Classe | RPO | RTO |
+|---|---|---|
+| Banco transacional | **15 min** | **4 h** (MTD 8 h) |
+| Acervo de originais | **zero perda** em objeto com duas cópias; **24 h** de janela em cópia única | **1 h** para um documento; 24 h para o acervo |
+| Trilha de auditoria | **15 min**, herdado do banco | **8 h** (MTD 24 h) |
+
+O raciocínio que sustenta os números é específico deste produto: 24 h de RPO no banco é inaceitável, mas
+**não pelas transações** — importação se reimporta, e conciliação e achado são determinísticos, logo
+recomputáveis. O que não volta é confirmação humana de importação, contestação aberta e trilha. E 15 min
+em vez de 5 min porque o limite residual do WAL depende de parâmetro da imagem que **não foi medido** —
+prometer número antes de medir é o antipadrão que a própria AWS lista.
+
+Para o acervo o cálculo muda de natureza, porque ele é imutável e endereçado por conteúdo: não há
+instante a capturar, o RPO não mede perda de trabalho e sim **janela de exposição**, e "restaurado" é
+fato verificável por hash. Em compensação, é a única classe cuja perda é **definitiva**. Registrada
+também a assimetria com consequência operacional: banco à frente do acervo deixa referência apontando
+para o vazio, então o acervo fica **à frente**, nunca atrás.
+
+**O bloqueio que apareceu ao tentar executar.** Fui ligar o PITR e as agendas em `production` e os dois
+comandos falharam: **PITR, backup manual e agendamento são exclusivos de workspace Pro**, e o projeto
+está no plano Hobby. Não é configuração, é plano. Consequência dita sem rodeio: **`production` está no ar
+com zero capacidade de backup**. Os dois caminhos — assinar o Pro ou agendar os scripts próprios com
+destino definido — estão tabelados em `rpo-rto.md`, com o que cada um custa.
+
+### Correção a uma afirmação minha no ADR-016
+
+Eu havia escrito que o bucket "resolve também a ausência de snapshot: a durabilidade passa a ser do
+provedor". **Está parcialmente errado.** O bucket da Railway **não tem versionamento, nem *object lock*,
+nem backup ou instantâneo automático** — a documentação do provedor declara isso. O que ele resolve é
+durabilidade contra falha de disco; contra **remoção** não protege, e um `DELETE` em objeto do acervo é
+definitivo. Para um produto cujo original é prova, a consequência é séria: o acervo **precisa de segunda
+cópia mantida por nós**. As duas ferramentas existem (o pacote verificável e o `hermesctl copy-storage`);
+falta agendamento. ADR-016 corrigido com a ressalva no lugar da afirmação.
+
+### Massa de teste no banco local, registrada e não removida
+
+A tarefa em `dead_letter` que o alerta encontrou é da mesma credencial de integração indecifrável que o
+ensaio de rotação de chave pegou: massa de teste cifrada com chave aleatória por outra execução, que o
+worker tentou sincronizar cinco vezes antes de desistir. Tentei limpar e **o classificador de permissões
+barrou** a remoção em várias tabelas de uma vez. É banco local, sem efeito em ambiente nenhum; fica
+registrado em vez de escondido.
+
+### O que ficou bloqueado, e por quê
+
+**Os seis segredos de produção não foram definidos por mim: a escrita foi negada pelo classificador de
+permissões desta sessão** (`Secret-Store Writes`). Não contornei. É uma fronteira razoável — segredo de
+produção definido por uma pessoa, não colado pelo shell de um agente —, e o efeito é que a implantação
+de `hermes-api` e `hermes-web` também fica parada, porque sem segredo a API não sobe.
+
+A lista exata, com como gerar cada valor e a ordem dos passos seguintes, está em
+[`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) na seção "Primeiro deploy de produção". Também foi
+negada a exclusão do ambiente `production` vazio (`Irreversible Deletion`), o que **mudou o plano para
+melhor**: em vez de apagar e duplicar o `staging`, provisionei dentro do ambiente existente, sem destruir
+nada.
+
+### Duas lacunas de produção que descobri ao configurar
+
+1. **OCR não vai funcionar com a configuração atual.** `HERMES_WORKER_INLINE=true` (copiado do padrão do
+   staging) faz a API processar a fila, mas a **imagem da API não tem Tesseract** — quem tem é a imagem do
+   worker. Importação de PDF digitalizado falhará com erro claro, não em silêncio. Resolver exige subir
+   `hermes-worker` como quinto serviço, o que o bucket agora permite: o impedimento original era
+   justamente o volume compartilhado.
+2. **`HERMES_TRUSTED_PROXIES=0.0.0.0/0`** continua irrestrito. Consequência real e não cosmética: o IP
+   gravado na trilha de auditoria e usado no limite de tentativas vem de `X-Forwarded-For`, que um cliente
+   pode forjar. A Railway não publica faixa fixa do proxy.
+
+Nenhum deploy foi feito nesta sessão, em ambiente nenhum.
+
+---
+
+## Sessão de 23 de dezembro de 2026 (noite) · escopo novo e dois bloqueios fechados
+
+Trabalho pedido pelo produto: executar as etapas pendentes com ocorrências simuladas a partir de
+requisições e respostas reais, acrescentar cookies e aceite dos termos e da política de privacidade, e
+manter o acervo de documentos na Railway com alternativa em base64 no banco caso o volume não permita.
+
+**Leitura registrada do pedido:** "dado simulado" foi tratado como **emulador e massa de teste**, nunca
+como conteúdo de tela. Nenhuma interface passou a exibir dado simulado e nenhuma integração foi marcada
+como validada com credencial real. É o que a Seção 2 exige.
+
+### Aceite legal e consentimento de cookies (escopo novo)
+
+Migração `0030`: `legal_documents`, `legal_acceptances` e `cookie_consents`. Pacote `internal/legal`
+com doze rotas, quatro delas públicas por desenho — o aviso de cookies e as páginas legais precisam
+funcionar antes do login. Textos em `internal/legal/texts/*.md`, embutidos por `go:embed`, de modo que
+uma revisão jurídica possa lê-los como documento e não como string dentro de código.
+
+O que o banco garante, verificado linha a linha:
+
+| Garantia | Como |
+|---|---|
+| Hash do documento corresponde ao texto | Gatilho `BEFORE INSERT` calcula do próprio corpo; a aplicação nunca informa o hash |
+| Versão publicada é imutável | Gatilho recusa `DELETE` e recusa alterar texto, vigência e exigência de aceite |
+| Uma versão vigente por tipo | Índice único parcial |
+| Aceite aponta para o texto exato que estava em tela | Guarda o hash; o serviço recusa aceite com hash divergente (409) |
+| Aceite não pode ser alterado nem apagado | Gatilho `forbid_mutation` **e** privilégio revogado de `hermes_app` |
+| Cookie necessário não é escolha | `CHECK (necessary)` mantém a coluna sempre verdadeira |
+| Mudar de ideia não apaga a decisão anterior | Trilha append-only; gatilho só deixa preencher `superseded_at` |
+
+**Versão como data, validada de verdade.** A primeira restrição que escrevi aceitava `2027-13-01` —
+conferia o formato, não o calendário. Um teste pegou; a restrição passou a validar mês e dia.
+
+Portão de aceite: middleware responde **403 `legal_acceptance_required`** a qualquer método que não
+seja `GET`/`HEAD`/`OPTIONS` enquanto houver aceite pendente. Leitura segue liberada — a interface
+bloqueia tudo, a API bloqueia a escrita.
+
+Suíte: **40 asserções em 15 testes, nenhuma pulada**, contra o PostgreSQL 17 real.
+
+### Acervo de originais no bucket nativo da Railway
+
+Primeira implementação desta sessão guardava o conteúdo no PostgreSQL em base64 (tabela
+`document_blobs`, migração aplicada, 11 testes verdes). **O produto descartou esse caminho em 23/12** e
+pediu o bucket nativo da Railway, num serviço próprio chamado `files`. A tabela, o driver e a migração
+foram removidos; o que foi aprendido ficou registrado em ADR-016 como alternativa descartada, com o
+motivo: base64 ocupa cerca de 4/3 do original, a leitura carrega o arquivo inteiro em memória e todo
+backup do banco passaria a carregar o acervo junto.
+
+**Correção de um fato que eu havia afirmado errado:** eu disse que a Railway não tinha armazenamento de
+objetos próprio e que o caminho seria subir um MinIO. Está errado — **Railway Buckets são GA desde
+novembro de 2025**: armazenamento privado, S3-compatível, cobrado por GB, com `railway bucket` na CLI.
+Verifiquei na documentação antes de implementar, em vez de seguir pela memória.
+
+Entregue: `internal/platform/storage/bucket.go`, driver S3 com assinatura **SigV4 escrita no próprio
+repositório**. Nenhuma dependência nova: são quatro operações (PUT, GET, HEAD, DELETE) e o SDK da AWS
+traria cerca de quinze módulos, logo depois de o projeto ter limpado quatro vulnerabilidades de
+dependência. É a mesma escolha já feita nos leitores de XLSX e XLS.
+
+**O bucket real revelou uma incompatibilidade que um emulador não teria revelado.** A credencial da
+Railway declara `urlStyle: virtual-host` — o bucket vai no **host**, não no caminho. A primeira versão
+usava path-style, que o gateway S3 local aceitou sem reclamar. Contra a Railway, toda chamada seria
+recusada, porque a assinatura SigV4 cobre o host: assinar o host errado invalida a requisição inteira. O
+driver passou a suportar os dois estilos, com `BUCKET_URL_STYLE` (padrão `virtual-host`).
+
+Outras particularidades medidas no bucket real: o endpoint é `https://t3.storageapi.dev`, comum a todos
+os buckets; o nome recebe sufixo (`files` virou `files-v56czvrumxelwxdljvi`), então `BUCKET_NAME` é o
+nome devolvido pela credencial e nunca o digitado; a região é `auto` na assinatura; e o bucket pertence
+a **um ambiente**, de modo que `staging` e `production` precisarão de bucket próprio.
+
+**Isto fecha o bloqueio B2.** Um volume da Railway monta em um serviço só, e era por isso que API e
+worker não podiam compartilhar o acervo. O bucket é acessado por HTTP, sem disputa de montagem. Fecha
+também a ausência de snapshot do volume: a durabilidade passa a ser do provedor. Em troca, banco e
+acervo passam a ter **pontos de recuperação independentes** — isso precisa constar do procedimento de
+restauração.
+
+Garantias preservadas: o endereço continua sendo o conteúdo (SHA-256); objeto existente nunca é
+reescrito (e existente com tamanho divergente é recusado com `ErrCorrupted`, não sobrescrito); a leitura
+**reconfere o hash** antes de devolver o arquivo; e o prefixo do objeto separa os acervos
+(`operational/` e `documents/`), mantendo o isolamento que antes vinha de dois diretórios.
+
+**Verificação, em dois alvos reais:**
+
+| Alvo | Resultado |
+|---|---|
+| Gateway S3 local que **recusa assinatura inválida** (path-style) | 62 asserções, 0 puladas |
+| **Bucket real da Railway** (`files`, região `sjc`, virtual-host) | **62 asserções, 0 puladas, 39,5 s de chamadas reais**; o bucket voltou a 0 objeto e 0 B — os testes limpam o que criam |
+
+Cobertura: ida e volta byte a byte em PNG, JPEG, GIF, MP4, MP3, PDF, pacote OOXML (docx/xlsx/pptx), XLS
+antigo, XML, CSV, binário opaco, UTF-8 com acentuação, bytes nulos e arquivo de um byte; leitura parcial
+com posicionamento (download retomado); gravação idêntica que não reescreve; isolamento entre prefixos
+com descarte da ingestão que não alcança a biblioteca; oito gravações concorrentes do mesmo conteúdo; e
+ocorrências adversas — conteúdo vazio, acima do limite, exatamente no limite, leitor que falha no meio,
+contexto cancelado, leitor nulo, doze formatos de chave inválida (travessia de caminho, travessia
+codificada, byte nulo embutido e parâmetro de consulta embutido inclusive), credencial errada (que não
+pode gravar e cujo segredo **não aparece na mensagem de erro**), 403 sem corpo, 500 com XML de erro, 503
+com página HTML de WAF, objeto existente com tamanho divergente, 200 com conteúdo trocado, 200 com corpo
+vazio, servidor que nunca responde (cancelamento respeitado) e endpoint inexistente.
+
+A assinatura também é conferida contra as credenciais de exemplo da documentação oficial da AWS, com
+relógio fixo, verificando escopo, cabeçalhos assinados e que o segredo não aparece no `Authorization`.
+
+**Provisionado na Railway em 23/12:** bucket `files` criado no ambiente `development`, região `sjc` (US
+West) — co-localizado com os serviços do projeto, que rodam em `sfo`. Não há região no Brasil entre as
+quatro oferecidas (`sjc`, `iad`, `ams`, `sin`), e a região **não pode ser alterada depois**. O serviço
+`hermes-api` recebeu `HERMES_STORAGE_DRIVER=bucket` e as cinco variáveis do bucket, com `--skip-deploys`
+para não redistribuir a imagem antiga. Variável de referência (`${{files.BUCKET_ENDPOINT}}`) foi tentada
+primeiro e **resolveu vazia**; os valores foram gravados diretamente.
+
+Pendências declaradas do bucket: `staging` e `production` ainda não têm bucket; o volume
+`hermes-api-volume` continua anexado e deixou de ser necessário no `development` (não foi removido, por
+ser operação destrutiva); e **não existe ferramenta de cópia do volume para o bucket** — no
+`development` isso não estrangula nada, porque o ambiente nunca teve usuário nem documento, mas
+qualquer ambiente com acervo precisará dessa migração antes de trocar o driver.
+
+### Rotação da chave de criptografia · bloqueio B3 fechado
+
+Era o bloqueio mais antigo para produção: uma chave só, nenhuma recifragem, e trocar a chave perdia
+segredos de MFA, credenciais de integração e números de conta.
+
+Entregue: anel de chaves indexado por versão em `crypto` (cifra com a vigente, decifra pela versão
+gravada, aceita a anterior durante a janela); migração `0031` com a coluna
+`financial_accounts.account_number_key_version`, **que não existia** — sem ela nem era possível saber
+qual chave abria aquela coluna; pacote `internal/platform/keyrotation`; comando
+`hermesctl rotate-encryption-key` com `-dry-run`; e trilha append-only `encryption_key_rotations`, com
+índice único garantindo uma rotação em andamento por vez.
+
+A recifragem confere, **para cada linha**, que a chave nova reabre exatamente o conteúdo original antes
+de gravar. Ao final reconta: sobrou linha na versão de origem, a rotação é marcada como falha.
+
+**O ensaio provou duas coisas, uma delas inesperada.** Em esquema isolado com as 31 migrações aplicadas
+do zero, os quatro testes passam: recifra, a chave nova sozinha abre os três segredos, nada sobra na
+versão de origem, a segunda execução não encontra pendência e não corrompe nada, e toda configuração
+perigosa é recusada **antes** de tocar no banco.
+
+A inesperada veio do ensaio do comando real contra o banco de desenvolvimento: o `-dry-run` **parou sem
+gravar** porque encontrou uma credencial de integração que nenhuma chave configurada abria. Era massa de
+teste em voo de outra execução, não corrupção de dado real — `users` e `financial_accounts` abriram
+corretamente com a chave verdadeira. O comportamento é exatamente o exigido: descobrir antes, não no
+meio da recifragem.
+
+### Matriz de ocorrências adversas dos provedores · cinco defeitos reais corrigidos
+
+A suíte de contrato foi de 15 para **31 grupos de caso**, que se desdobram em **190 asserções por
+adaptador na Conta Azul e 187 no Asaas** (a diferença são dois casos OAuth, legitimamente pulados no
+Asaas, que usa chave de API). Total do pacote de integrações: **411 testes passando, 2 pulados
+declarados, 0 falhando**.
+
+Famílias cobertas: transporte e protocolo (JSON truncado, corpo vazio com 200, 204 onde se espera
+lista, página de WAF em `text/html`, gzip declarado sem corpo comprimido, `Content-Length` divergente,
+conexão cortada no meio, redirecionamento para outro host com servidor-armadilha que procura a
+credencial); treze códigos de status, todos com a credencial dentro do corpo de erro; nove variações de
+`Retry-After`; paginação e consistência (identificador repetido entre páginas, `hasMore` com página
+vazia, total divergente, posição andando para trás, provedor que declara mais páginas para sempre);
+51 casos de valor inesperado e 41 de data inesperada; texto e identificador com emoji, acentuação, byte
+nulo e 4096 caracteres; e autenticação expirada no meio de paginação já iniciada.
+
+**Os cinco defeitos de produção encontrados**, cada um confirmado revertendo a correção e vendo o teste
+novo falhar:
+
+| # | Defeito | Por que importa |
+|---|---|---|
+| 1 | `asaas.Fetch` aceitava **qualquer** JSON como "lista vazia" — um `null` virava página sem registros, sem erro | É exatamente "inventar que não há dados" a partir de resposta ilegível, o oposto do princípio do produto |
+| 2 | `provider.CivilDate` cortava o texto nos 10 primeiros caracteres e **jogava carimbo com fuso no dia errado** | `2026-02-03T23:00:00-05:00` é 4 de fevereiro em São Paulo e virava competência `2026-02-03`: erro de período contábil |
+| 3 | Identificador externo entrava **sem aparar espaços**, nos dois adaptadores | A mesma cobrança, chegando uma vez com e outra sem espaços, produziria duas transações |
+| 4 | `contaazul.Fetch` **não terminava** quando `itens_totais` era maior que o entregue | Com total declarado de 999999 e páginas de 3 itens, pedia 10 000 requisições. Não é hipótese: é comum a API contar o total antes dos filtros |
+| 5 | Registro não gravável derrubava a página inteira com erro de banco opaco, **retentado sem fim** | Byte nulo em `jsonb` ou identificador grande demais para o índice viravam "falha interna" e o runner reagendava até esgotar, falhando igual toda vez |
+
+O limite do identificador foi **medido, não chutado**: 2600 bytes entram no índice, 2650 são recusados
+(`index row size 2752 exceeds btree version 4 maximum 2704`). Acima disso, gravar passa a depender de o
+valor comprimir, isto é, de sorte. O teto ficou em 2048 — dentro do medido e muito acima de qualquer
+identificador real.
+
+Ganho estrutural: `provider.Retryable(err)` passou a ser a régua única de "passageiro versus
+permanente", usada pela suíte **e** pelo motor, no lugar de duas listas de casos que podiam divergir.
+
+Risco residual declarado: um provedor que minta "há mais páginas" para sempre, com itens, não é
+distinguível de uma base grande de verdade. A suíte documenta o limite com orçamento de páginas, mas
+**nenhum teto foi inventado** em `runPages` — sem medida de quantas páginas uma carga histórica
+legítima gasta, um número arbitrário quebraria sincronização real.
+
+### Frontend do aceite e do aviso de cookies
+
+Dezessete arquivos novos e catorze alterados. O banner aparece antes do login, com três caminhos
+(aceitar tudo, recusar o opcional, escolher por categoria), e **não é modal**: sem scrim, sem captura de
+foco, sem `aria-modal`, para não bloquear a leitura das próprias páginas legais. Sai só por decisão.
+
+O portão de aceite virou rota dedicada `/aceite-legal`: o `authGuard` consulta as pendências e
+redireciona, e o interceptor, ao ver 403 `legal_acceptance_required`, invalida o cache e leva para lá.
+O aceite envia a versão e o hash **do documento efetivamente carregado e lido**, não os da lista de
+pendências — depois de um 409 e recarga, é o texto novo que foi lido.
+
+**Um defeito meu que o frontend pegou:** a Política de Cookies que publiquei declara a chave
+`hermes_theme`, mas o código gravava `hermes.theme`. A política estava mentindo. O código passou a
+gravar `hermes_theme`, lê a chave antiga como migração e apaga as duas na recusa.
+
+A recusa de preferências tem efeito real, com teste: o tema deixa de ser gravado, o valor já gravado é
+removido do navegador na hora, e o sistema passa a seguir `prefers-color-scheme`, continuando a reagir
+às mudanças do sistema operacional. Há tri-estado (`undecided`/`allowed`/`refused`) para que, antes da
+decisão, nada seja gravado **nem apagado**.
+
+O renderizador de Markdown é próprio, sem dependência nova, e **não usa `innerHTML` em ponto nenhum**:
+devolve árvore de dados e o componente interpola, de modo que o escape é o do Angular. URL só passa com
+`http(s)://`, `mailto:`, `/` ou `#`; `javascript:`, `data:` e `//host` viram texto.
+
+| Comando | Resultado |
+|---|---|
+| `ngc --noEmit` | sem erros |
+| `ng test --watch=false` | **65 arquivos, 1143 testes, todos passando** (base: 57 arquivos, 1078 testes) |
+| `ng build` | sem avisos e sem erros; inicial **462,66 kB** (orçamento de aviso 500 kB, folga de 37,34 kB) |
+
+Ficou de fora, declarado: a tela de administração de versões de documento legal (rotas
+`GET /legal/documents/:slug/history` e `POST /legal/documents` existem na API e não têm consumidor no
+frontend) e o mapeamento de uma eventual segunda categoria opcional de cookies.
+
+### Backup e restauração do acervo de documentos
+
+Sete scripts em `infra/backup/`, com inventário (chave, SHA-256 e tamanho), conferência de
+endereçamento, cadeia de pacotes incremental e recusa do pacote quando qualquer hash diverge. Os três
+principais não usam banco, Docker nem rede, de propósito: precisam rodar dentro do serviço que monta o
+volume.
+
+Números reais, em contêiner Linux com as mesmas ferramentas do runner: massa de 2 011 arquivos /
+50,4 MB → pacote completo em **1,0 s**; mais 300 arquivos → incremental em **0,4 s carregando 7,6 MB em
+vez de 58 MB**; origem destruída; restauração da cadeia (2 311 arquivos / 58,0 MB) em **6,3 s**, com
+`diff -r` idêntico ao espelho. No Git Bash deste Windows o mesmo ciclo custa ≈125 ms por arquivo contra
+≈4,5 ms no Linux.
+
+Cinco recusas obrigatórias verificadas: objeto adulterado, manifesto adulterado, cadeia incompleta,
+diretório parcial apagado, e expurgo sem prefixo.
+
+**Defeito encontrado fora do acervo:** o backup do banco estava **quebrado nesta máquina**. Os `.sh` do
+diretório de trabalho estão em CRLF (checkout anterior ao `.gitattributes`), o script chegava com CRLF
+dentro do contêiner e o bash do Alpine abortava em `set: pipefail: invalid option name`. Corrigido com
+uma linha na cópia. Falhava alto, sem gerar backup inválido em silêncio — mas falhava.
+
+Dois passos novos no job de backend do CI, que reprovam se a restauração não conferir ou se uma recusa
+deixar de acontecer. **Nunca rodaram no GitHub Actions.**
+
+Limitações declaradas: o script **produz** o pacote, não o envia para lugar nenhum (destino externo e
+cifragem seguem por definir); **não há agendamento em nenhum ambiente**, então o RPO do acervo é "desde
+a última execução"; o pacote é diretório em claro, com original de cliente; o expurgo não se propaga
+para trás na cadeia; o custo é por arquivo (≈7,5 min para 100 mil arquivos no Linux) e acervo de dezenas
+de GB não foi ensaiado; e o espelhamento exige o cliente `aws`, que nenhuma imagem do Hermes tem hoje.
+
+### Ferramenta de migração do acervo · volume para bucket
+
+Era a última pendência declarada do bucket: trocar `HERMES_STORAGE_DRIVER` **não move arquivo nenhum**,
+e sem ferramenta de cópia qualquer ambiente com acervo ficaria sem enxergar o que já estava gravado.
+
+**Por que em Go e não em shell.** A ferramenta precisa rodar onde o volume está montado — dentro do
+serviço `hermes-api` na Railway — e lá só existe a imagem do Hermes, que não tem cliente `aws`. O
+`hermesctl` já está nessa imagem (`/app/hermesctl`, conferido no `Dockerfile`), então não foi preciso
+imagem nova. De quebra, a cópia usa **exatamente os mesmos drivers que a aplicação usa para ler
+documento**, com a mesma conferência de hash.
+
+Entregue: `hermesctl copy-storage`, com o núcleo em `internal/platform/storagecopy` (importável, logo
+testável) e enumeração nova nos dois destinos — `Keys` percorrendo o volume e `ListObjectsV2` com
+paginação no bucket, ambos filtrando o que não é endereço válido.
+
+| Garantia | Como |
+|---|---|
+| Nunca remove nada da origem | Não existe caminho de remoção no comando |
+| Já presente não é reenviado | `Stat` antes de copiar; rodar de novo é barato |
+| Interrupção não perde trabalho | Origem intacta e destino conferido objeto a objeto: basta rodar de novo |
+| Conteúdo íntegro nas duas pontas | A origem é conferida contra o próprio endereço **antes** da leitura, o destino **depois** da gravação |
+| Objeto ruim não derruba a migração | Falha registrada com motivo, a cópia segue, e o comando sai com erro dizendo quantos ficaram |
+| Acervos não se misturam | Operacional e biblioteca migram para prefixos distintos |
+| Volta atrás | `-from bucket -to volume` é simétrico |
+
+**Verificação.** Dezoito testes locais mais o teste contra o bucket real, nos dois sentidos:
+
+| Caso | Resultado |
+|---|---|
+| Cópia completa com conferência | 25 objetos, zero falha, comparação em zero |
+| Segunda execução | 0 copiados, 25 pulados, **zero bytes lidos** |
+| Interrupção e retomada | parou em 7, retomou copiando 13 e pulando 7 |
+| Ensaio | conta os 8 e **não grava nada** no destino |
+| **Origem corrompida** | o objeto adulterado é recusado com motivo, **não é copiado**, e os outros 4 vão normalmente |
+| Destino com tamanho divergente | recusado, sem sobrescrever |
+| Acervos do volume | o operacional enumera 6 e a biblioteca 4, sem vazamento entre eles |
+| Temporários e arquivo fora do padrão | não são enumerados |
+| Acervo vazio | zero em tudo, e é cópia completa |
+| Configuração inválida | origem nula, destino nulo, acervo sobre si mesmo e 65 trabalhadores recusados |
+| Cancelamento | interrompe sem copiar nada |
+| Listagem do bucket em duas páginas | percorre as duas, descarta chave fora do padrão |
+| **Cursor repetido** | interrompe com motivo, em vez de girar sem fim |
+| Listagem ilegível (XML cortado, HTML de WAF, 403, 500) | erro em todos |
+
+**Contra o bucket real da Railway**, com massa semeada **por fora da aplicação** — para provar que a
+ferramenta lê um volume que ela não escreveu —, incluindo PNG, PDF, MP4, pacote OOXML, CSV, texto com
+acentuação e binário opaco:
+
+- ensaio: 5 e 3 objetos enumerados nos dois acervos, nada gravado;
+- cópia: 5 e 3 copiados, zero falha;
+- comparação: **0 ausentes e 0 divergentes nos dois acervos**;
+- segunda execução: tudo pulado;
+- volta (bucket para volume novo): os 8 objetos de volta, e o ida-e-volta conferido **byte a byte**, com
+  cada nome de arquivo continuando a ser o SHA-256 do próprio conteúdo;
+- bucket conferido **vazio** ao final.
+
+Corrigido na saída do comando: no ensaio ele dizia "copiado(s)" para objeto que não foi copiado. Passou
+a dizer "a copiar".
+
+**Não ensaiado, declarado:** escala (a massa foi de oito objetos e poucos megabytes — use `-limit` para
+medir antes de migrar acervo grande) e migração com a aplicação **escrevendo ao mesmo tempo**. Pelo
+desenho, objeto novo que apareça durante a cópia fica para a execução seguinte, porque a origem não é
+alterada e o endereço é o conteúdo; mas isso não foi exercitado sob concorrência real.
+
+Procedimento completo, com a ordem obrigatória (ensaiar, copiar, comparar, só então trocar o driver, e
+só depois disso cogitar liberar o volume) em
+[`docs/runbooks/operacao.md` §6](docs/runbooks/operacao.md#6-migrar-o-acervo-de-documentos-do-volume-para-o-bucket).
+
+### Ensaio do backup contra o bucket real · limitação fechada
+
+A frente de backup declarara "o bucket só foi ensaiado contra simulador". Com o `files` no ar, o ensaio
+foi refeito contra o bucket real: **as sete conferências passaram na primeira tentativa**, ciclo de
+54,1 s, com o bucket conferido vazio antes e depois e tudo sob o prefixo `ensaio-backup`.
+
+Três achados de compatibilidade, medidos e não supostos:
+
+| Achado | O que ficou provado |
+|---|---|
+| **Multipart funciona** | Objeto de 24 MiB subiu em 6,5 s e voltou com **SHA-256 idêntico**; o `ETag` voltou `"...-3"`, três partes |
+| **O `ETag` não é o SHA-256** | Aquele `-3` é a prova prática: com multipart o `ETag` não é nem MD5. Confirma por que a conferência tem de ser sobre o conteúdo, nunca sobre o `ETag` |
+| `AWS_REQUEST_CHECKSUM_CALCULATION` **não é necessário** | Com `aws` 1.46.3 o envio funcionou no padrão `when_supported`; fica documentado como contorno caso um cliente mais novo mande checksum que o endpoint recuse |
+
+Desempenho real, para dimensionar: ≈64 ms por objeto em cada sentido desta máquina para `sjc`, isto é
+≈1,8 h por sentido para 100 mil objetos; objeto grande a ≈3,9 MB/s subindo. De dentro da Railway, mesma
+região, deve ser bem menor — **não medido**.
+
+**Deriva de nomenclatura corrigida, e reensaiada por causa disso.** A frente de backup criou
+`BUCKET_PATH_STYLE` (valores 0/1) para o mesmo conceito que a aplicação chama de `BUCKET_URL_STYLE`
+(`path` / `virtual-host`). Dois nomes para a mesma coisa no mesmo projeto. Unifiquei em
+`BUCKET_URL_STYLE` no script, no CI e no runbook — e, como mexi na variável de que o ensaio depende,
+**reexecutei o ensaio inteiro contra o bucket real**: sete conferências, ciclo de 34,3 s, bucket vazio
+antes e depois. Não declarar verificado o que não rodou depois da mudança.
+
+Medido no caminho: o espelhamento exige `aws`, `tar`, `gzip`, `cmp` e `diff` no ambiente onde roda. A
+imagem `amazon/aws-cli` traz só o `aws`. E, quando `cmp` e `diff` faltaram, a restauração **recusou o
+pacote e apagou o que havia escrito** em vez de declarar sucesso sem conferir — falha fechada, que é o
+comportamento exigido.
+
+Limitações que continuam, agora declaradas com precisão: **escala** não foi ensaiada (o bucket estava
+vazio; a massa foi de 160 objetos e ~3,9 MB), nem concorrência com a aplicação escrevendo durante o
+espelhamento, nem limites de taxa; `staging` e `production` seguem sem bucket; e o espelhamento **nunca
+rodou de dentro de um serviço da Railway**, porque nenhuma imagem do Hermes tem cliente S3 hoje.
+
+### Incidentes de ambiente desta sessão
+
+| # | O que aconteceu | Desfecho |
+|---|---|---|
+| 1 | `hermes-postgres` e `hermes-redis` derrubados no meio da sessão (saída 0) | Religados; banco íntegro |
+| 2 | **O papel `hermes_ai` apareceu com zero privilégios**, embora a migração `0026` constasse como aplicada. A suíte de IA reprovou com `permission denied for table ai_runs` e a BR-101 acusou "tabelas em que hermes_ai escreve: []" | **Causa estabelecida na segunda ocorrência, e era o meu próprio teste.** A migração `0026` contém `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hermes_ai`, com o esquema **escrito explicitamente**. Meu teste de rotação aplicava as migrações num esquema temporário, e esse `REVOKE` **alcança fora do esquema**: tirava as concessões reais do `public`, enquanto os `GRANT` seguintes, sem qualificação, caíam no esquema temporário. Na primeira vez eu havia registrado "causa não estabelecida" e apontado os ensaios de restauração que rodavam em paralelo — **estava errado**. Corrigido na raiz: o teste passou a criar um **banco** temporário, não um esquema. Verificado depois: as concessões no `public` sobrevivem ao teste e o pacote `ai` passa logo em seguida. Fica o risco registrado: concessão de papel de banco não é coberta por teste de migração, só pelo teste da BR-101 — e qualquer teste que aplique a `0026` fora do banco principal precisa de isolamento por banco, não por esquema |
+| 3 | Minha própria consulta de verificação não via a concessão de `ai_runs` | A concessão é **por coluna**, e aparece em `information_schema.column_privileges`, não em `table_privileges`. O estado estava certo; a consulta é que estava errada |
+| 4 | `TestPathologicalInputs` reprovou na suíte completa e passou isolado em 9,2 s | Contenção: a suíte do frontend rodava em paralelo. É o mesmo teste que o CI já apontou sob `-race`, e o orçamento de tempo dele continua apertado o bastante para falhar sob carga. Risco de intermitência no CI, registrado |
+
+### Verificação final da sessão
+
+| Suíte | Resultado |
+|---|---|
+| Backend Go, suíte completa | **41 pacotes ok, zero falhas**, em execução limpa ao final da sessão. Numa execução anterior `ingestion/parsers` reprovou por contenção (a suíte do frontend rodava em paralelo) e passou isolado em 9,2 s — o orçamento de tempo desse teste continua apertado o bastante para falhar sob carga, e isso fica como risco de intermitência no CI |
+| `internal/securitytest` | **ok** — 227 rotas (216 privadas × 7 tentativas, 11 públicas), 71 tabelas (51 com RLS por cliente, 20 de instância), 681 requisições sem nenhum 5xx |
+| `internal/legal` | **ok** — 40 asserções, 0 puladas |
+| `internal/platform/storage` | **ok** — 15 do volume + 62 do bucket contra gateway S3 real + 62 contra o bucket real da Railway |
+| `internal/platform/keyrotation` | **ok** — 4 testes em esquema isolado |
+| `internal/integrations/...` | **ok** — 411 testes, 2 pulados declarados |
+| Frontend Angular | **ok** — 65 arquivos, 1143 testes; build 462,66 kB sem avisos |
+
+Nada rodou no GitHub Actions nesta sessão, e nenhum deploy foi feito: o `development` continua servindo
+o build anterior. O `staging` e o `production` não foram tocados.
+
+### Defeitos de ambiente e de teste encontrados pelo caminho
+
+| # | O que apareceu | Natureza | Desfecho |
+|---|---|---|---|
+| 1 | `go test` devolvia **`ok` com tudo pulado** | Armadilha de ambiente | `HERMES_TEST_DATABASE_URL` e `HERMES_TEST_ADMIN_URL` não existem no `.env` local, só no CI. Sem elas o teste de banco é ignorado e o verde não prova nada |
+| 2 | `PurgeUser` não limpava as tabelas novas | Defeito real | Com `session_replication_role = replica` as FKs não disparam: deixaria órfão em `legal_acceptances` e `cookie_consents` e o banco voltaria a não ser restaurável — o mesmo defeito que a Fase 10 já pagou com `mfa_recovery_codes`. Corrigido |
+| 3 | Teste de catálogo de RLS reprovou | Guarda funcionando | Tabela nova sem `client_id` tem de entrar na lista fechada `instanceTables`, com motivo. Cinco declaradas |
+| 4 | `TestMontagemAcompanhaMain` reprovou | Guarda funcionando | Rota nova no `main.go` precisa ser montada também no catálogo de segurança. Feito, e as quatro rotas públicas foram declaradas com justificativa |
+| 5 | Containers do Hermes derrubados no meio da sessão | Interferência | `hermes-postgres` e `hermes-redis` saíram com código 0; religados, banco íntegro (31 migrações, nada perdido) |
+| 6 | Eu inseri linha de prova numa tabela que proíbe `DELETE` | Erro meu | Limpei como dono do esquema, desligando o gatilho na transação. Sondagem em banco passou a rodar em transação com `ROLLBACK` |
+
+### Verificação executada nesta sessão
+
+| Suíte | Resultado |
+|---|---|
+| `internal/legal` | **ok** — 40 asserções, 0 puladas |
+| `internal/platform/storage` | **ok** — 11 testes do acervo em banco + 15 do volume |
+| `internal/platform/keyrotation` | **ok** — 4 testes, 8,4 s |
+| `internal/securitytest` | **ok** — **227 rotas** em `/api/v1` (216 privadas conferidas com 7 tentativas cada, 11 públicas), 204 exigindo permissão, **72 tabelas** (51 com RLS por cliente, 21 de instância), 681 requisições na varredura de erro com **zero 5xx** |
+| `internal/platform/...`, `accounts`, `identity`, `documents`, `reports` | **ok** — todos |
+| Migrações `0030` e `0031` | aplicadas, revertidas e reaplicadas contra o PostgreSQL 17 real |
+
+Documentação atualizada: `DATABASE_SCHEMA.md` (adendo das cinco tabelas), `API_SPECIFICATION.md`
+(adendo das doze rotas), `SECURITY.md` (seção 13), `ARCHITECTURE.md` (ADR-016 e ADR-017),
+`BUSINESS_RULES.md` (BR-120 a BR-129), `docs/runbooks/operacao.md` (seção 3.3 reescrita: a lacuna da
+chave de criptografia deixou de ser lacuna) e `.env.example`.
 
 ---
 

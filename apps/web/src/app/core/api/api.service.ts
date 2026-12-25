@@ -26,6 +26,7 @@ export interface ApiOptions {
   readonly headers?: Readonly<Record<string, string>>;
   /** Suprime o toast global de erro (403). Use em sondagens de fundo. */
   readonly silent?: boolean;
+  readonly credentials?: boolean;
 }
 
 export type UploadEvent<T> =
@@ -196,7 +197,12 @@ export class ApiService {
     return this.download(path, query, options).pipe(tap((file) => saveBlob(file.blob, file.filename ?? fallbackName)));
   }
 
-  private build(options: ApiOptions): { headers: HttpHeaders; params: HttpParams; context: HttpContext } {
+  private build(options: ApiOptions): {
+    headers: HttpHeaders;
+    params: HttpParams;
+    context: HttpContext;
+    withCredentials: boolean;
+  } {
     let headers = new HttpHeaders(options.headers ? { ...options.headers } : {});
     if (options.idempotencyKey) {
       headers = headers.set(
@@ -208,6 +214,7 @@ export class ApiService {
       headers,
       params: buildParams(options.query),
       context: new HttpContext().set(SILENT_ERRORS, options.silent ?? false),
+      withCredentials: options.credentials ?? false,
     };
   }
 

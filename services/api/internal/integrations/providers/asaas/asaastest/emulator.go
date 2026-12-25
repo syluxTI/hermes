@@ -174,6 +174,71 @@ func (e *Emulator) Put(id, date, value, status string) {
 	e.items[provider.ResourceCharges] = append(e.items[provider.ResourceCharges], next)
 }
 
+var fieldNames = map[provider.Resource]map[string][]string{
+	provider.ResourceCharges: {
+		contracttest.FieldAmount:      {"value"},
+		contracttest.FieldDate:        {"dateCreated"},
+		contracttest.FieldExternalID:  {"id"},
+		contracttest.FieldStatus:      {"status"},
+		contracttest.FieldDescription: {"description"},
+	},
+	provider.ResourceStatements: {
+		contracttest.FieldAmount:      {"value"},
+		contracttest.FieldDate:        {"date"},
+		contracttest.FieldExternalID:  {"id"},
+		contracttest.FieldDescription: {"description"},
+	},
+}
+
+var recordShape = map[provider.Resource]struct {
+	order  []string
+	fields map[string]string
+}{
+	provider.ResourceCharges: {
+		order: []string{"object", "id", "dateCreated", "customer", "subscription", "installment", "value", "netValue",
+			"originalValue", "interestValue", "description", "billingType", "status", "dueDate", "paymentDate",
+			"clientPaymentDate", "installmentNumber", "invoiceNumber", "externalReference", "deleted"},
+		fields: map[string]string{
+			"object": `"payment"`, "id": `"pay_000000000001"`, "dateCreated": `"2026-02-03"`,
+			"customer": `"cus_000005219613"`, "subscription": `null`, "installment": `null`, "value": `19.99`,
+			"netValue": `19.09`, "originalValue": `null`, "interestValue": `null`,
+			"description": `"Cobrança emulada"`, "billingType": `"PIX"`, "status": `"PENDING"`,
+			"dueDate": `"2026-02-10"`, "paymentDate": `null`, "clientPaymentDate": `null`,
+			"installmentNumber": `null`, "invoiceNumber": `"0001"`, "externalReference": `null`, "deleted": `false`,
+		},
+	},
+	provider.ResourceStatements: {
+		order: []string{"object", "id", "value", "balance", "type", "date", "description", "paymentId"},
+		fields: map[string]string{
+			"object": `"financialTransaction"`, "id": `"ftn_000000000001"`, "value": `19.99`, "balance": `1000.25`,
+			"type": `"PAYMENT_RECEIVED"`, "date": `"2026-02-03"`, "description": `"Lançamento emulado"`,
+			"paymentId": `null`,
+		},
+	},
+}
+
+func (e *Emulator) Record(resource provider.Resource, overrides map[string]string) json.RawMessage {
+	shape, ok := recordShape[resource]
+	if !ok {
+		return json.RawMessage(`{}`)
+	}
+	return contracttest.Assemble(shape.order, shape.fields, fieldNames[resource], overrides)
+}
+
+func (e *Emulator) HasField(resource provider.Resource, field string) bool {
+	_, ok := fieldNames[resource][field]
+	return ok
+}
+
+func (e *Emulator) PageBody(_ provider.Resource, spec contracttest.PageSpec) string {
+	total := len(spec.Items)
+	if spec.Total != nil {
+		total = *spec.Total
+	}
+	return fmt.Sprintf(`{"object":"list","hasMore":%t,"totalCount":%d,"limit":100,"offset":%d,"data":[%s]}`,
+		spec.MorePages, total, spec.Position, contracttest.JoinRecords(spec.Items))
+}
+
 func (e *Emulator) Expected(resource provider.Resource, externalID string) (string, string, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

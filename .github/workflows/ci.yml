@@ -105,6 +105,35 @@ jobs:
           mkdir -p "$RUNNER_TEMP/storage"
           bash infra/backup/restore-test.sh --documents "$RUNNER_TEMP/storage"
 
+      - name: Ensaio de backup e restauração do acervo de documentos
+        working-directory: ${{ github.workspace }}
+        run: bash infra/backup/documents-restore-test.sh --generate 400 --add 100
+
+      - name: Ensaio de backup e restauração do acervo em bucket S3
+        working-directory: ${{ github.workspace }}
+        env:
+          BUCKET_ENDPOINT: http://127.0.0.1:4566
+          BUCKET_NAME: hermes-acervo-ensaio
+          BUCKET_ACCESS_KEY_ID: ensaio
+          BUCKET_SECRET_ACCESS_KEY: ensaio123
+          BUCKET_URL_STYLE: "path"
+          AWS_ACCESS_KEY_ID: ensaio
+          AWS_SECRET_ACCESS_KEY: ensaio123
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3venv"
+          "$RUNNER_TEMP/s3venv/bin/pip" install --quiet awscli "moto[s3,server]"
+          export PATH="$RUNNER_TEMP/s3venv/bin:$PATH"
+          mkdir -p ~/.aws
+          { echo '[default]'; echo 's3 ='; echo '    addressing_style = path'; } > ~/.aws/config
+          moto_server -H 127.0.0.1 -p 4566 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 15); do
+            if aws --endpoint-url "$BUCKET_ENDPOINT" s3 mb "s3://$BUCKET_NAME" 2> /dev/null; then break; fi
+            sleep 2
+          done
+          bash infra/backup/documents-bucket-restore-test.sh --generate 120 --add 30
+
   web:
     name: Frontend Angular
     runs-on: ubuntu-latest

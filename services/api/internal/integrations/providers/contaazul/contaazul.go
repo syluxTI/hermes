@@ -189,18 +189,22 @@ func (a *Adapter) Fetch(ctx context.Context, s provider.Session, resource provid
 		var head struct {
 			ID string `json:"id"`
 		}
-		if err := provider.DecodeJSON(raw, &head); err != nil || strings.TrimSpace(head.ID) == "" {
+		externalID := ""
+		if err := provider.DecodeJSON(raw, &head); err == nil {
+			externalID = strings.TrimSpace(head.ID)
+		}
+		if externalID == "" {
 			return provider.Page{}, &provider.ProtocolError{Detail: "parcela sem identificador"}
 		}
 		page.Records = append(page.Records, provider.RawRecord{
-			Resource: resource, RecordType: provider.RecordTransaction, ExternalID: head.ID, Payload: raw,
+			Resource: resource, RecordType: provider.RecordTransaction, ExternalID: externalID, Payload: raw,
 		})
 	}
 	total, err := strconv.Atoi(strings.TrimSpace(list.Total.String()))
 	if err != nil {
 		return provider.Page{}, &provider.ProtocolError{Detail: "resposta sem o total de itens (itens_totais)"}
 	}
-	if len(list.Items) > 0 && pageNumber*pageSize < total {
+	if len(list.Items) >= pageSize && pageNumber*pageSize < total {
 		page.NextCursor = strconv.Itoa(pageNumber + 1)
 	} else {
 		to := w.To
@@ -271,7 +275,10 @@ func (a *Adapter) Normalize(rec provider.RawRecord) (model.Normalized, error) {
 	if err != nil {
 		return model.Normalized{}, provider.Reject("parcela sem data de competência ou de vencimento legível")
 	}
-	externalID := p.ID
+	externalID := strings.TrimSpace(p.ID)
+	if externalID == "" {
+		return model.Normalized{}, provider.Reject("parcela sem identificador")
+	}
 	n := model.Normalized{
 		Target:         model.TargetTransactions,
 		OccurredAt:     at.UTC().Format(time.RFC3339),

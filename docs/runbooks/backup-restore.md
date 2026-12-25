@@ -11,7 +11,7 @@ local, e o que ainda **não** foi testado (tudo o que é Railway).
 | Banco PostgreSQL | `pg_dump --format=custom` dentro de uma transação `REPEATABLE READ` cujo instantâneo é exportado | despejo consistente mesmo com escrita em curso |
 | Manifesto do banco | contagem **e soma de verificação do conteúdo** de cada tabela, `schema_migrations`, RLS por tabela, objetos e privilégios — tirados **do mesmo instantâneo** do despejo | é o que permite provar, depois, que a restauração devolveu exatamente o que foi despejado |
 | Papéis | `pg_dumpall --roles-only --no-role-passwords` → `db/globals.sql` | `hermes_app` não faz parte do despejo de um banco; sem ele a restauração em servidor novo falha nos `GRANT` e nas políticas |
-| Documentos | cópia da árvore de `HERMES_STORAGE_ROOT` (sem `tmp/`), com manifesto SHA-256 por arquivo | os originais são a prova; o volume não tem backup próprio (ADR-014) |
+| Acervo de documentos | `backup.sh` copia a árvore de `HERMES_STORAGE_ROOT` (sem `tmp/`) com manifesto SHA-256; `documents-backup.sh` gera o pacote verificável, com manifesto de chave/SHA-256/tamanho e reaproveitamento incremental | os originais são a prova; nem o volume nem o bucket têm backup próprio (ADR-014) |
 | Integridade do próprio backup | `SHA256SUMS` de todos os arquivos | detecta corrupção em trânsito ou em repouso |
 
 O armazenamento de documentos é endereçado por conteúdo: o nome de cada arquivo **é** o SHA-256 do
@@ -35,6 +35,21 @@ de origem. `infra/backup/out/` está no `.gitignore` e o CI reprova despejo vers
 | `infra/backup/verify.sh --from <backup> --database <banco> [--documents <dir>]` | confere o banco restaurado contra o manifesto; sai 0 só se tudo confere |
 | `infra/backup/restore-test.sh [--dest <dir>] [--documents <raiz>]` | ciclo completo: backup → restauração em `hermes_restore_test_<data>` → verificação → remoção |
 
+Do acervo de documentos (seção [Acervo de documentos](#acervo-de-documentos)):
+
+| Script | Faz |
+|---|---|
+| `infra/backup/documents-backup.sh [--documents <raiz>] [--dest <dir>] [--base <pacote\|auto\|nenhum>] [--full]` | cria `hermes-documents-<UTC>/` e imprime o caminho |
+| `infra/backup/documents-restore.sh --from <pacote> --to <dir novo> [--chain-dir <dir>]` | restaura em diretório novo/vazio conferindo **cada arquivo** contra o manifesto |
+| `infra/backup/documents-verify.sh --from <pacote> [--documents <dir>]` | confere o pacote (e, opcionalmente, um acervo restaurado) sem restaurar nada |
+| `infra/backup/documents-restore-test.sh [--generate <n>] [--add <n>]` | ensaio completo sobre diretório, inclusive as recusas obrigatórias |
+| `infra/backup/documents-bucket-mirror.sh pull\|push\|count\|wipe [--dir <dir>] [--prefix <p>]` | espelha o acervo entre um bucket S3-compatível e um diretório |
+| `infra/backup/documents-bucket-restore-test.sh [--generate <n>] [--add <n>] [--prefix <p>]` | ensaio completo contra um bucket S3-compatível; ignorado se não houver `BUCKET_ENDPOINT` |
+
+Os três primeiros **não** usam banco, Docker nem rede: só sistema de arquivos. É de propósito — na
+Railway o pacote do volume precisa ser gerado de dentro do serviço que o monta, onde não há Docker.
+Os dois do bucket exigem um cliente S3 (`aws`) na máquina onde rodam.
+
 Travas embutidas, todas exercitadas:
 
 - `restore.sh` recusa restaurar no banco de origem e em qualquer banco que já exista;
@@ -51,6 +66,107 @@ Dois modos (`HERMES_BACKUP_MODE`):
   maior do servidor) e a conexão vem de `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`. É
   o mesmo núcleo (`lib/db-core.sh`) que o modo `docker` executa dentro do contêiner; o que muda é
   só onde ele roda. Nesta máquina não há cliente PostgreSQL instalado para ensaiá-lo.
+
+## Acervo de documentos
+
+**O despejo do PostgreSQL não contém documento nenhum.** O original mora fora do banco, em um de
+dois destinos: o **volume** montado no serviço ou um **bucket S3-compatível** (o serviço `files` da
+Railway, com `BUCKET_ENDPOINT`, `BUCKET_ACCESS_KEY_ID`, `BUCKET_SECRET_ACCESS_KEY` e
+`BUCKET_NAME`). Perder o acervo é perder a prova: o banco guarda só o endereço (o SHA-256) e os
+metadados. Por isso esta rotina é a única proteção dos originais, e por isso ela confere tudo o que
+entrega.
+
+A rotina é a mesma nos dois destinos, porque os dois são endereçados por conteúdo: o pacote é feito
+sobre um **diretório**. No volume, esse diretório é o próprio acervo; no bucket, é um espelho
+trazido por `documents-bucket-mirror.sh pull`. O que muda é só o espelhamento.
+
+### O pacote verificável
+
+`documents-backup.sh` produz um diretório `hermes-documents-<UTC>/` com:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `manifest.tsv` | uma linha por arquivo do acervo: **chave** (caminho relativo), **SHA-256** e **tamanho** |
+| `objects/<sha256>` | o conteúdo, nomeado pelo próprio hash; só os objetos que este pacote carrega |
+| `objects.tsv` | hash e tamanho dos objetos carregados neste pacote |
+| `package.meta` | carimbo, raiz de origem, modo, pacote base, contagens, bytes reaproveitados e tempos |
+| `SHA256SUMS` | soma dos arquivos de controle (os objetos são conferidos pelo próprio nome) |
+
+O acervo é endereçado por conteúdo: o nome do arquivo **é** o SHA-256 do seu conteúdo. Por isso o
+manifesto é verificável sem confiar no pacote — qualquer um recalcula os hashes e compara. O
+backup recusa-se a prosseguir se algum arquivo da **origem** não corresponder ao próprio nome
+(corrupção silenciosa no volume ou no bucket), gravando a lista em `<dest>/hermes-documents-<UTC>.CORROMPIDOS.txt`.
+Os temporários (`tmp/`, `documents/tmp/`) ficam de fora: são gravações em curso, não documentos.
+
+**Incremental.** Com `--base <pacote>` (ou `--base auto`, que pega o pacote mais recente do
+destino), um objeto cujo hash já está na cadeia de pacotes anteriores **não é reenviado**: o
+manifesto novo continua listando o arquivo, e a restauração busca o conteúdo no pacote base. O
+`package.meta` diz quantos objetos e quantos bytes foram reaproveitados. Regras simples, para
+continuar auditável:
+
+- a cadeia é declarada em `base_package` e percorrida pelo diretório que contém o pacote (ou por
+  `--chain-dir`); se um elo faltar, a restauração **recusa** em vez de devolver acervo incompleto;
+- um pacote que não reaproveitou nada é gravado como `mode=full` e sem base: ele se basta;
+- o pacote base é conferido (`SHA256SUMS`) antes de ser reaproveitado.
+
+**Restauração.** `documents-restore.sh` só escreve em diretório novo ou vazio. Depois de copiar,
+refaz o inventário do que ficou em disco (chave, SHA-256 e tamanho de cada arquivo) e compara com
+o manifesto; qualquer divergência **recusa o pacote**, apaga o que foi escrito e sai com código
+diferente de zero. É o mesmo princípio do banco: nada é declarado restaurado sem conferência.
+
+**Agendamento.** `documents-backup.sh --base auto` é o comando do cron: cada execução produz um
+incremental sobre o anterior. Faça um `--full` periódico (semanal) para limitar o comprimento da
+cadeia. **Não há agendador configurado em nenhum ambiente** — nem local, nem Railway (bloqueio B4
+em [`go-live.md`](go-live.md)); o script não envia o pacote para lugar nenhum, só o produz.
+
+### Acervo em bucket S3
+
+`documents-bucket-mirror.sh` espelha o acervo entre o bucket e um diretório, e é só isso que ele
+faz — a conferência continua sendo do pacote:
+
+| Comando | Faz |
+|---|---|
+| `documents-bucket-mirror.sh pull --dir <dir> [--prefix <p>]` | traz o bucket (ou um prefixo) para um diretório novo/vazio |
+| `documents-bucket-mirror.sh push --dir <dir> [--prefix <p>]` | devolve o diretório ao bucket, sem subir `tmp/` |
+| `documents-bucket-mirror.sh count [--prefix <p>]` | quantidade e bytes dos objetos |
+| `documents-bucket-mirror.sh wipe --prefix <p>` | apaga os objetos de um prefixo; **exige `--prefix`** e por isso nunca apaga o bucket inteiro |
+
+O ciclo de backup do bucket é: `pull` para um diretório → `documents-backup.sh` sobre ele (que
+confere o conteúdo de cada arquivo contra o próprio nome, detectando qualquer corrupção no
+caminho) → guardar o pacote fora do bucket. O de restauração é o inverso:
+`documents-restore.sh` → `documents-bucket-mirror.sh push`.
+
+Por que não confiar na soma do próprio bucket: o `ETag` do S3 **não é** o SHA-256 do conteúdo (é
+MD5 para envio simples e nem isso para multipart). A conferência tem de ser feita sobre o conteúdo,
+e é o que a rotina faz.
+
+**Configuração do bucket da Railway**, conferida no ensaio H contra o bucket real:
+
+| Campo | Valor |
+|---|---|
+| `BUCKET_ENDPOINT` | `https://t3.storageapi.dev` (o nome do bucket **não** entra no endereço) |
+| `BUCKET_NAME` | o nome com sufixo que a Railway dá (`files-...`), não `files` |
+| `BUCKET_REGION` | `auto` |
+| `BUCKET_URL_STYLE` | **`virtual-host`** (padrão): a Railway põe o bucket no host, `https://<bucket>.t3.storageapi.dev/<objeto>`. Com `path` a assinatura não confere, porque o SigV4 cobre o host. O `path` serve só para simuladores e para servidores S3-compatíveis que o exijam. É a mesma variável que a aplicação lê em `internal/platform/storage/bucket.go` |
+
+**Ferramentas que o espelhamento exige no ambiente onde roda:** `aws`, `tar`, `gzip`, `cmp` e `diff`.
+A imagem `amazon/aws-cli` traz só o `aws` — `tar`, `gzip` e `diffutils` precisam ser instalados. Isso
+foi medido em 24/12/2026, reexecutando o ensaio do bucket real depois de a variável de estilo de URL ser
+renomeada para `BUCKET_URL_STYLE` (antes `BUCKET_PATH_STYLE`, com valores 0/1), de modo que script e
+aplicação usem **o mesmo nome e os mesmos valores**. Ciclo completo: **34,3 s, as sete conferências
+passando**, e o bucket conferido vazio antes e depois.
+
+Vale registrar o comportamento observado quando faltavam `cmp` e `diff`: a restauração **recusou o
+pacote e apagou o que tinha escrito**, em vez de declarar sucesso sem conferir. Falha fechada é o
+comportamento exigido aqui.
+
+As credenciais saem de `railway bucket credentials -b files --json` e não entram em arquivo
+versionado, log nem variável de serviço.
+
+Dependências e limites, declarados: o espelhamento exige um cliente S3 (`aws`) na máquina onde
+roda — **hoje nenhuma imagem do Hermes tem esse cliente**; o script não cifra nada; e o
+versionamento e as regras de ciclo de vida do bucket (que poderiam, sozinhos, cobrir parte do
+risco) não estão configurados nem foram avaliados.
 
 ## Ensaios executados (ambiente local, 22/12/2026)
 
@@ -134,7 +250,256 @@ nenhum backup declarado válido.
 2. A restauração em banco novo leva dezenas de segundos mesmo com poucos dados neste ambiente
    (criação do banco, dos índices e das restrições no Docker Desktop).
 
+## Ensaios do acervo de documentos (ambiente local, 23/12/2026)
+
+Quatro ensaios, todos executados de fato nesta máquina (Windows 11, Docker Desktop, PostgreSQL
+17.12 em `hermes-postgres`, Git Bash). O acervo de ensaio é sempre sintético, no formato real
+`sha256/ab/cd/<hash>`, com uma subárvore `documents/`, um conteúdo repetido em duas chaves e um
+arquivo em `tmp/` que não pode entrar no pacote. **O ensaio nunca escreve no acervo real.**
+
+### Ensaio D — acervo em diretório (volume), massa grande, em Linux
+
+`documents-restore-test.sh --generate 2000 --add 300`, dentro de um contêiner `ubuntu:24.04` desta
+máquina (as mesmas ferramentas GNU do runner do CI, `mawk` incluído). É o ambiente que importa para
+produção: a Railway roda Linux.
+
+| Medida | Valor |
+|---|---|
+| Massa gerada | 2 011 arquivos, 50 458 624 B (48,1 MiB), em 13,8 s |
+| Pacote completo | 2 011 arquivos no manifesto, 2 010 objetos, 50 415 616 B; pacote com 50 857 953 B |
+| Tempo do pacote completo | 1,0 s (inventário 0,2 s + cópia 0,8 s) |
+| Pacote incremental (300 arquivos novos) | manifesto com 2 311 arquivos / 58 049 536 B; **carregou 300 objetos / 7 595 008 B** e reaproveitou 2 010 objetos / 50 415 616 B |
+| Tempo do incremental | 0,4 s; pacote com 7 960 962 B (contra 58 MB de um completo) |
+| Restauração da cadeia (2 pacotes) | 2 311 arquivos / 58 049 536 B em 6,3 s (cópia 6,0 s + conferência 0,3 s) |
+| Ciclo completo | 38,8 s |
+
+Depois do pacote incremental o acervo de origem foi **destruído** (`rm -rf`) e a restauração foi
+feita a partir da cadeia. Conferências, todas `OK`: pacote verificável sem restaurar; `tmp/` fora
+do pacote; conteúdo repetido uma vez só; incremental declarado como incremental e carregando
+exatamente os 300 objetos novos; acervo restaurado idêntico ao manifesto; **acervo restaurado
+idêntico ao espelho byte a byte (`diff -r`, 2 311 arquivos)**; o pacote completo sozinho devolve a
+primeira geração.
+
+### Ensaio E — acervo em diretório (volume), a massa que roda no CI
+
+`documents-restore-test.sh --generate 400 --add 100`, no mesmo contêiner. É o passo exato do CI.
+
+| Medida | Valor |
+|---|---|
+| Massa | 411 arquivos, 10 216 448 B; depois 511 arquivos, 12 625 920 B |
+| Pacote completo | 410 objetos, 10 171 392 B, em 0,4 s |
+| Pacote incremental | 100 objetos, 2 413 568 B, em 0,4 s (reaproveitou 410 objetos / 10 171 392 B) |
+| Restauração da cadeia | 511 arquivos em 2,3 s (cópia 2,2 s + conferência 0,1 s) |
+| Ciclo completo (o que o CI gasta) | 15,4 s |
+
+### Ensaio F — acervo em diretório (volume) no Git Bash do Windows
+
+O mesmo `--generate 400 --add 100`, fora do contêiner. Serve para medir o custo real da máquina de
+desenvolvimento, que é muito maior: cada arquivo restaurado é um `cp`, e criar processo no Windows
+custa ordens de grandeza mais do que no Linux.
+
+| Medida | Linux (ensaio E) | Git Bash no Windows |
+|---|---|---|
+| Pacote completo (411 arquivos / 10 247 168 B) | 0,4 s | 18,1 s (inventário 4,3 s + cópia 13,9 s) |
+| Pacote incremental (100 objetos novos) | 0,4 s | 28,9 s (inventário 12,4 s + cópia 16,5 s) |
+| Restauração de 511 arquivos | 2,3 s | 64,1 s (cópia 59,2 s + conferência 4,9 s) |
+| Por arquivo restaurado e conferido | ≈ 4,5 ms | ≈ 125 ms |
+| Ciclo completo | 15,4 s | 632,2 s |
+
+Todas as conferências passaram também aqui, inclusive a comparação byte a byte com o espelho e as
+recusas obrigatórias.
+
+### Recusas obrigatórias (nos ensaios D, E e F)
+
+Um pacote só vale se ele se recusa a entregar lixo. Cinco conferências de recusa são exercitadas em
+todo ensaio, e o ensaio reprova se alguma delas **não** acontecer:
+
+```
+OK     restauração recusa objeto adulterado
+OK     nada ficou em pé depois da recusa
+OK     verificação recusa objeto adulterado
+OK     restauração recusa cadeia incompleta
+OK     restauração recusa manifesto adulterado
+```
+
+O objeto adulterado é um byte trocado dentro de `objects/`; o manifesto adulterado é um SHA-256
+trocado em `manifest.tsv`; a cadeia incompleta é o pacote base apagado. Em todos os casos a
+restauração sai com código diferente de zero e **apaga o diretório parcial**.
+
+### Ensaio G — acervo em bucket S3 **simulado** (`moto`)
+
+Vale como ensaio do código, não do serviço: o ponto S3 foi um simulador (`moto` 5.2.7) num
+contêiner desta máquina, com o cliente `aws` 1.46.3. É o mesmo comando que roda no CI
+(`documents-bucket-restore-test.sh --generate 120 --add 30`). Os números do bucket **real** estão
+no ensaio H; os dois ficam aqui de propósito, para separar o que é latência de rede do que é custo
+da rotina. O ensaio trabalha sob um prefixo próprio e, ao final, apaga o prefixo.
+
+| Medida | Valor |
+|---|---|
+| Envio da massa ao bucket | 130 objetos, 3 248 128 B, em 1,2 s (o arquivo em `tmp/` **não** subiu) |
+| Espelho do bucket para disco (`pull`) | 130 arquivos em 1,3 s |
+| Pacote completo | 130 objetos, 3 248 128 B, em 0,2 s |
+| Depois de +30 objetos | espelho de 160 arquivos / 4 060 160 B em 1,7 s |
+| Pacote incremental | **30 objetos / 812 032 B**, reaproveitando 130 / 3 248 128 B, em 0,2 s |
+| Expurgo do prefixo (`wipe`) | bucket vazio, conferido |
+| Restauração do pacote | 160 arquivos em 0,4 s |
+| Devolução ao bucket (`push`) | 2,5 s |
+| Novo espelho para conferência (`pull`) | 2,1 s |
+| Ciclo completo | 14,6 s |
+
+Saída real:
+
+```
+OK     prefixo do ensaio vazio antes de começar
+OK     temporário em tmp/ não subiu para o bucket
+OK     pacote completo verificável
+OK     pacote incremental carrega só os objetos novos
+OK     bucket vazio depois do expurgo do ensaio
+OK     acervo de volta no bucket confere com o manifesto do pacote
+OK     acervo de volta no bucket idêntico ao espelho byte a byte
+RESULTADO: todas as conferências passaram
+```
+
+Também foram exercitadas, à mão, as duas travas do espelhamento: `wipe` sem `--prefix` é recusado
+(`ERRO: wipe exige --prefix: este comando nunca apaga o bucket inteiro`) e o ensaio sem
+`BUCKET_ENDPOINT` sai dizendo `IGNORADO` com código 0.
+
+MinIO seria o simulador mais fiel, mas não pôde ser obtido nesta máquina: `docker pull minio/minio`
+e `quay.io/minio/minio` respondem `401`, o binário em `dl.min.io` responde `410` e a imagem
+`localstack/localstack:latest` (2026.12.2) passou a exigir licença. Daí o `moto`.
+
+### Ensaio H — bucket **real** da Railway (`files`, ambiente `development`)
+
+Executado em 23/12/2026 contra o bucket de verdade (projeto `hermes`, ambiente `development`,
+região `sjc`, endpoint `https://t3.storageapi.dev`, estilo `virtual-host`), a partir desta máquina,
+com o cliente `aws` 1.46.3 dentro de um contêiner. Credenciais obtidas por
+`railway bucket credentials -b files --json`, usadas apenas em um arquivo de ambiente temporário
+fora do repositório, apagado ao final.
+
+Comando: `documents-bucket-restore-test.sh --generate 120 --add 30 --prefix ensaio-backup`.
+**Todo o ensaio ficou sob o prefixo `ensaio-backup`**; os prefixos `operational` e `documents`, do
+acervo do sistema, não foram escritos nem apagados em momento nenhum (o bucket estava, de fato,
+vazio: a listagem antes e depois do ensaio deu 0 objetos no bucket inteiro).
+
+| Medida | Bucket real (ensaio H) | Simulador (ensaio G) |
+|---|---|---|
+| Envio da massa (130 objetos / 3 106 816 B) | 8,3 s | 1,2 s |
+| Espelho do bucket para disco (`pull`, 130 arquivos) | 8,3 s | 1,3 s |
+| Pacote completo | 0,1 s | 0,2 s |
+| Espelho depois de +30 objetos (160 arquivos / 3 930 112 B) | 7,7 s | 1,7 s |
+| Pacote incremental | **30 objetos / 823 296 B** em 0,1 s | 30 objetos / 812 032 B em 0,2 s |
+| Expurgo do prefixo (`wipe`) | bucket vazio, conferido | bucket vazio, conferido |
+| Restauração do pacote (160 arquivos) | 0,3 s | 0,4 s |
+| Devolução ao bucket (`push`) | 9,5 s | 2,5 s |
+| Espelho de conferência (`pull`) | 7,7 s | 2,1 s |
+| Ciclo completo | **54,1 s** | 14,6 s |
+
+As sete conferências saíram `OK` na primeira tentativa:
+
+```
+OK     prefixo do ensaio vazio antes de começar
+OK     temporário em tmp/ não subiu para o bucket
+OK     pacote completo verificável
+OK     pacote incremental carrega só os objetos novos
+OK     bucket vazio depois do expurgo do ensaio
+OK     acervo de volta no bucket confere com o manifesto do pacote
+OK     acervo de volta no bucket idêntico ao espelho byte a byte
+```
+
+Duas sondagens de compatibilidade, feitas à parte, sempre sob `ensaio-backup` e apagadas depois:
+
+| Sondagem | Resultado |
+|---|---|
+| Envio **sem** `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` (padrão `when_supported`) | **funcionou**: com `aws` 1.46.3 / `botocore` 1.43.62 a variável **não** é necessária. Fica registrada como contorno caso um cliente mais novo passe a mandar checksum que o endpoint recuse |
+| **Multipart**: um objeto de 24 MiB (limiar padrão do `aws s3` é 8 MiB) | **funcionou**: envio em 6,5 s, volta em 10,1 s, **SHA-256 idêntico**; `ETag` voltou como `"7363489e3cc363eaa3e4f10ee7a49897-3"` — três partes |
+
+O `-3` no `ETag` é também a prova prática do que a seção do bucket afirma: **`ETag` não é o SHA-256
+do conteúdo**, nem é MD5 quando há multipart. A conferência precisa ser sobre o conteúdo, e é o que
+o pacote faz.
+
+Desempenho real, para dimensionar: ≈ 64 ms por objeto em cada sentido (130 objetos em 8,3 s), com o
+paralelismo padrão do `aws s3 sync`, desta máquina para `sjc`. Para 100 mil objetos isso é da ordem
+de 1,8 h por sentido; de dentro da Railway, na mesma região, deve ser bem menor — **não medido**.
+Objeto grande anda a ≈ 3,9 MB/s de subida e ≈ 2,5 MB/s de descida daqui.
+
+### O que estes ensaios revelaram
+
+1. **O despejo do banco estava quebrado nesta máquina**, e não por culpa do PostgreSQL: os scripts
+   `.sh` do diretório de trabalho estavam com CRLF (checkout Windows anterior ao `.gitattributes`,
+   que normaliza `*.sh` para LF só em checkouts novos; `git ls-files --eol` mostra `i/lf w/crlf`).
+   O `db-core.sh` copiado para dentro do contêiner chegava com CRLF e o `bash` do Alpine reprovava
+   já no `set -euo pipefail` (`set: pipefail: invalid option name`), abortando o backup. Corrigido
+   em `lib/common.sh`: a cópia para o contêiner passa por `tr -d` de CR. O defeito falhava alto, sem
+   produzir backup inválido em silêncio — mas impedia qualquer backup no ambiente local.
+2. **O custo do acervo é por arquivo, não por byte.** Restaurar 511 arquivos de 12 MB leva 2,3 s no
+   Linux e 64,1 s no Git Bash. Para dimensionar: ≈ 4,5 ms por arquivo no Linux dá ≈ 7,5 min para
+   100 mil arquivos; no Windows, ≈ 3,5 h. Produção é Linux; o Windows é só desenvolvimento.
+3. **O incremental vale a pena desde o primeiro dia:** no ensaio D, 300 arquivos novos sobre 2 011
+   existentes geraram um pacote de 8,0 MB em vez de 58 MB, em 0,4 s.
+
+## Limitações declaradas do backup do acervo
+
+1. **O volume da Railway não tem snapshot próprio e não é acessível de fora do serviço que o
+   monta.** O pacote precisa ser gerado **dentro** do serviço (por isso os scripts do acervo não
+   dependem de Docker nem de banco) e enviado para fora. **O envio não existe**:
+   `documents-backup.sh` produz o pacote no caminho pedido e nada mais. Destino externo, cifragem
+   no transporte e agendamento continuam por definir (bloqueio B4).
+2. **Não há agendamento em nenhum ambiente.** O RPO do acervo é "desde a última vez que alguém
+   rodou o script". O comando de cron pretendido é `documents-backup.sh --base auto`, com um
+   `--full` semanal; nada disso está agendado hoje. O agendamento concreto proposto — o quê, com que
+   frequência, para onde e com que retenção — está em [`rpo-rto.md`](rpo-rto.md) §9.2, junto dos três
+   caminhos possíveis para executá-lo e do que cada um custa.
+3. **O pacote é um diretório em claro.** Contém original de cliente. Cifrar e transportar é passo
+   separado, como já vale para o despejo do banco.
+4. **Expurgo não se propaga para trás.** Um documento apagado da origem some do manifesto do pacote
+   seguinte (e a restauração desse pacote não o devolve), mas o conteúdo continua nos pacotes
+   antigos da cadeia. Para que um documento expurgado desapareça do backup é preciso **descartar os
+   pacotes antigos** — isso é política de retenção, não função do script.
+5. **A cadeia incremental precisa estar inteira.** Perdido um elo, o incremental não restaura (ele
+   recusa, em vez de devolver acervo incompleto). Daí o pacote completo periódico.
+6. **Tamanho prático.** Medimos 2 311 arquivos / 58 MB. Não foi ensaiado acervo de centenas de
+   milhares de arquivos nem de dezenas de GB; o que se sabe é o custo por arquivo medido acima e
+   que o inventário é linear. O manifesto ocupa ≈ 110 B por arquivo.
+7. **O bucket real foi ensaiado (ensaio H), mas vazio e pequeno.** O ciclo completo passou contra o
+   bucket `files` do ambiente `development`, inclusive multipart de 24 MiB; o que **não** foi
+   ensaiado é escala (o bucket tinha 0 objetos; a massa foi de 160 objetos e 3,9 MB), concorrência
+   com a aplicação escrevendo durante o espelhamento e limites de taxa do provedor. `staging` e
+   `production` **passaram a ter bucket próprio** (`files-staging` e `files-production`, ambos em
+   `sjc`, ambos vazios em 24/12/2026), e nenhum dos dois foi ensaiado. O espelhamento também nunca
+   rodou **de dentro** de um serviço da Railway, nem **entre dois buckets** — que é o que o
+   agendamento proposto em [`rpo-rto.md`](rpo-rto.md) §9.2 exige.
+8. **O espelhamento do bucket exige um cliente S3 (`aws`) que nenhuma imagem do Hermes tem hoje.**
+   Pôr o cliente na imagem do worker (ou escolher outro cliente) é decisão em aberto.
+9. **O despejo do PostgreSQL não contém documento nenhum.** Restaurar só o banco devolve os
+   metadados e os endereços, e nenhum original: sem o pacote do acervo, as referências apontam para
+   o vazio. Os dois precisam ser restaurados para o mesmo instante.
+10. **Nada disso rodou contra a Railway.** No GitHub Actions os três ensaios (banco, acervo em
+    diretório e acervo em bucket) estão no workflow, mas o workflow nunca rodou lá.
+
+## Restauração do acervo, passo a passo
+
+1. Pare a escrita no acervo (API e worker), como na restauração do banco.
+2. Traga o pacote **e todos os pacotes base da cadeia** para o mesmo diretório.
+3. Confira sem restaurar: `infra/backup/documents-verify.sh --from <pacote>`.
+4. Restaure em diretório **novo**:
+   `infra/backup/documents-restore.sh --from <pacote> --to <raiz nova>`. O script confere cada
+   arquivo contra o manifesto e recusa o pacote em caso de divergência.
+5. Aponte `HERMES_STORAGE_ROOT` para a raiz nova e suba API e worker.
+6. A raiz antiga só é removida depois, por decisão registrada.
+
+No bucket, o passo 4 vira `documents-restore.sh` para um diretório e
+`documents-bucket-mirror.sh push --dir <dir>` para devolver o acervo ao bucket; o passo 5 não
+existe, porque o endereço do bucket não muda.
+
+**O banco e o acervo precisam ser restaurados para o mesmo instante.** Restaurar o banco de ontem
+com o acervo de hoje deixa originais órfãos (inofensivo); restaurar o banco de hoje com o acervo de
+ontem deixa referências apontando para originais que não existem — é esse o caso que machuca, e é
+por isso que o pacote do acervo deve ser feito junto do backup do banco.
+
 ## RPO e RTO
+
+As **metas** propostas, a justificativa por classe de dado, as fontes e o custo de cada nível de
+proteção estão em [`rpo-rto.md`](rpo-rto.md). Esta seção guarda só o que foi **medido**.
 
 **Observados localmente** (não são metas nem valem para a Railway):
 
@@ -147,7 +512,80 @@ nenhum backup declarado válido.
   de até 24 h; para menos que isso é preciso recuperação pontual (PITR/arquivamento de WAL) da
   plataforma, que estes scripts não fornecem.
 
-As metas de RPO/RTO de produção continuam **por definir com a Sylux** (`SECURITY.md` §9).
+- **RTO do acervo no driver de volume**: medido em Linux, **2,3 s para 511 arquivos** e
+  **6,3 s para 2 311 arquivos**, já com a conferência contra o manifesto (≈ 4,5 ms por arquivo).
+  Some o tempo de trazer o pacote e a cadeia de pacotes base.
+- **RPO do acervo**: é o intervalo entre execuções de `documents-backup.sh`, que **hoje não está
+  agendado em nenhum ambiente**. Como o despejo do banco não contém documento, esse RPO é
+  independente do RPO do banco, e os dois precisam andar juntos (veja o passo a passo).
+
+As metas de RPO/RTO de produção estão **propostas e justificadas** em [`rpo-rto.md`](rpo-rto.md), e
+continuam **por aprovar com a Sylux** (`SECURITY.md` §9). O que a plataforma garante hoje está na
+seção seguinte, medido.
+
+## Backup nativo da Railway — o que existe de fato (24/12/2026)
+
+Levantado da documentação pública e conferido com a CLI 5.75.0 **somente em leitura**. **Nenhuma
+restauração foi executada em ambiente nenhum da Railway** e nenhuma configuração foi alterada.
+
+### Estado conferido
+
+| Ambiente | Serviço PostgreSQL | PITR | Agenda de cópia de volume | Cópias existentes | Bucket |
+|---|---|---|---|---|---|
+| `development` | `Postgres` ● Online | desabilitado, sem bucket ligado | nenhuma | nenhuma | `files` (sjc, 0 B, 0 objetos) |
+| `staging` | `Postgres` ● Online | desabilitado, sem bucket ligado | nenhuma | nenhuma | `files-staging` (sjc, 0 B, 0 objetos) |
+| `production` | `Postgres-hM4y` ● Online, `ghcr.io/railwayapp-templates/postgres-ssl:18`, região `sfo`, volume `postgres-volume-yGlL` 0,0 / 4,9 GB | desabilitado, sem bucket ligado | nenhuma | nenhuma | `files-production` (sjc, 0 B, 0 objetos) |
+
+Dois fatos novos em relação ao registro anterior: **`production` já tem PostgreSQL e Redis no ar**
+(`Postgres-hM4y` e `Redis-yqJz`) e **cada ambiente tem bucket próprio**, como ADR-016 previa. Ou seja,
+há banco de produção para proteger — ainda sem dado dentro, e sem nenhum backup de nenhum tipo.
+
+### Duas coisas diferentes, que a Railway oferece
+
+**1. Cópia de volume** ([documentação](https://docs.railway.com/volumes/backups)) — é cópia do volume,
+**não** despejo lógico, e portanto não substitui o manifesto que estes scripts produzem:
+
+- agendas combináveis: diária (guardada 6 dias), semanal (27 dias), mensal (89 dias);
+- banco criado por modelo da Railway em *workspace* Pro ou Enterprise nasce com as três ligadas;
+  qualquer outro caso nasce **sem nenhuma** — é o caso aqui, confirmado pela CLI;
+- restauração em lugar (o volume antigo é desmontado, não apagado) ou **em serviço novo**, que é o modo
+  seguro para ensaiar;
+- limites: 10 cópias manuais por volume, cópia manual limitada a 50 % do tamanho do volume, apagar o
+  volume apaga as cópias, e **restauração só dentro do mesmo projeto e ambiente**;
+- cobrança incremental, *copy-on-write*, à tarifa de volume ($0,15/GB-mês).
+
+**2. Recuperação a ponto no tempo (PITR)**
+([documentação](https://docs.railway.com/volumes/point-in-time-recovery)) — existe para PostgreSQL, e é
+bem mais do que a linha "a habilitar e a ensaiar" da tabela abaixo supunha:
+
+- arquiva **cada segmento de WAL** num bucket da Railway, via pgBackRest, com backup base completo
+  semanal e diferencial diário;
+- guarda os **4 últimos completos**, o que dá janela de restauração de **cerca de 4 semanas**;
+- o arquivamento **nunca bloqueia escrita**: se o bucket ficar inalcançável, o banco continua e a janela
+  de restauração ganha um buraco;
+- restaurar provisiona **serviço novo ao lado**, reproduz o WAL até o instante pedido e **nunca toca no
+  serviço de origem**; a virada é manual;
+- exige imagem oficial `postgres-ssl` com **tag de versão maior** (`:18` serve, `:18.3` não);
+- a janela **não é retroativa**: começa no primeiro backup base depois de ligado;
+- a credencial do bucket de arquivamento tem leitura **e** escrita, sem variante só-leitura;
+- custo: bucket a $0,015/GB-mês mais egresso de serviço a $0,05/GB para o envio do WAL, comprimido com
+  zstd.
+
+**3. Bucket** ([documentação](https://docs.railway.com/storage-buckets)) — **não** tem versionamento,
+**não** tem *object lock* e **não** tem backup nem instantâneo automático. Tem regra de ciclo de vida
+que **apaga** por idade, e a documentação avisa que arquivo apagado não volta. Bucket excluído fica
+restaurável por 52 h; objeto apagado, não. É por isso que o pacote de `documents-backup.sh` continua
+sendo a **única** proteção dos originais, exatamente como ADR-014 previu.
+
+### O que isto não resolve
+
+- **Não mede o RTO.** Nenhuma restauração por PITR foi cronometrada contra a Railway. Enquanto isso não
+  acontecer, o RTO de produção é **desconhecido**.
+- **Não cobre os documentos.** Nem a cópia de volume nem o PITR alcançam o bucket do acervo.
+- **Não sai do projeto.** Cópia de volume restaura só no mesmo projeto e ambiente, e o bucket de
+  arquivamento do PITR vive no mesmo projeto. Não protege contra a perda do projeto ou da conta.
+- **Não substitui o ensaio de restauração nem o manifesto.** Cópia de volume não prova que o banco
+  restaurado tem as mesmas linhas: é `verify.sh` que prova.
 
 ## Restauração de verdade, passo a passo
 
@@ -174,7 +612,8 @@ sincronizações de integração retomam do cursor gravado.
 
 ## O que muda na Railway
 
-**Nada desta seção foi testado.** É o plano, com as diferenças conhecidas.
+**Só uma linha desta seção foi testada:** o bucket de documentos, no ensaio H. O resto é plano,
+com as diferenças conhecidas.
 
 | Ponto | Local (testado) | Railway (não testado) |
 |---|---|---|
@@ -182,10 +621,11 @@ sincronizações de integração retomam do cursor gravado.
 | Versão do PostgreSQL | 17.12 | o template em uso é `postgres-ssl:18` — o cliente precisa ser **18 ou mais novo**; o CI e o ambiente local usam 17 (divergência a resolver) |
 | Usuário do despejo | `hermes` (superusuário local) | o superusuário de `DATABASE_URL`; conferir que `pg_dumpall --roles-only --no-role-passwords` é permitido |
 | Conexão | socket local, sem senha | TCP com TLS pelo proxy público do banco ou pela rede privada; `PGSSLMODE=require` |
-| Documentos | diretório local | **volume montado no serviço**: não é acessível de fora. O backup precisa rodar **dentro** do serviço que monta o volume (um comando por `railway ssh`, ou uma rotina no worker) e enviar a cópia para outro lugar. Essa rotina (ADR-014) **não existe** |
+| Documentos (driver de volume) | diretório local; pacote gerado e restaurado nos ensaios D, E e F | **volume montado no serviço**: não é acessível de fora. A rotina agora existe (`documents-backup.sh`, sem dependência de Docker ou banco, para rodar por `railway ssh` dentro do serviço que monta o volume), mas **o envio do pacote para fora do serviço e o agendamento continuam sem definição e sem ensaio** |
+| Documentos (bucket S3) | ensaiado contra simulador `moto` (ensaio G) e **contra o bucket real `files` do ambiente `development`** (ensaio H), a partir desta máquina | o ciclo passa no bucket real, inclusive multipart; falta rodá-lo **de dentro** de um serviço (o espelhamento exige cliente `aws`, que nenhuma imagem tem) e com acervo de tamanho real. `staging` e `production` não têm bucket |
 | Destino do backup | diretório local | a definir: precisa estar fora do volume e do serviço de origem, cifrado. ADR-008 diz "toda a infraestrutura na Railway"; um backup no mesmo projeto não protege contra a perda do projeto |
 | Agendamento | manual | a definir (cron da Railway ou rotina do worker); hoje não há |
-| Backup nativo do Postgres da Railway | — | a habilitar e a ensaiar; não substitui o ensaio de restauração nem cobre os documentos |
+| Backup nativo do Postgres da Railway | — | existe em dois sabores — cópia de volume (agendas diária/semanal/mensal) e **PITR por arquivamento contínuo de WAL, com janela de ≈ 4 semanas**. **Nos três ambientes: PITR desabilitado, nenhuma agenda, nenhuma cópia** (conferido em 24/12/2026). Não substitui o ensaio de restauração nem cobre os documentos. Detalhes na seção [Backup nativo da Railway](#backup-nativo-da-railway--o-que-existe-de-fato-24122026) |
 | Banco temporário do ensaio | no mesmo servidor, removido ao final | pode faltar espaço no volume do banco para uma segunda cópia; ensaiar em serviço Postgres separado |
 | Tempo | segundos a minutos | desconhecido; depende do tamanho real e da rede |
 
@@ -200,3 +640,17 @@ registrar aqui os tempos e as verificações, e só então declarar o critério 
   (`infra/backup/restore-test.sh`, modo `docker`), para que scripts e esquema continuem
   restauráveis a cada mudança. Esse passo **ainda não rodou no GitHub Actions** e não substitui o
   ensaio com dados de produção.
+- O mesmo workflow (tarefa `Backend Go`) passou a incluir os dois ensaios do acervo, logo depois
+  daquele:
+  - `Ensaio de backup e restauração do acervo de documentos` →
+    `documents-restore-test.sh --generate 400 --add 100`;
+  - `Ensaio de backup e restauração do acervo em bucket S3` → sobe um ponto S3 local (`moto` em um
+    ambiente virtual Python criado no próprio passo), cria o bucket e roda
+    `documents-bucket-restore-test.sh --generate 120 --add 30`.
+
+  Os dois saem com código diferente de zero — e portanto **reprovam o CI** — se a restauração não
+  conferir contra o manifesto ou se uma recusa obrigatória deixar de acontecer. Também **ainda não
+  rodaram no GitHub Actions**: foram exercitados com os mesmos comandos aqui (ensaios E e G),
+  dentro de um contêiner `ubuntu:24.04` com as mesmas ferramentas GNU do runner (`mawk`, que é o
+  `awk` do Ubuntu, inclusive) e, no caso do bucket, com o mesmo ambiente virtual Python que o
+  passo do CI monta.

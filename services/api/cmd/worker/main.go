@@ -70,11 +70,27 @@ func main() {
 	}
 	defer func() { _ = cache.Close() }()
 
-	store, err := storage.New(cfg.StorageRoot, cfg.StorageMaxSize)
+	bucketConfig := storage.BucketConfig{
+		Endpoint:        cfg.BucketEndpoint,
+		Bucket:          cfg.BucketName,
+		AccessKeyID:     cfg.BucketAccessKeyID,
+		SecretAccessKey: cfg.BucketSecretAccessKey,
+		Region:          cfg.BucketRegion,
+		URLStyle:        cfg.BucketURLStyle,
+	}
+	storeChoice, err := storage.OpenBackend(storage.Target{
+		Driver: cfg.StorageDriver, Root: cfg.StorageRoot, Prefix: "operational",
+		MaxSize: cfg.StorageMaxSize, Bucket: bucketConfig,
+	})
 	if err != nil {
 		logger.Error("armazenamento de documentos indisponível", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	store := storeChoice.Backend
+	logger.Info("armazenamento operacional pronto",
+		slog.String("driver", storeChoice.Driver),
+		slog.String("raiz", store.Root()),
+		slog.String("motivo", storeChoice.Reason))
 	queue := jobs.NewQueue(database, cache.Raw(), logger)
 	settings := ops.NewSettings(database)
 
@@ -92,11 +108,18 @@ func main() {
 
 	// Raiz própria para a biblioteca de documentos: o armazenamento é endereçado por conteúdo, e o
 	// descarte de ingestão ou a expiração de relatório nunca pode alcançar o original de um documento.
-	documentStore, err := storage.New(filepath.Join(cfg.StorageRoot, "documents"), cfg.StorageMaxSize)
+	documentChoice, err := storage.OpenBackend(storage.Target{
+		Driver: cfg.StorageDriver, Root: filepath.Join(cfg.StorageRoot, "documents"), Prefix: "documents",
+		MaxSize: cfg.StorageMaxSize, Bucket: bucketConfig,
+	})
 	if err != nil {
 		logger.Error("armazenamento da biblioteca de documentos indisponível", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	documentStore := documentChoice.Backend
+	logger.Info("armazenamento da biblioteca pronto",
+		slog.String("driver", documentChoice.Driver),
+		slog.String("raiz", documentStore.Root()))
 	documentService := documents.NewService(
 		documents.NewRepository(database, documents.RetentionPolicy{
 			FiscalYears:   cfg.RetentionFiscalYears,
@@ -110,7 +133,11 @@ func main() {
 	leakageService := leakage.NewService(database, settings, queue)
 
 	// A mesma chave da API: o worker decifra as credenciais de integração para sincronizar.
-	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
+	previousKeys := map[int]string{}
+	if cfg.EncryptionKeyPrevious != "" {
+		previousKeys[cfg.EncryptionKeyVersion-1] = cfg.EncryptionKeyPrevious
+	}
+	cipher, err := crypto.NewVersionedCipher(cfg.EncryptionKey, cfg.EncryptionKeyVersion, previousKeys)
 	if err != nil {
 		logger.Error("chave de criptografia inválida", slog.String("erro", err.Error()))
 		os.Exit(1)

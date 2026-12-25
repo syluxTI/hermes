@@ -1,4 +1,4 @@
-# SECURITY.md
+﻿# SECURITY.md
 
 **Hermes · Segurança, privacidade e LGPD**
 Versão 0.2 · Fase 2 em implementação.
@@ -166,6 +166,7 @@ Acréscimo factual: o que está comprovado por teste automatizado ou por execuç
 
 - As 206 rotas de `/api/v1` foram enumeradas a partir do roteador montado como no `main.go`: 7 são públicas (login, MFA de login, refresh, logout e o webhook de integração, autenticado por assinatura) e 199 respondem 401 sem credencial válida. Das 199, 190 exigem permissão RBAC (403 para usuário sem papel) e 9 são restritas à própria conta (`/auth/me`, sessões, MFA da conta, notificações).
 - Cabeçalhos de segurança em toda resposta, inclusive de erro: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. Os dois primeiros estavam ausentes da API e foram acrescentados nesta fase.
+- **Cabeçalhos do frontend (nginx), acrescentados em 24/12/2026.** `hermes.sylux.com.br` servia só `nosniff`, `X-Frame-Options` e `Referrer-Policy`, e os perdia nos estáticos (`add_header` em `location` cancela a herança do `server`). Agora o HTML e os estáticos levam também `Strict-Transport-Security: max-age=31536000; includeSubDomains` e `Content-Security-Policy` com `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `connect-src 'self'`, fontes restritas a `fonts.gstatic.com` e `script-src 'self'` mais o hash do único script embutido (o restaurador de `media` gerado pelo beasties). `style-src` mantém `'unsafe-inline'` porque o Angular injeta estilo de componente em tempo de execução. O `/api/` não recebe esses cabeçalhos: continua repassando os da própria API. **Acoplamento a registrar:** se uma atualização do Angular mudar aquele script embutido, o hash para de bater e a folha de estilo não é aplicada — conferir o hash contra o `index.html` publicado depois de cada atualização do frontend.
 - CORS não reflete origem arbitrária, com ou sem credenciais; `HERMES_CORS_ORIGINS` com curinga passou a ser recusado na partida.
 - Rotas públicas de autenticação limitam o corpo a 16 KiB (413). O teto global de corpo para as demais rotas (`httpx.BodyLimit`) está implementado e **aguarda uma linha de ligação no `main.go`**.
 - Respostas de erro (inclusive pânico forçado) não trazem SQL, pilha, caminho de arquivo, token nem segredo.
@@ -180,4 +181,91 @@ Acréscimo factual: o que está comprovado por teste automatizado ou por execuç
 - **Varredura de vulnerabilidades em dependências Go**: `govulncheck` não está instalado na máquina de desenvolvimento e não foi executado; o CI passou a ter uma tarefa informativa. `npm audit --omit=dev`: 0 vulnerabilidades. Há módulos Go diretos com atualização disponível (gin, pgx, go-redis, golang-jwt, x/crypto) ainda não avaliados por ferramenta.
 - **Limite de tentativas de MFA (429)** e **renovação concorrente de sessão** não têm teste dedicado.
 - **Nada disto foi verificado em ambiente remoto.** Não há `staging` nem `production` com serviços; cabeçalhos, TLS, proxy e cookies precisam ser conferidos no ambiente real no primeiro deploy (`docs/runbooks/deploy.md`).
-- Metas de RPO/RTO (§9) continuam por definir; os valores medidos localmente estão no runbook de backup.
+- Metas de RPO/RTO (§9): **dispensadas por decisão de produto em 24/12/2026**, fora do passo a passo de go-live. A recomendação fundamentada segue em `docs/runbooks/rpo-rto.md`; não há backup de nenhum tipo em produção, conforme registrado em `docs/runbooks/go-live.md` (B4).
+
+---
+
+## 13. Adendo de 23/12/2026 · rotação de chave, aceite legal e cookies
+
+### 13.1 Rotação da chave de criptografia — lacuna fechada
+
+A Seção 12 registrava como bloqueio que "não existe rotação da chave de criptografia (trocar a chave
+perde segredos de MFA, credenciais de integração e números de conta cifrados)". Deixou de existir.
+
+O `crypto` passou a aceitar um **anel de chaves indexado por versão**: cifra sempre com a vigente e
+decifra tentando a vigente e depois as anteriores, ou diretamente pela versão gravada na linha
+(`OpenVersion`). `financial_accounts` ganhou a coluna de versão que faltava (migração `0032`), de modo
+que as quatro colunas cifradas do sistema passaram a declarar com qual chave foram escritas.
+
+O comando `hermesctl rotate-encryption-key` recifra em lotes transacionais e, para **cada linha**,
+confere que a chave nova reabre exatamente o conteúdo original **antes** de gravar. Ao final reconta: se
+sobrar qualquer linha na versão de origem, a rotação é marcada como falha na trilha
+`encryption_key_rotations`. O modo `-dry-run` confere que toda linha cifrada do banco pode ser aberta
+por alguma chave configurada e **para sem gravar** se alguma não puder.
+
+Três propriedades que importam para segurança:
+
+1. **Sem a chave anterior, a rotação é recusada antes de tocar no banco.** Não há caminho em que a
+   ferramenta comece a recifrar e descubra no meio que não consegue decifrar.
+2. **É reexecutável.** Interrompida, basta rodar de novo; o que já foi recifrado não é tocado. Índice
+   único no banco garante uma rotação em andamento por vez.
+3. **A conferência é por linha, não por amostra.** O custo é maior e é intencional: recifragem que
+   corrompe silenciosamente um segredo de MFA só apareceria no próximo login do usuário.
+
+Procedimento, janela de convivência das duas chaves e o ensaio executado estão em
+[`docs/runbooks/operacao.md`](docs/runbooks/operacao.md#33-chave-de-criptografia).
+
+**O que não mudou:** a chave continua sendo parte do backup. Banco restaurado sem a chave com que foi
+escrito tem esses quatro dados perdidos, e a chave daquele backup precisa entrar como
+`HERMES_ENCRYPTION_KEY_PREVIOUS` ao restaurar depois de uma rotação.
+
+### 13.2 Prova de aceite dos documentos legais
+
+O aceite guarda o **SHA-256 do texto aceito**, e não apenas o número da versão. O hash é calculado
+pelo próprio banco a partir do corpo do documento, por gatilho, e nunca é informado pela aplicação:
+não existe caminho para gravar documento cujo hash não corresponda ao texto, nem aceite que aponte
+para um texto diferente do que estava em tela. Versão publicada é imutável — alterar significa
+publicar nova versão, e o aceite anterior permanece registrado, vinculado ao texto exato de então.
+
+A tabela de aceites é append-only por gatilho **e** por privilégio: `UPDATE` e `DELETE` são revogados
+do papel da aplicação.
+
+### 13.3 Cookies e armazenamento local
+
+Não há cookie de publicidade, de rede social, de rastreamento entre sites nem de medição de audiência,
+e não há pixel nem coletor de terceiro. O catálogo tem quatro itens, três deles estritamente
+necessários, e um teste automatizado confere que o catálogo do código e a lista fechada esperada
+coincidem: **item novo obriga a atualizar a política**.
+
+A categoria necessária não é apresentada como escolha, porque não é: `CHECK (necessary)` no banco
+mantém a coluna sempre verdadeira, justamente para que ninguém possa, no futuro, fingir que ela é
+opcional. A recusa da categoria opcional tem efeito observável — o tema deixa de ser gravado e o valor
+já gravado é removido do navegador na hora.
+
+A manifestação é registrada em trilha append-only por navegador e, havendo login, por usuário. Mudar
+de ideia **não apaga** a decisão anterior: ela é aposentada e permanece como histórico, que é o que
+torna o consentimento auditável.
+
+### 13.4 Acervo de originais em bucket
+
+Quando o acervo fica no bucket nativo da Railway (`HERMES_STORAGE_DRIVER=bucket`), três propriedades
+são mantidas:
+
+- **O endereço continua sendo o conteúdo.** A chave do objeto deriva do SHA-256, e a leitura
+  **reconfere o hash** antes de devolver o arquivo: objeto trocado no bucket vira `ErrCorrupted` em vez
+  de conteúdo errado entregue ao usuário.
+- **Objeto existente nunca é reescrito.** Antes de gravar, o driver confere se já existe objeto naquele
+  endereço; se existir com tamanho divergente, recusa com `ErrCorrupted` em vez de sobrescrever.
+- **A credencial não vaza.** A assinatura vai no cabeçalho `Authorization` e o segredo nunca entra em
+  URL, log ou mensagem de erro. Há teste conferindo que uma recusa por credencial inválida não repete o
+  segredo na mensagem.
+
+O bucket é **privado**: a Railway não serve arquivo público, e o download passa sempre pela API
+autenticada, que é também onde a permissão por carteira é aplicada. Não há URL assinada entregue ao
+navegador — decisão da Fase 4, mantida.
+
+A assinatura SigV4 é implementada no próprio repositório, sem SDK: são quatro operações (PUT, GET,
+HEAD, DELETE) e o SDK da AWS traria cerca de quinze módulos para isso, logo depois de o projeto ter
+limpado as vulnerabilidades de dependência. A implementação é verificada contra um gateway S3 real que
+recusa assinatura inválida, e o cabeçalho produzido é conferido contra as credenciais de exemplo da
+documentação oficial da AWS.

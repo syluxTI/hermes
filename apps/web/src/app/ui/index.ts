@@ -12,5 +12,4 @@ export * from './navigation';
 export * from './display';
 export * from './charts';
 export * from './cursor';
-export * from './curtain';
 export * from '../core/format';

@@ -26,6 +26,7 @@ import (
 
 	"github.com/sylux/hermes/services/api/internal/identity"
 	"github.com/sylux/hermes/services/api/internal/integrations/provider"
+	"github.com/sylux/hermes/services/api/internal/integrations/provider/contracttest"
 	"github.com/sylux/hermes/services/api/internal/integrations/providers/asaas"
 	"github.com/sylux/hermes/services/api/internal/integrations/providers/asaas/asaastest"
 	"github.com/sylux/hermes/services/api/internal/integrations/providers/contaazul"
@@ -1228,4 +1229,125 @@ func TestDefaultRegistryIsHonest(t *testing.T) {
 		}
 	}
 	_ = fmt.Sprint
+}
+
+func TestTransportFailureMidPaginationResumesFromCursor(t *testing.T) {
+	e := newEnv(t)
+	id := e.connectedAsaas()
+	e.asaas.Seed(provider.ResourceCharges, 250)
+	run := e.startSync(id, SyncFull)
+
+	body := e.asaas.PageBody(provider.ResourceCharges, contracttest.PageSpec{
+		Items:     []json.RawMessage{e.asaas.Record(provider.ResourceCharges, nil)},
+		MorePages: true,
+	})
+	e.asaas.InjectAfter(1, contracttest.Fault{
+		Status: http.StatusOK, Raw: true, Cut: len(body) / 2, Body: body,
+		Header: contracttest.Header("Content-Type", "application/json", "Content-Length", strconv.Itoa(len(body))),
+	}, 20)
+	if err := e.runSync(run, 1); err == nil {
+		t.Fatal("resposta interrompida é passageira: a tarefa deveria devolver erro para ser reagendada")
+	}
+	e.asaas.ClearFaults()
+	partial := e.run(id, run.ID)
+	if partial.Status != RunPartial || partial.PagesFetched != 1 || partial.RecordsPromoted != 100 {
+		t.Fatalf("depois da queda de conexão: %+v", partial)
+	}
+	if n := e.transactions(); n != 100 {
+		t.Fatalf("a primeira página deveria estar gravada: %d transações", n)
+	}
+	if partial.ErrorMessage == nil || strings.Contains(*partial.ErrorMessage, asaastest.APIKey) {
+		t.Fatalf("mensagem da falha ausente ou com a credencial dentro: %v", partial.ErrorMessage)
+	}
+
+	if err := e.runSync(run, 2); err != nil {
+		t.Fatalf("a retomada deveria concluir: %v", err)
+	}
+	final := e.run(id, run.ID)
+	if final.Status != RunSucceeded || final.RecordsFetched != 250 || final.RecordsPromoted != 250 ||
+		final.RecordsDuplicate != 0 || final.PagesFetched != 3 {
+		t.Fatalf("execução final: %+v", final)
+	}
+	if n := e.transactions(); n != 250 {
+		t.Fatalf("esperadas 250 transações, há %d", n)
+	}
+	if n := e.count(`SELECT count(DISTINCT source_record_id) FROM transactions WHERE client_id = $1`, e.fx.ClientID); n != 250 {
+		t.Fatalf("esperadas 250 identidades distintas, há %d", n)
+	}
+}
+
+func TestUnauthorizedMidPaginationEndsRunDefinitively(t *testing.T) {
+	e := newEnv(t)
+	id := e.connectedAsaas()
+	e.asaas.Seed(provider.ResourceCharges, 250)
+	run := e.startSync(id, SyncFull)
+
+	e.asaas.InjectAfter(1, contracttest.Fault{Status: http.StatusUnauthorized, Header: contracttest.JSONHeader(),
+		Body: `{"errors":[{"code":"invalid_access_token","description":"a chave ` + asaastest.APIKey + ` foi revogada"}]}`}, 20)
+	if err := e.runSync(run, 1); err != nil {
+		t.Fatalf("401 é definitivo: a tarefa não pode pedir nova tentativa, veio %v", err)
+	}
+	e.asaas.ClearFaults()
+	failed := e.run(id, run.ID)
+	if failed.Status != RunFailed || failed.ErrorCode == nil || *failed.ErrorCode != "unauthorized" {
+		t.Fatalf("execução depois do 401: %+v", failed)
+	}
+	if failed.ErrorMessage == nil || strings.Contains(*failed.ErrorMessage, asaastest.APIKey) {
+		t.Fatalf("mensagem da falha ausente ou com a credencial dentro: %v", failed.ErrorMessage)
+	}
+	if conn := e.get(id); conn.Status != StatusAuthExpired {
+		t.Fatalf("a conexão deveria pedir nova credencial, está em %s", conn.Status)
+	}
+	if n := e.transactions(); n != 100 {
+		t.Fatalf("a página já gravada não pode se perder: %d transações", n)
+	}
+	if strings.Contains(e.logs.String(), asaastest.APIKey) {
+		t.Fatal("a credencial apareceu no log")
+	}
+}
+
+func TestUnstorableProviderRecordFailsWithReadableReason(t *testing.T) {
+	nul, err := json.Marshal("Taxa" + string(rune(0)) + "extra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]byte, 1600)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	longID, err := json.Marshal(hex.EncodeToString(raw)[:3000])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name      string
+		overrides map[string]string
+		want      string
+	}{
+		{"byte nulo no conteúdo", map[string]string{contracttest.FieldDescription: string(nul)}, "byte nulo"},
+		{"identificador longo demais", map[string]string{contracttest.FieldExternalID: string(longID)}, "identificador de 3000 bytes"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			id := e.connectedAsaas()
+			e.asaas.Seed(provider.ResourceCharges, 0)
+			body := e.asaas.PageBody(provider.ResourceCharges, contracttest.PageSpec{
+				Items: []json.RawMessage{e.asaas.Record(provider.ResourceCharges, c.overrides)},
+			})
+			run := e.startSync(id, SyncFull)
+			e.asaas.Inject(contracttest.Fault{Status: http.StatusOK, Header: contracttest.JSONHeader(), Body: body}, 20)
+			err := e.runSync(run, 1)
+			e.asaas.ClearFaults()
+			if err != nil {
+				t.Fatalf("o registro não é gravável: repetir não resolve e a tarefa não pode pedir nova tentativa, veio %v", err)
+			}
+			got := e.run(id, run.ID)
+			if got.Status != RunFailed || got.ErrorCode == nil || *got.ErrorCode != "provider_protocol" {
+				t.Fatalf("execução: %+v", got)
+			}
+			if got.ErrorMessage == nil || !strings.Contains(*got.ErrorMessage, c.want) {
+				t.Fatalf("a mensagem deveria dizer %q, veio %v", c.want, got.ErrorMessage)
+			}
+		})
+	}
 }

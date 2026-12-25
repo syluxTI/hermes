@@ -26,7 +26,7 @@ da rota que você consome.
    `fields` por campo. 403 já gera toast global; 401 irrecuperável já volta ao login. Não repita.
 7. Estilo de componente tem orçamento de 4 kB: prefira as classes globais (`.stack`, `.cluster`,
    `.form-grid`, `.field`, `.alert`, `.tag`, `.mono`, `.micro`, `.eyebrow`, `.sr-only`, `a.btn`).
-8. Movimento só por `MotionService`; a cortina de página (`hx-curtain`) e o cursor (`hx-cursor`) já são do shell.
+8. Movimento só por `MotionService`; o cursor (`hx-cursor`) já é do shell.
 
 ## Tela de lista: filtros + tabela + cursor
 
@@ -627,7 +627,6 @@ Contas, Transações, Movimentações e Extratos — a nav trata as quatro rotas
 | Copiar hash/id | `<hx-copy [value]="sha" [truncate]="17" />` |
 | Passos de um fluxo | `<hx-stepper [steps] [current]>` |
 | Cursor com rótulo | atributo `data-cursor-label="abrir"` no elemento interativo |
-| Transição de página | nada a fazer na tela: `<hx-curtain>` do shell toca a cortina de cinco faixas a cada troca de caminho |
 
 ## Referência rápida de formatação (`core/format`, reexportado por `ui`)
 

@@ -40,5 +40,6 @@ export interface ApiProblem {
   readonly fields: Readonly<Record<string, string>>;
   /** Códigos crus de `errors[]`, para decisões de fluxo (ex.: `ocr_unconfirmed`). */
   readonly codes: readonly string[];
+  readonly code?: string | null;
   readonly requestId: string | null;
 }

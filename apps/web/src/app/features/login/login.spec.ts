@@ -15,7 +15,19 @@ const ME_URL = `${API_BASE_URL}/auth/me`;
 
 const nativeGetContext = HTMLCanvasElement.prototype.getContext;
 
-describe('Login · migração para a biblioteca de componentes', () => {
+const PRINCIPAL = {
+  user_id: 'u1',
+  email: 'ana@lf.com.br',
+  full_name: 'Ana',
+  status: 'active',
+  mfa_enabled: true,
+  roles: [],
+  permissions: [],
+  client_ids: [],
+  unrestricted_scope: true,
+};
+
+describe('Login · matrícula do autenticador em passos separados', () => {
   let fixture: ComponentFixture<Login>;
   let http: HttpTestingController;
 
@@ -42,9 +54,27 @@ describe('Login · migração para a biblioteca de componentes', () => {
     host().querySelector('form')!.dispatchEvent(new Event('submit'));
   }
 
+  function button(text: string): HTMLButtonElement {
+    const all = Array.from(host().querySelectorAll('button'));
+    const found = all.find((el) => el.textContent?.includes(text));
+    if (!found) {
+      throw new Error(`botão não encontrado: ${text}`);
+    }
+    return found;
+  }
+
   async function settle(): Promise<void> {
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+
+  async function reachInstall(): Promise<void> {
+    type('E-mail corporativo', 'ana@lf.com.br');
+    type('Senha', 'segredo');
+    await settle();
+    submit();
+    http.expectOne(LOGIN_URL).flush({ mfa_setup_required: true, setup_token: 'st-1' });
+    await settle();
   }
 
   beforeEach(async () => {
@@ -68,22 +98,13 @@ describe('Login · migração para a biblioteca de componentes', () => {
 
   it('monta o painel com o cartão, o passo a passo e os campos da biblioteca', () => {
     expect(host().querySelector('hx-card.panel')).not.toBeNull();
-    expect(host().querySelector('section.surface')).toBeNull();
     expect(host().querySelector('hx-stepper')).not.toBeNull();
     expect(host().querySelectorAll('label.field').length).toBe(2);
     expect(fixture.componentInstance.steps()).toEqual(['Credenciais', 'Segundo fator']);
     expect(fixture.componentInstance.stepIndex()).toBe(0);
   });
 
-  it('mantém o campo nativo dentro do rótulo flutuante, de onde vem o tratamento de :-webkit-autofill', () => {
-    const email = fieldInput('E-mail corporativo');
-    expect(email.closest('label.field')).not.toBeNull();
-    expect(email.getAttribute('autocomplete')).toBe('username');
-    expect(email.getAttribute('placeholder')).toBe(' ');
-    expect(fieldInput('Senha').type).toBe('password');
-  });
-
-  it('falha de credencial aparece no estado de erro da biblioteca, não em classe global', async () => {
+  it('falha de credencial aparece no estado de erro da biblioteca', async () => {
     type('E-mail corporativo', 'ana@lf.com.br');
     type('Senha', 'segredo');
     await settle();
@@ -95,27 +116,12 @@ describe('Login · migração para a biblioteca de componentes', () => {
     await settle();
 
     const error = host().querySelector('hx-error');
-    expect(error).not.toBeNull();
     expect(error!.getAttribute('role')).toBe('alert');
-    expect(error!.textContent).toContain('Não foi possível entrar');
     expect(error!.textContent).toContain('E-mail ou senha incorretos.');
-    expect(host().querySelector('p.alert')).toBeNull();
   });
 
-  it('matrícula de MFA: esqueleto enquanto o segredo não chega, depois cópia do segredo e ativação', async () => {
-    type('E-mail corporativo', 'ana@lf.com.br');
-    type('Senha', 'segredo');
-    await settle();
-    submit();
-    http.expectOne(LOGIN_URL).flush({ mfa_setup_required: true, setup_token: 'st-1' });
-    await settle();
-
-    expect(fixture.componentInstance.step()).toBe('setup');
-    expect(fixture.componentInstance.steps()).toEqual(['Credenciais', 'Matrícula do MFA']);
-    expect(fixture.componentInstance.stepIndex()).toBe(1);
-    expect(host().querySelector('hx-skeleton')).not.toBeNull();
-    expect(host().querySelector('hx-copy')).toBeNull();
-
+  it('primeiro passo é instalar o autenticador, dito como obrigatório e com loja para os dois sistemas', async () => {
+    await reachInstall();
     http.expectOne(ENROLL_URL).flush({
       secret: 'JBSWY3DPEHPK3PXP',
       otpauth_url: 'otpauth://totp/Hermes',
@@ -123,38 +129,93 @@ describe('Login · migração para a biblioteca de componentes', () => {
     });
     await settle();
 
-    expect(host().querySelector('hx-skeleton')).toBeNull();
-    expect(host().querySelector('hx-copy')?.textContent).toContain('JBSWY3DPEHPK3PXP');
-    expect(host().querySelectorAll('ul.codes li').length).toBe(2);
+    expect(fixture.componentInstance.step()).toBe('install');
+    expect(fixture.componentInstance.steps()).toEqual([
+      'Credenciais',
+      'Autenticador',
+      'Códigos de recuperação',
+    ]);
+    expect(fixture.componentInstance.stepIndex()).toBe(1);
 
-    type('Código de 6 dígitos', '123456');
+    expect(host().querySelector('.required')?.textContent).toContain('obrigatório');
+    expect(host().querySelectorAll('.apps li').length).toBe(2);
+
+    const lojas = Array.from(host().querySelectorAll<HTMLAnchorElement>('a.store'));
+    expect(lojas.length).toBe(4);
+    expect(lojas.filter((a) => a.href.includes('apps.apple.com')).length).toBe(2);
+    expect(lojas.filter((a) => a.href.includes('play.google.com')).length).toBe(2);
+    expect(lojas.every((a) => a.rel.includes('noopener'))).toBe(true);
+
+    expect(host().querySelector('hx-copy')).toBeNull();
+    expect(host().querySelectorAll('ul.codes li').length).toBe(0);
+  });
+
+  it('a chave só aparece no segundo passo, e ativar leva ao check e depois aos códigos', async () => {
+    await reachInstall();
+    http.expectOne(ENROLL_URL).flush({
+      secret: 'JBSWY3DPEHPK3PXP',
+      otpauth_url: 'otpauth://totp/Hermes',
+      recovery_codes: ['aaa-111', 'bbb-222'],
+    });
+    await settle();
+
+    button('Já instalei, continuar').click();
+    await settle();
+
+    expect(fixture.componentInstance.step()).toBe('activate');
+    expect(host().querySelector('hx-copy')?.textContent).toContain('JBSWY3DPEHPK3PXP');
+
+    const qr = host().querySelector('app-qr-code svg');
+    expect(qr).not.toBeNull();
+    expect(qr!.querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(200);
+    const mark = qr!.querySelector('g')!;
+    expect(mark.getAttribute('transform')).toMatch(/^translate\(/);
+    expect(mark.querySelector('path')!.getAttribute('fill')).toBe('#f0eee6');
+    expect(host().querySelector('.kind')?.textContent).toContain('TOTP');
+    expect(host().querySelector('.kind')?.textContent).toContain('30');
+
+    type('Os 6 dígitos que o aplicativo mostra agora', '123456');
     await settle();
     submit();
     const activate = http.expectOne(ACTIVATE_URL);
     expect(activate.request.body).toEqual({ setup_token: 'st-1', code: '123456' });
     activate.flush({ access_token: 'tok', token_type: 'Bearer', expires_in: 900 });
     await settle();
-    http.expectOne(ME_URL).flush({
-      user_id: 'u1',
-      email: 'ana@lf.com.br',
-      full_name: 'Ana',
-      status: 'active',
-      mfa_enabled: true,
-      roles: [],
-      permissions: [],
-      client_ids: [],
-      unrestricted_scope: true,
-    });
+
+    expect(fixture.componentInstance.celebrating()).toBe(true);
+    expect(host().querySelector('.celebrate')).not.toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 1400));
     await settle();
+
+    expect(fixture.componentInstance.celebrating()).toBe(false);
+    expect(fixture.componentInstance.step()).toBe('codes');
+    expect(fixture.componentInstance.stepIndex()).toBe(2);
+    expect(host().querySelectorAll('ul.codes li').length).toBe(2);
   });
 
-  it('matrícula que falha devolve a pessoa às credenciais com o erro explicado', async () => {
+  it('a tela de códigos avisa que aparece uma única vez e oferece os dois formatos', async () => {
     type('E-mail corporativo', 'ana@lf.com.br');
     type('Senha', 'segredo');
     await settle();
     submit();
-    http.expectOne(LOGIN_URL).flush({ mfa_setup_required: true, setup_token: 'st-1' });
+    http
+      .expectOne(LOGIN_URL)
+      .flush({ access_token: 'tok', token_type: 'Bearer', expires_in: 900, recovery_codes: ['ccc-333'] });
     await settle();
+
+    expect(fixture.componentInstance.step()).toBe('codes');
+    expect(host().querySelector('.once')?.textContent).toContain('uma única vez');
+    expect(host().querySelectorAll('ul.codes li').length).toBe(1);
+
+    const baixar = Array.from(host().querySelectorAll('.downloads button'));
+    expect(baixar.length).toBe(2);
+    expect(baixar.map((b) => b.textContent?.trim())).toEqual(['PDF', 'Excel']);
+    expect(host().querySelector('form')).toBeNull();
+  });
+
+  it('matrícula que falha devolve a pessoa às credenciais com o erro explicado', async () => {
+    await reachInstall();
     http.expectOne(ENROLL_URL).flush(
       { type: 'about:blank', title: 'Token expirado', status: 401, detail: 'A matrícula expirou.' },
       { status: 401, statusText: 'Unauthorized' },
@@ -165,7 +226,7 @@ describe('Login · migração para a biblioteca de componentes', () => {
     expect(host().querySelector('hx-error')?.textContent).toContain('A matrícula expirou.');
   });
 
-  it('segundo fator: código inválido usa o título do passo e o reenvio funciona', async () => {
+  it('segundo fator de quem já tem autenticador segue em uma tela só', async () => {
     type('E-mail corporativo', 'ana@lf.com.br');
     type('Senha', 'segredo');
     await settle();
@@ -191,33 +252,7 @@ describe('Login · migração para a biblioteca de componentes', () => {
     expect(retry.request.body).toEqual({ mfa_token: 'mt-1', code: '000000' });
     retry.flush({ access_token: 'tok', token_type: 'Bearer', expires_in: 900 });
     await settle();
-    http.expectOne(ME_URL).flush({
-      user_id: 'u1',
-      email: 'ana@lf.com.br',
-      full_name: 'Ana',
-      status: 'active',
-      mfa_enabled: true,
-      roles: [],
-      permissions: [],
-      client_ids: [],
-      unrestricted_scope: true,
-    });
+    http.expectOne(ME_URL).flush(PRINCIPAL);
     await settle();
-  });
-
-  it('códigos de recuperação viram um passo próprio no passo a passo', async () => {
-    type('E-mail corporativo', 'ana@lf.com.br');
-    type('Senha', 'segredo');
-    await settle();
-    submit();
-    http
-      .expectOne(LOGIN_URL)
-      .flush({ access_token: 'tok', token_type: 'Bearer', expires_in: 900, recovery_codes: ['ccc-333'] });
-    await settle();
-
-    expect(fixture.componentInstance.step()).toBe('codes');
-    expect(fixture.componentInstance.steps()).toEqual(['Credenciais', 'Códigos de recuperação']);
-    expect(host().querySelectorAll('ul.codes li').length).toBe(1);
-    expect(host().querySelector('form')).toBeNull();
   });
 });

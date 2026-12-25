@@ -632,9 +632,8 @@ func (s *Service) completeRun(ctx context.Context, scope db.Scope, conn *Connect
 func (s *Service) failRun(ctx context.Context, scope db.Scope, conn *Connection, run *SyncRun, job jobs.Job, syncErr error,
 	secrets []string) error {
 	status, code, message := readable(syncErr, secrets)
-	var protocol *provider.ProtocolError
 	interrupted := errors.Is(syncErr, context.Canceled) || errors.Is(syncErr, context.DeadlineExceeded)
-	definitive := status == StatusAuthExpired || status == StatusAwaitingAuth || errors.As(syncErr, &protocol)
+	definitive := !provider.Retryable(syncErr)
 	// Erro interno (banco, por exemplo) também é tentado de novo: a página não foi gravada e o cursor não andou.
 	retry := !definitive && (interrupted || job.Attempt < job.MaxAttempts)
 	// O erro original só vai para o log depois de passar pelo redator: a mensagem legível já é segura.

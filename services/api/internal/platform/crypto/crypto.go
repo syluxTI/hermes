@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -65,11 +66,19 @@ func VerifyPassword(password, encoded string) (bool, error) {
 	return subtle.ConstantTimeCompare(computed, expected) == 1, nil
 }
 
-type Cipher struct {
-	aead cipher.AEAD
+var ErrNoKeyForVersion = errors.New("nenhuma chave configurada para a versão do registro")
+
+type keyedAEAD struct {
+	version int
+	aead    cipher.AEAD
 }
 
-func NewCipher(base64Key string) (*Cipher, error) {
+type Cipher struct {
+	current  keyedAEAD
+	previous []keyedAEAD
+}
+
+func newAEAD(base64Key string) (cipher.AEAD, error) {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(base64Key))
 	if err != nil {
 		return nil, fmt.Errorf("chave de criptografia inválida: %w", err)
@@ -81,27 +90,93 @@ func NewCipher(base64Key string) (*Cipher, error) {
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
+	return cipher.NewGCM(block)
+}
+
+func NewCipher(base64Key string) (*Cipher, error) {
+	return NewVersionedCipher(base64Key, KeyVersion, nil)
+}
+
+func NewVersionedCipher(base64Key string, version int, previous map[int]string) (*Cipher, error) {
+	if version < 1 {
+		return nil, errors.New("versão da chave de criptografia deve ser 1 ou maior")
+	}
+	aead, err := newAEAD(base64Key)
 	if err != nil {
 		return nil, err
 	}
-	return &Cipher{aead: aead}, nil
+	c := &Cipher{current: keyedAEAD{version: version, aead: aead}}
+	for previousVersion, previousKey := range previous {
+		if previousVersion < 1 {
+			return nil, errors.New("versão de chave anterior deve ser 1 ou maior")
+		}
+		if previousVersion >= version {
+			return nil, fmt.Errorf("chave anterior de versão %d não pode ser igual ou maior que a vigente %d",
+				previousVersion, version)
+		}
+		previousAEAD, err := newAEAD(previousKey)
+		if err != nil {
+			return nil, fmt.Errorf("chave anterior de versão %d: %w", previousVersion, err)
+		}
+		c.previous = append(c.previous, keyedAEAD{version: previousVersion, aead: previousAEAD})
+	}
+	sort.Slice(c.previous, func(i, j int) bool { return c.previous[i].version > c.previous[j].version })
+	return c, nil
+}
+
+func (c *Cipher) Version() int { return c.current.version }
+
+func (c *Cipher) KnownVersions() []int {
+	versions := []int{c.current.version}
+	for _, key := range c.previous {
+		versions = append(versions, key.version)
+	}
+	return versions
 }
 
 func (c *Cipher) Seal(plaintext []byte) ([]byte, error) {
-	nonce := make([]byte, c.aead.NonceSize())
+	return seal(c.current.aead, plaintext)
+}
+
+func seal(aead cipher.AEAD, plaintext []byte) ([]byte, error) {
+	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return c.aead.Seal(nonce, nonce, plaintext, nil), nil
+	return aead.Seal(nonce, nonce, plaintext, nil), nil
 }
 
-func (c *Cipher) Open(payload []byte) ([]byte, error) {
-	size := c.aead.NonceSize()
+func open(aead cipher.AEAD, payload []byte) ([]byte, error) {
+	size := aead.NonceSize()
 	if len(payload) < size {
 		return nil, errors.New("payload cifrado inválido")
 	}
-	return c.aead.Open(nil, payload[:size], payload[size:], nil)
+	return aead.Open(nil, payload[:size], payload[size:], nil)
+}
+
+func (c *Cipher) Open(payload []byte) ([]byte, error) {
+	plaintext, err := open(c.current.aead, payload)
+	if err == nil {
+		return plaintext, nil
+	}
+	for _, key := range c.previous {
+		if plaintext, previousErr := open(key.aead, payload); previousErr == nil {
+			return plaintext, nil
+		}
+	}
+	return nil, err
+}
+
+func (c *Cipher) OpenVersion(payload []byte, version int) ([]byte, error) {
+	if version == c.current.version {
+		return open(c.current.aead, payload)
+	}
+	for _, key := range c.previous {
+		if key.version == version {
+			return open(key.aead, payload)
+		}
+	}
+	return nil, fmt.Errorf("%w: versão %d", ErrNoKeyForVersion, version)
 }
 
 func RandomToken(byteLen int) (string, error) {

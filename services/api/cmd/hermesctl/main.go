@@ -21,7 +21,7 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), rotationAwareTimeout())
 	defer cancel()
 
 	var err error
@@ -38,6 +38,10 @@ func main() {
 		err = runDisableMFA(ctx, os.Args[2:])
 	case "set-app-password":
 		err = runSetAppPassword(ctx, os.Args[2:])
+	case "rotate-encryption-key":
+		err = runRotateKey(ctx, os.Args[2:])
+	case "copy-storage":
+		err = runCopyStorage(ctx, os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -46,6 +50,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "erro:", err)
 		os.Exit(1)
 	}
+}
+
+func rotationAwareTimeout() time.Duration {
+	if len(os.Args) > 1 && (os.Args[1] == "rotate-encryption-key" || os.Args[1] == "copy-storage") {
+		return 2 * time.Hour
+	}
+	return 2 * time.Minute
 }
 
 func usage() {
@@ -58,7 +69,14 @@ func usage() {
   reset-password -email x@y.z -password "..." [-url ...]
   unlock-user -email x@y.z [-url ...]
   disable-mfa -email x@y.z [-url ...]
-  set-app-password -password "..." [-role hermes_app] [-url ...]`)
+  set-app-password -password "..." [-role hermes_app] [-url ...]
+  rotate-encryption-key [-from N] [-to N] [-batch 200] [-actor "nome"] [-dry-run] [-url ...]
+      Recifra todo segredo guardado com a chave anterior para a chave vigente.
+      Exige HERMES_ENCRYPTION_KEY (nova) e HERMES_ENCRYPTION_KEY_PREVIOUS (antiga).
+  copy-storage [-from volume] [-to bucket] [-realm all] [-root ...] [-workers 4]
+               [-dry-run] [-verify] [-compare] [-limit N] [-max-mb N]
+      Copia o acervo de originais entre o volume e o bucket, endereco por endereco,
+      conferindo cada objeto antes e depois. Nunca remove nada da origem.`)
 }
 
 func adminURL(flagValue string) (string, error) {

@@ -200,6 +200,53 @@ func (e *Emulator) Seed(resource provider.Resource, n int) {
 	e.mu.Unlock()
 }
 
+var fieldNames = map[string][]string{
+	contracttest.FieldAmount:      {"total"},
+	contracttest.FieldDate:        {"data_competencia", "data_vencimento"},
+	contracttest.FieldExternalID:  {"id"},
+	contracttest.FieldStatus:      {"status_traduzido"},
+	contracttest.FieldDescription: {"descricao"},
+}
+
+var recordOrder = []string{"id", "descricao", "data_vencimento", "status", "status_traduzido", "total", "nao_pago",
+	"pago", "data_criacao", "data_alteracao", "data_competencia", "categorias", "centros_custo", "cliente", "fornecedor"}
+
+func (e *Emulator) Record(resource provider.Resource, overrides map[string]string) json.RawMessage {
+	fields := map[string]string{
+		"id": `"r6a28b6e-efe4-11ee-8ef8-000000000001"`, "descricao": `"Parcela emulada"`,
+		"data_vencimento": `"2026-02-03"`, "status": `"PENDING"`, "status_traduzido": `"EM_ABERTO"`,
+		"total": `19.99`, "nao_pago": `19.99`, "pago": `0`, "data_criacao": `"2026-01-01T09:00:00"`,
+		"data_alteracao": `"2026-02-03T10:00:00"`, "data_competencia": `"2026-02-03"`,
+		"categorias": `[]`, "centros_custo": `[]`,
+		"cliente": `{"id":"35473eec-4e74-11ee-b500-9f61de8a8b8b","nome":"Cliente Emulado"}`,
+	}
+	if resource == provider.ResourcePayables {
+		fields["id"] = `"p6a28b6e-efe4-11ee-8ef8-000000000001"`
+		delete(fields, "cliente")
+		fields["fornecedor"] = `{"id":"45473eec-4e74-11ee-b500-9f61de8a8b8b","nome":"Fornecedor Emulado"}`
+	}
+	return contracttest.Assemble(recordOrder, fields, fieldNames, overrides)
+}
+
+func (e *Emulator) HasField(_ provider.Resource, field string) bool {
+	_, ok := fieldNames[field]
+	return ok
+}
+
+const declaredMore = 1_000_000
+
+func (e *Emulator) PageBody(_ provider.Resource, spec contracttest.PageSpec) string {
+	total := len(spec.Items)
+	switch {
+	case spec.Total != nil:
+		total = *spec.Total
+	case spec.MorePages:
+		total = declaredMore
+	}
+	return fmt.Sprintf(`{"itens_totais":%d,"itens":[%s],"totais":{"ativo":%d,"inativo":0,"todos":%d}}`,
+		total, contracttest.JoinRecords(spec.Items), total, total)
+}
+
 func (e *Emulator) Expected(resource provider.Resource, externalID string) (string, string, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

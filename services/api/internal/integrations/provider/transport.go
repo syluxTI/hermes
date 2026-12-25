@@ -233,10 +233,15 @@ func Wait(ctx context.Context, d time.Duration) error {
 // O provedor que só informa a data não informa a hora: o início do dia é a convenção do núcleo para data sem hora.
 func CivilDate(text string, loc *time.Location) (time.Time, error) {
 	text = strings.TrimSpace(text)
-	if len(text) > 10 {
-		text = text[:10]
+	if at, err := time.Parse(time.RFC3339, text); err == nil {
+		local := at.In(loc)
+		return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc), nil
 	}
-	at, err := time.ParseInLocation(time.DateOnly, text, loc)
+	civil := text
+	if len(civil) > 10 {
+		civil = civil[:10]
+	}
+	at, err := time.ParseInLocation(time.DateOnly, civil, loc)
 	if err != nil {
 		return time.Time{}, Reject("data ilegível: %q", text)
 	}

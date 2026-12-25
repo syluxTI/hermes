@@ -11,23 +11,25 @@ import (
 )
 
 type Config struct {
-	Env             string
-	HTTPPort        string
-	DatabaseURL     string
-	RedisURL        string
-	MigrationsDir   string
-	JWTSeed         string
-	EncryptionKey   string
-	AccessTokenTTL  time.Duration
-	RefreshTokenTTL time.Duration
-	MFATokenTTL     time.Duration
-	CORSOrigins     []string
-	LoginRateLimit  int
-	LoginRateWindow time.Duration
-	MFAEnforced     bool
-	TrustedProxies  []string
-	CookieDomain    string
-	CookieSecure    bool
+	Env                   string
+	HTTPPort              string
+	DatabaseURL           string
+	RedisURL              string
+	MigrationsDir         string
+	JWTSeed               string
+	EncryptionKey         string
+	EncryptionKeyVersion  int
+	EncryptionKeyPrevious string
+	AccessTokenTTL        time.Duration
+	RefreshTokenTTL       time.Duration
+	MFATokenTTL           time.Duration
+	CORSOrigins           []string
+	LoginRateLimit        int
+	LoginRateWindow       time.Duration
+	MFAEnforced           bool
+	TrustedProxies        []string
+	CookieDomain          string
+	CookieSecure          bool
 
 	MailProvider string
 	MailAPIKey   string
@@ -39,7 +41,15 @@ type Config struct {
 	AIModel    string
 
 	StorageRoot    string
+	StorageDriver  string
 	StorageMaxSize int64
+
+	BucketEndpoint        string
+	BucketName            string
+	BucketAccessKeyID     string
+	BucketSecretAccessKey string
+	BucketRegion          string
+	BucketURLStyle        string
 
 	RetentionFiscalYears   int
 	RetentionContractYears int
@@ -56,23 +66,25 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
-		Env:             envOr("HERMES_ENV", "development"),
-		HTTPPort:        envOr("PORT", "8080"),
-		DatabaseURL:     os.Getenv("HERMES_DATABASE_URL"),
-		RedisURL:        os.Getenv("HERMES_REDIS_URL"),
-		MigrationsDir:   envOr("HERMES_MIGRATIONS_DIR", "db/migrations"),
-		JWTSeed:         os.Getenv("HERMES_JWT_SEED"),
-		EncryptionKey:   os.Getenv("HERMES_ENCRYPTION_KEY"),
-		AccessTokenTTL:  durationOr("HERMES_ACCESS_TOKEN_TTL", 15*time.Minute),
-		RefreshTokenTTL: durationOr("HERMES_REFRESH_TOKEN_TTL", 720*time.Hour),
-		MFATokenTTL:     durationOr("HERMES_MFA_TOKEN_TTL", 5*time.Minute),
-		CORSOrigins:     listOr("HERMES_CORS_ORIGINS", []string{"http://localhost:4200"}),
-		LoginRateLimit:  intOr("HERMES_LOGIN_RATE_LIMIT", 10),
-		LoginRateWindow: durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
-		MFAEnforced:     boolOr("HERMES_MFA_ENFORCED", true),
-		TrustedProxies:  listOr("HERMES_TRUSTED_PROXIES", nil),
-		CookieDomain:    os.Getenv("HERMES_COOKIE_DOMAIN"),
-		CookieSecure:    boolOr("HERMES_COOKIE_SECURE", true),
+		Env:                   envOr("HERMES_ENV", "development"),
+		HTTPPort:              envOr("PORT", "8080"),
+		DatabaseURL:           os.Getenv("HERMES_DATABASE_URL"),
+		RedisURL:              os.Getenv("HERMES_REDIS_URL"),
+		MigrationsDir:         envOr("HERMES_MIGRATIONS_DIR", "db/migrations"),
+		JWTSeed:               os.Getenv("HERMES_JWT_SEED"),
+		EncryptionKey:         os.Getenv("HERMES_ENCRYPTION_KEY"),
+		EncryptionKeyVersion:  intOr("HERMES_ENCRYPTION_KEY_VERSION", 1),
+		EncryptionKeyPrevious: os.Getenv("HERMES_ENCRYPTION_KEY_PREVIOUS"),
+		AccessTokenTTL:        durationOr("HERMES_ACCESS_TOKEN_TTL", 15*time.Minute),
+		RefreshTokenTTL:       durationOr("HERMES_REFRESH_TOKEN_TTL", 720*time.Hour),
+		MFATokenTTL:           durationOr("HERMES_MFA_TOKEN_TTL", 5*time.Minute),
+		CORSOrigins:           listOr("HERMES_CORS_ORIGINS", []string{"http://localhost:4200"}),
+		LoginRateLimit:        intOr("HERMES_LOGIN_RATE_LIMIT", 10),
+		LoginRateWindow:       durationOr("HERMES_LOGIN_RATE_WINDOW", 15*time.Minute),
+		MFAEnforced:           boolOr("HERMES_MFA_ENFORCED", true),
+		TrustedProxies:        listOr("HERMES_TRUSTED_PROXIES", nil),
+		CookieDomain:          os.Getenv("HERMES_COOKIE_DOMAIN"),
+		CookieSecure:          boolOr("HERMES_COOKIE_SECURE", true),
 
 		MailProvider: envOr("HERMES_MAIL_PROVIDER", "resend"),
 		MailAPIKey:   os.Getenv("HERMES_RESEND_API_KEY"),
@@ -83,8 +95,16 @@ func Load() (Config, error) {
 		AIAPIKey:   os.Getenv("HERMES_ANTHROPIC_API_KEY"),
 		AIModel:    envOr("HERMES_AI_MODEL", "claude-sonnet-5-5"),
 
-		StorageRoot:    envOr("HERMES_STORAGE_ROOT", "infra/docker/data/documents"),
-		StorageMaxSize: int64(intOr("HERMES_STORAGE_MAX_UPLOAD_MB", 64)) << 20,
+		StorageRoot:   envOr("HERMES_STORAGE_ROOT", "infra/docker/data/documents"),
+		StorageDriver: envOr("HERMES_STORAGE_DRIVER", "volume"),
+
+		BucketEndpoint:        strings.TrimSpace(os.Getenv("BUCKET_ENDPOINT")),
+		BucketName:            strings.TrimSpace(os.Getenv("BUCKET_NAME")),
+		BucketAccessKeyID:     strings.TrimSpace(os.Getenv("BUCKET_ACCESS_KEY_ID")),
+		BucketSecretAccessKey: strings.TrimSpace(os.Getenv("BUCKET_SECRET_ACCESS_KEY")),
+		BucketRegion:          envOr("BUCKET_REGION", "auto"),
+		BucketURLStyle:        envOr("BUCKET_URL_STYLE", "virtual-host"),
+		StorageMaxSize:        int64(intOr("HERMES_STORAGE_MAX_UPLOAD_MB", 64)) << 20,
 
 		RetentionFiscalYears:   intOr("HERMES_RETENTION_FISCAL_YEARS", 5),
 		RetentionContractYears: intOr("HERMES_RETENTION_CONTRACT_YEARS", 10),
@@ -107,6 +127,15 @@ func Load() (Config, error) {
 	if cfg.JWTSeed == "" {
 		missing = append(missing, "HERMES_JWT_SEED")
 	}
+	if cfg.EncryptionKeyVersion < 1 {
+		return cfg, errors.New("HERMES_ENCRYPTION_KEY_VERSION deve ser 1 ou maior")
+	}
+	if cfg.EncryptionKeyPrevious != "" && cfg.EncryptionKeyVersion < 2 {
+		return cfg, errors.New("HERMES_ENCRYPTION_KEY_PREVIOUS exige HERMES_ENCRYPTION_KEY_VERSION 2 ou maior")
+	}
+	if cfg.EncryptionKeyPrevious != "" && cfg.EncryptionKeyPrevious == cfg.EncryptionKey {
+		return cfg, errors.New("HERMES_ENCRYPTION_KEY_PREVIOUS não pode ser igual a HERMES_ENCRYPTION_KEY")
+	}
 	if cfg.EncryptionKey == "" {
 		missing = append(missing, "HERMES_ENCRYPTION_KEY")
 	}
@@ -122,11 +151,36 @@ func Load() (Config, error) {
 			return cfg, errors.New("HERMES_CORS_ORIGINS não aceita curinga: liste as origens exatas")
 		}
 	}
-	if cfg.StorageRoot == "" {
-		return cfg, errors.New("HERMES_STORAGE_ROOT não pode ser vazio")
+	switch cfg.StorageDriver {
+	case "volume", "bucket", "auto":
+	default:
+		return cfg, errors.New("HERMES_STORAGE_DRIVER deve ser volume, bucket ou auto")
 	}
-	if !cfg.IsDevelopment() && !filepath.IsAbs(cfg.StorageRoot) {
-		return cfg, errors.New("HERMES_STORAGE_ROOT deve ser caminho absoluto do volume fora de development")
+	if cfg.StorageDriver == "bucket" {
+		var ausentes []string
+		if cfg.BucketEndpoint == "" {
+			ausentes = append(ausentes, "BUCKET_ENDPOINT")
+		}
+		if cfg.BucketName == "" {
+			ausentes = append(ausentes, "BUCKET_NAME")
+		}
+		if cfg.BucketAccessKeyID == "" {
+			ausentes = append(ausentes, "BUCKET_ACCESS_KEY_ID")
+		}
+		if cfg.BucketSecretAccessKey == "" {
+			ausentes = append(ausentes, "BUCKET_SECRET_ACCESS_KEY")
+		}
+		if len(ausentes) > 0 {
+			return cfg, fmt.Errorf("HERMES_STORAGE_DRIVER=bucket exige: %s", strings.Join(ausentes, ", "))
+		}
+	}
+	if cfg.StorageDriver != "bucket" {
+		if cfg.StorageRoot == "" {
+			return cfg, errors.New("HERMES_STORAGE_ROOT não pode ser vazio")
+		}
+		if !cfg.IsDevelopment() && !filepath.IsAbs(cfg.StorageRoot) {
+			return cfg, errors.New("HERMES_STORAGE_ROOT deve ser caminho absoluto do volume fora de development")
+		}
 	}
 	if cfg.MetricsToken != "" && len(cfg.MetricsToken) < 32 {
 		return cfg, errors.New("HERMES_METRICS_TOKEN deve ter pelo menos 32 caracteres (ou ficar vazio para desligar /metrics)")

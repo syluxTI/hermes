@@ -29,6 +29,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/integrations"
 	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ledger"
+	"github.com/sylux/hermes/services/api/internal/legal"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
@@ -74,7 +75,11 @@ func main() {
 	}
 	defer func() { _ = cache.Close() }()
 
-	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
+	previousKeys := map[int]string{}
+	if cfg.EncryptionKeyPrevious != "" {
+		previousKeys[cfg.EncryptionKeyVersion-1] = cfg.EncryptionKeyPrevious
+	}
+	cipher, err := crypto.NewVersionedCipher(cfg.EncryptionKey, cfg.EncryptionKeyVersion, previousKeys)
 	if err != nil {
 		logger.Error("chave de criptografia inválida", slog.String("erro", err.Error()))
 		os.Exit(1)
@@ -104,11 +109,37 @@ func main() {
 	})
 	clientHandler := tenancy.NewHandler(tenancy.NewRepository(database))
 
-	store, err := storage.New(cfg.StorageRoot, cfg.StorageMaxSize)
+	legalService := legal.NewService(database, cfg.RefreshTokenTTL, logger)
+	if err := legalService.EnsureSeeded(ctx); err != nil {
+		logger.Error("publicação inicial dos documentos legais falhou", slog.String("erro", err.Error()))
+		os.Exit(1)
+	}
+	legalHandler := legal.NewHandler(legalService, legal.Options{
+		CookieDomain: cfg.CookieDomain,
+		CookieSecure: cfg.CookieSecure,
+	})
+
+	bucketConfig := storage.BucketConfig{
+		Endpoint:        cfg.BucketEndpoint,
+		Bucket:          cfg.BucketName,
+		AccessKeyID:     cfg.BucketAccessKeyID,
+		SecretAccessKey: cfg.BucketSecretAccessKey,
+		Region:          cfg.BucketRegion,
+		URLStyle:        cfg.BucketURLStyle,
+	}
+	storeChoice, err := storage.OpenBackend(storage.Target{
+		Driver: cfg.StorageDriver, Root: cfg.StorageRoot, Prefix: "operational",
+		MaxSize: cfg.StorageMaxSize, Bucket: bucketConfig,
+	})
 	if err != nil {
 		logger.Error("armazenamento de documentos indisponível", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	store := storeChoice.Backend
+	logger.Info("armazenamento operacional pronto",
+		slog.String("driver", storeChoice.Driver),
+		slog.String("raiz", store.Root()),
+		slog.String("motivo", storeChoice.Reason))
 	queue := jobs.NewQueue(database, cache.Raw(), logger)
 
 	settings := ops.NewSettings(database)
@@ -130,11 +161,18 @@ func main() {
 
 	// Raiz própria para a biblioteca de documentos: o armazenamento é endereçado por conteúdo, e o
 	// descarte de ingestão ou a expiração de relatório nunca pode alcançar o original de um documento.
-	documentStore, err := storage.New(filepath.Join(cfg.StorageRoot, "documents"), cfg.StorageMaxSize)
+	documentChoice, err := storage.OpenBackend(storage.Target{
+		Driver: cfg.StorageDriver, Root: filepath.Join(cfg.StorageRoot, "documents"), Prefix: "documents",
+		MaxSize: cfg.StorageMaxSize, Bucket: bucketConfig,
+	})
 	if err != nil {
 		logger.Error("armazenamento da biblioteca de documentos indisponível", slog.String("erro", err.Error()))
 		os.Exit(1)
 	}
+	documentStore := documentChoice.Backend
+	logger.Info("armazenamento da biblioteca pronto",
+		slog.String("driver", documentChoice.Driver),
+		slog.String("raiz", documentStore.Root()))
 	documentService := documents.NewService(
 		documents.NewRepository(database, documents.RetentionPolicy{
 			FiscalYears:   cfg.RetentionFiscalYears,
@@ -295,9 +333,12 @@ func main() {
 	v1 := router.Group("/api/v1")
 	identityHandler.RegisterPublic(v1)
 	integrationsHandler.RegisterPublic(v1)
+	legalHandler.RegisterPublic(v1)
 
 	private := v1.Group("")
 	private.Use(identity.Authenticate(identityService))
+	private.Use(legal.RequireAcceptance(legalService))
+	legalHandler.RegisterPrivate(private)
 	identityHandler.RegisterPrivate(private)
 	clientHandler.Register(private)
 	accountHandler.Register(private)

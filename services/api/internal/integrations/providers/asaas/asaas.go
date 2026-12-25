@@ -223,15 +223,22 @@ func (a *Adapter) Fetch(ctx context.Context, s provider.Session, resource provid
 	if err := a.get(ctx, s, path, query, &list); err != nil {
 		return provider.Page{}, err
 	}
+	if _, err := strconv.Atoi(strings.TrimSpace(list.TotalCount.String())); err != nil {
+		return provider.Page{}, &provider.ProtocolError{Detail: "resposta sem o total de itens (totalCount): não é a listagem documentada"}
+	}
 	page := provider.Page{Records: make([]provider.RawRecord, 0, len(list.Data))}
 	for i, raw := range list.Data {
 		var head struct {
 			ID string `json:"id"`
 		}
-		if err := provider.DecodeJSON(raw, &head); err != nil || strings.TrimSpace(head.ID) == "" {
+		externalID := ""
+		if err := provider.DecodeJSON(raw, &head); err == nil {
+			externalID = strings.TrimSpace(head.ID)
+		}
+		if externalID == "" {
 			return provider.Page{}, &provider.ProtocolError{Detail: "item da listagem sem identificador"}
 		}
-		rec := provider.RawRecord{Resource: resource, RecordType: recordType, ExternalID: head.ID, Payload: raw}
+		rec := provider.RawRecord{Resource: resource, RecordType: recordType, ExternalID: externalID, Payload: raw}
 		if resource == provider.ResourceStatements {
 			rec.Sequence = int64(offset + i + 1)
 		}
@@ -316,7 +323,10 @@ func normalizePayment(raw json.RawMessage) (model.Normalized, error) {
 	if p.Deleted {
 		status = "canceled"
 	}
-	externalID := p.ID
+	externalID := strings.TrimSpace(p.ID)
+	if externalID == "" {
+		return model.Normalized{}, provider.Reject("cobrança sem identificador")
+	}
 	n := model.Normalized{
 		Target:         model.TargetTransactions,
 		OccurredAt:     created.UTC().Format(time.RFC3339),
@@ -381,7 +391,10 @@ func normalizeStatementEntry(raw json.RawMessage) (model.Normalized, error) {
 	if err != nil {
 		return model.Normalized{}, provider.Reject("lançamento de extrato sem data legível")
 	}
-	externalID := e.ID
+	externalID := strings.TrimSpace(e.ID)
+	if externalID == "" {
+		return model.Normalized{}, provider.Reject("lançamento de extrato sem identificador")
+	}
 	n := model.Normalized{
 		Target:            model.TargetBankStatement,
 		OccurredAt:        at.UTC().Format(time.RFC3339),
