@@ -35,6 +35,9 @@ type Config struct {
 	MailAPIKey   string
 	MailFrom     string
 	MailFromName string
+	MailReplyTo  string
+	MailEnabled  bool
+	AppBaseURL   string
 
 	AIProvider string
 	AIAPIKey   string
@@ -86,10 +89,13 @@ func Load() (Config, error) {
 		CookieDomain:          os.Getenv("HERMES_COOKIE_DOMAIN"),
 		CookieSecure:          boolOr("HERMES_COOKIE_SECURE", true),
 
-		MailProvider: envOr("HERMES_MAIL_PROVIDER", "resend"),
-		MailAPIKey:   os.Getenv("HERMES_RESEND_API_KEY"),
+		MailProvider: envOr("HERMES_MAIL_PROVIDER", "brevo"),
+		MailAPIKey:   os.Getenv("HERMES_BREVO_API_KEY"),
 		MailFrom:     envOr("HERMES_MAIL_FROM", "no-reply@sylux.com.br"),
 		MailFromName: envOr("HERMES_MAIL_FROM_NAME", "Hermes"),
+		MailReplyTo:  strings.TrimSpace(os.Getenv("HERMES_MAIL_REPLY_TO")),
+		MailEnabled:  boolOr("HERMES_MAIL_ENABLED", true),
+		AppBaseURL:   envOr("HERMES_APP_BASE_URL", "http://localhost:4200"),
 
 		AIProvider: envOr("HERMES_AI_PROVIDER", "anthropic"),
 		AIAPIKey:   os.Getenv("HERMES_ANTHROPIC_API_KEY"),
@@ -150,6 +156,24 @@ func Load() (Config, error) {
 		if strings.Contains(origin, "*") {
 			return cfg, errors.New("HERMES_CORS_ORIGINS não aceita curinga: liste as origens exatas")
 		}
+	}
+	switch cfg.MailProvider {
+	case "brevo", "none":
+	default:
+		return cfg, errors.New("HERMES_MAIL_PROVIDER deve ser brevo ou none")
+	}
+	if cfg.MailEnabled && cfg.MailProvider != "none" && !strings.Contains(cfg.MailFrom, "@") {
+		return cfg, errors.New("HERMES_MAIL_FROM deve ser um endereço de e-mail do domínio autenticado")
+	}
+	if cfg.MailReplyTo != "" && !strings.Contains(cfg.MailReplyTo, "@") {
+		return cfg, errors.New("HERMES_MAIL_REPLY_TO deve ser um endereço de e-mail")
+	}
+	cfg.AppBaseURL = strings.TrimRight(strings.TrimSpace(cfg.AppBaseURL), "/")
+	if cfg.AppBaseURL == "" {
+		return cfg, errors.New("HERMES_APP_BASE_URL não pode ser vazio: é a base dos links do e-mail")
+	}
+	if !cfg.IsDevelopment() && !strings.HasPrefix(cfg.AppBaseURL, "https://") {
+		return cfg, errors.New("HERMES_APP_BASE_URL deve ser https fora de development")
 	}
 	switch cfg.StorageDriver {
 	case "volume", "bucket", "auto":

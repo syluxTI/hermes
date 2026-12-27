@@ -52,10 +52,10 @@ var credentialCatalog = []CredentialDef{
 	},
 	{
 		Key: CredentialMailAPIKey, Group: "mail", GroupLabel: "Envio de e-mail",
-		Label:       "Chave da API do Resend",
-		Description: "Autentica o envio de e-mail transacional da instância. Ainda não há cliente de e-mail no sistema: a chave fica guardada para quando houver.",
-		EnvVar:      "HERMES_RESEND_API_KEY", MinLength: 16,
-		Hint: "Começa por re_.",
+		Label:       "Chave da API do Brevo",
+		Description: "Autentica o envio de e-mail transacional da instância. Sem chave aqui nem na variável de ambiente, nenhum e-mail sai e cada tentativa fica registrada como não enviada, com o motivo.",
+		EnvVar:      "HERMES_BREVO_API_KEY", MinLength: 32,
+		Hint: "Começa por xkeysib-. Passa a valer no envio seguinte, sem reiniciar o serviço.",
 	},
 	{
 		Key: CredentialMetricsToken, Group: "observability", GroupLabel: "Observabilidade",
