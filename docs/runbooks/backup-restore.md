@@ -12,12 +12,22 @@ local, e o que ainda **não** foi testado (tudo o que é Railway).
 | Manifesto do banco | contagem **e soma de verificação do conteúdo** de cada tabela, `schema_migrations`, RLS por tabela, objetos e privilégios — tirados **do mesmo instantâneo** do despejo | é o que permite provar, depois, que a restauração devolveu exatamente o que foi despejado |
 | Papéis | `pg_dumpall --roles-only --no-role-passwords` → `db/globals.sql` | `hermes_app` não faz parte do despejo de um banco; sem ele a restauração em servidor novo falha nos `GRANT` e nas políticas |
 | Acervo de documentos | `backup.sh` copia a árvore de `HERMES_STORAGE_ROOT` (sem `tmp/`) com manifesto SHA-256; `documents-backup.sh` gera o pacote verificável, com manifesto de chave/SHA-256/tamanho e reaproveitamento incremental | os originais são a prova; nem o volume nem o bucket têm backup próprio (ADR-014) |
+| Integridade referencial | para cada chave estrangeira do esquema, a contagem de linhas filhas cujo pai não existe, tirada **do mesmo instantâneo** do despejo, em `db/referential.tsv` | linha órfã não atrapalha o `pg_dump`, mas faz o `pg_restore` abortar ao recriar a restrição; conferir na origem é o que permite o erro aparecer com tabela, coluna e restrição nomeadas, antes de tentar restaurar |
 | Integridade do próprio backup | `SHA256SUMS` de todos os arquivos | detecta corrupção em trânsito ou em repouso |
 
 O armazenamento de documentos é endereçado por conteúdo: o nome de cada arquivo **é** o SHA-256 do
 seu conteúdo. O backup confere isso na origem e recusa-se a prosseguir se algum arquivo não
 corresponder ao próprio nome (corrupção silenciosa no volume) — a lista vai para
 `documents.CORROMPIDOS.txt`.
+
+A conferência de integridade referencial roda dentro da transação do despejo, no mesmo instantâneo,
+e por isso descreve exatamente o que foi despejado. Se encontrar alguma coisa, o backup **é
+concluído assim mesmo** (backup de banco incoerente ainda é melhor que nenhum backup) e grava
+`REFERENCIAS_ORFAS.txt` no diretório, com uma linha por restrição violada: tabela, coluna(s), tabela
+referenciada, nome da restrição e número de linhas órfãs. Quem recusa é a restauração: `restore.sh`
+aborta antes do `pg_restore` nomeando as restrições, em vez de deixar o erro aparecer como uma falha
+de `ALTER TABLE ... ADD CONSTRAINT` no meio da saída. Em janela apertada, `--no-referential-check`
+pula a conferência e `backup.meta` registra que ela não foi feita.
 
 **O que não está no backup e precisa ser guardado à parte:** `HERMES_ENCRYPTION_KEY` (sem ela, um
 banco restaurado não decifra segredos de MFA, credenciais de integração nem números de conta),
@@ -30,7 +40,7 @@ de origem. `infra/backup/out/` está no `.gitignore` e o CI reprova despejo vers
 
 | Script | Faz |
 |---|---|
-| `infra/backup/backup.sh [--dest <dir>] [--documents <raiz>] [--no-documents]` | cria `hermes-backup-<UTC>/` e imprime o caminho |
+| `infra/backup/backup.sh [--dest <dir>] [--documents <raiz>] [--no-documents] [--no-referential-check]` | cria `hermes-backup-<UTC>/` e imprime o caminho |
 | `infra/backup/restore.sh --from <backup> --database <banco novo> [--documents-to <dir novo>]` | restaura **só em banco novo** e diretório novo/vazio |
 | `infra/backup/verify.sh --from <backup> --database <banco> [--documents <dir>]` | confere o banco restaurado contra o manifesto; sai 0 só se tudo confere |
 | `infra/backup/restore-test.sh [--dest <dir>] [--documents <raiz>]` | ciclo completo: backup → restauração em `hermes_restore_test_<data>` → verificação → remoção |
@@ -53,6 +63,8 @@ Os dois do bucket exigem um cliente S3 (`aws`) na máquina onde rodam.
 Travas embutidas, todas exercitadas:
 
 - `restore.sh` recusa restaurar no banco de origem e em qualquer banco que já exista;
+- `restore.sh` recusa um backup cujo despejo tenha referência órfã, nomeando tabela, coluna e
+  restrição, porque o `pg_restore` falharia ao recriar a chave estrangeira;
 - a remoção automática só aceita nomes `hermes_restore_test_*`;
 - documentos só são restaurados em diretório inexistente ou vazio;
 - o despejo é feito por superusuário: com RLS forçada, um papel comum despejaria só as próprias
@@ -249,6 +261,47 @@ nenhum backup declarado válido.
    de um ensaio de restauração**.
 2. A restauração em banco novo leva dezenas de segundos mesmo com poucos dados neste ambiente
    (criação do banco, dos índices e das restrições no Docker Desktop).
+
+## Conferência de integridade referencial (ensaio de 29/12/2026)
+
+Em 29/12 o CI reprovou no ensaio de restauração com a mesma classe de defeito do item 1 acima:
+`email_messages_user_id_fkey`, uma linha de `email_messages` apontando para usuário já removido. A
+causa foi a de sempre, por outro caminho: `dbtest.PurgeUser` apagava o usuário com
+`session_replication_role = replica`, e o e-mail de segurança (`account.password_changed`) nasce sem
+`client_id`, então escapava também da limpeza por cliente.
+
+Em vez de acrescentar mais uma tabela à lista de limpeza, o `DELETE FROM users` saiu da transação em
+modo `replica` e passou a rodar com as chaves estrangeiras ativas: o banco aplica sozinho o
+`ON DELETE SET NULL` e o `ON DELETE CASCADE`, e não há mais lista para atualizar a cada tabela nova
+que referencie `users`. A conferência na origem entrou no mesmo passo, para que um defeito desses
+apareça nomeado em vez de como uma falha crua de `pg_restore`.
+
+PostgreSQL 17.11 em Docker Desktop sobre Windows 11, scripts no Git Bash:
+
+| Medida | Valor |
+|---|---|
+| Chaves estrangeiras conferidas no instantâneo | 275, sendo 120 compostas (do tipo `(id, client_id)`) |
+| Tabelas / linhas no instantâneo | 72 / 1 696 |
+| Despejo + manifesto + conferência | 3,0 s (1,9 s sem a conferência) |
+| Ciclo completo (backup, restauração, verificação) | 15,6 s |
+
+O que foi ensaiado:
+
+1. **Banco coerente:** `restore-test.sh` passou em todas as verificações, com
+   `referential_violations=0` em `backup.meta`.
+2. **Órfã simples:** uma linha de `email_messages` apontando para usuário inexistente. O backup foi
+   concluído com `ATENÇÃO` e gravou `REFERENCIAS_ORFAS.txt`; `restore.sh` recusou **antes** de criar
+   o banco, imprimindo `email_messages user_id users email_messages_user_id_fkey 1` e saindo com
+   código 1.
+3. **Órfã composta:** `financial_accounts (company_id, client_id)` apontando para empresa
+   inexistente, detectada como `financial_accounts company_id,client_id companies
+   financial_accounts_company_fk 1`. É o caso que mais importa aqui: as chaves compostas são o
+   isolamento por cliente.
+4. **Backup sem o relatório** (feito com `--no-referential-check`, como todos os anteriores a esta
+   mudança): restaura e verifica normalmente, sem a trava.
+
+Depois da correção, a suíte completa (`go test ./...`) passou e uma varredura das 275 chaves não
+encontrou nenhuma referência órfã no banco local.
 
 ## Ensaios do acervo de documentos (ambiente local, 23/12/2026)
 

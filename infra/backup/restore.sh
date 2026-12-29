@@ -23,6 +23,12 @@ trap remote_cleanup EXIT
 log "conferindo a integridade dos arquivos do backup"
 checksums_verify "$FROM" || die "o backup está corrompido (SHA256SUMS não confere)"
 
+if [ -s "$FROM/db/referential.tsv" ]; then
+  echo "Referências órfãs no despejo (tabela, coluna(s), tabela referenciada, restrição, linhas):" >&2
+  cat "$FROM/db/referential.tsv" >&2
+  die "o pg_restore falharia ao recriar essas restrições; corrija na origem e refaça o backup (detalhes em $FROM/REFERENCIAS_ORFAS.txt)"
+fi
+
 started="$(now_ms)"
 log "restaurando em $TARGET (banco novo)"
 core_restore "$FROM/db/db.dump" "$TARGET"

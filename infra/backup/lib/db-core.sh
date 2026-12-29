@@ -8,7 +8,9 @@
 # só as linhas do próprio escopo (o pg_dump aborta nesse caso, em vez de gerar um backup parcial).
 #
 # Subcomandos:
-#   dump <dir>                 despejo consistente + manifesto tirado do MESMO instantâneo
+#   dump <dir> [--no-referential-check]
+#                              despejo consistente + manifesto + conferência de integridade
+#                              referencial, tudo tirado do MESMO instantâneo
 #   manifest <dir> <banco>     manifesto de um banco (usado para conferir a restauração)
 #   restore <dump> <banco>     restaura em um banco NOVO; recusa se o banco já existir
 #   drop <banco>               remove um banco temporário de teste (só nomes hermes_restore_test_*)
@@ -69,10 +71,48 @@ UNION ALL SELECT 'definicao_restricoes_md5', COALESCE(md5(string_agg(k.conname |
 SQL
 }
 
+referential_sql() {
+  local dir="$1"
+  cat <<SQL
+\\pset format unaligned
+\\pset tuples_only on
+\\pset fieldsep '\\t'
+\\o $dir/referential.tsv
+SELECT format('SELECT %L, %L, %L, %L, count(*) FROM %I.%I c WHERE %s AND NOT EXISTS (SELECT 1 FROM %I.%I p WHERE %s) HAVING count(*) > 0',
+              c.relname, cols.child_cols, p.relname, k.conname,
+              cn.nspname, c.relname, cols.not_null, pn.nspname, p.relname, cols.join_cond)
+  FROM pg_constraint k
+  JOIN pg_class c ON c.oid = k.conrelid
+  JOIN pg_namespace cn ON cn.oid = c.relnamespace
+  JOIN pg_class p ON p.oid = k.confrelid
+  JOIN pg_namespace pn ON pn.oid = p.relnamespace
+  CROSS JOIN LATERAL (
+    SELECT string_agg(ca.attname, ',' ORDER BY u.ord) AS child_cols,
+           string_agg('c.' || quote_ident(ca.attname) || ' IS NOT NULL', ' AND ' ORDER BY u.ord) AS not_null,
+           string_agg('p.' || quote_ident(pa.attname) || ' = c.' || quote_ident(ca.attname), ' AND ' ORDER BY u.ord) AS join_cond
+      FROM unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord)
+      JOIN pg_attribute ca ON ca.attrelid = k.conrelid AND ca.attnum = u.attnum
+      JOIN pg_attribute pa ON pa.attrelid = k.confrelid AND pa.attnum = k.confkey[u.ord::int]
+  ) AS cols
+ WHERE k.contype = 'f' AND k.conparentid = 0 AND cn.nspname = 'public'
+ ORDER BY c.relname, k.conname
+\\gexec
+\\o
+SQL
+}
+
 cmd_dump() {
   local dir="${1:?diretório de saída obrigatório}"
+  local referential=1
+  shift || true
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --no-referential-check) referential=0; shift ;;
+      *) die "argumento desconhecido em dump: $1" ;;
+    esac
+  done
   mkdir -p "$dir"
-  rm -f "$dir/.dump-ok"
+  rm -f "$dir/.dump-ok" "$dir/referential.tsv"
   {
     cat <<SQL
 \\set ON_ERROR_STOP on
@@ -82,6 +122,7 @@ SELECT pg_export_snapshot() AS snapshot \\gset
 \\! pg_dump --format=custom --compress=6 --no-password --snapshot="\$HERMES_SNAPSHOT" --file="$dir/db.dump" && touch "$dir/.dump-ok"
 SQL
     manifest_sql "$dir"
+    if [ "$referential" = 1 ]; then referential_sql "$dir"; fi
     echo "COMMIT;"
   } | psql --no-psqlrc --quiet --no-password
   [ -f "$dir/.dump-ok" ] || die "pg_dump falhou; nenhum backup válido foi produzido em $dir"
