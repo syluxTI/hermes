@@ -23,6 +23,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/ingestion/normalize"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsed"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsers"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
@@ -60,6 +61,7 @@ type Service struct {
 	settings Settings
 	sealer   entity.Sealer
 	logger   *slog.Logger
+	mailer   Mailer
 
 	// commitHook existe para os testes forçarem falha no meio da promoção.
 	commitHook func(batch int) error
@@ -836,4 +838,13 @@ func (s *Service) Discard(ctx context.Context, scope db.Scope, audit ops.Entry, 
 		s.releaseFile(ctx, key)
 	}
 	return nil
+}
+
+type Mailer interface {
+	EnqueueToUserTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID, req notify.Request) error
+}
+
+func (s *Service) UseMailer(m Mailer) *Service {
+	s.mailer = m
+	return s
 }

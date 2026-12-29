@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/ingestion/pdfocr"
 	"github.com/sylux/hermes/services/api/internal/integrations"
 	"github.com/sylux/hermes/services/api/internal/leakage"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
@@ -29,6 +31,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/housekeeping"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
 	"github.com/sylux/hermes/services/api/internal/platform/logx"
+	"github.com/sylux/hermes/services/api/internal/platform/mail"
 	"github.com/sylux/hermes/services/api/internal/platform/metrics"
 	"github.com/sylux/hermes/services/api/internal/platform/migrate"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
@@ -104,7 +107,8 @@ func main() {
 	parser := parsers.New(pdfocr.NewPDF(ocr, pdfocr.Options{}))
 
 	ingestionService := ingestion.NewService(ingestion.NewRepository(database), store, queue, parser, settings)
-	reportService := reports.NewService(reports.NewRepository(database), store, queue)
+	reportRepo := reports.NewRepository(database)
+	reportService := reports.NewService(reportRepo, store, queue)
 
 	// Raiz própria para a biblioteca de documentos: o armazenamento é endereçado por conteúdo, e o
 	// descarte de ingestão ou a expiração de relatório nunca pode alcançar o original de um documento.
@@ -152,7 +156,21 @@ func main() {
 	}
 	aiService := ai.NewService(database, settings, queue, ai.NewVaultProvider(vault, ai.AnthropicOptions{}),
 		ai.Options{Model: cfg.AIModel, Documents: documentService, Reconciliation: reconciliationService})
-	queues := []string{ingestion.QueueName, reports.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName}
+	mailSender := mail.NewVaultSender(vault, mail.BrevoOptions{})
+	notifyService := notify.NewService(database, queue, mailSender, notify.Options{
+		From:    mail.Address{Name: cfg.MailFromName, Email: cfg.MailFrom},
+		ReplyTo: replyTo(cfg.MailReplyTo),
+		BaseURL: cfg.AppBaseURL,
+		Enabled: cfg.MailEnabled && cfg.MailProvider != "none",
+	}, logger)
+	ingestionService.UseMailer(notifyService)
+	reportRepo.UseMailer(notifyService)
+	reconciliationService.UseMailer(notifyService)
+	auditsService.UseMailer(notifyService)
+	leakageService.UseMailer(notifyService)
+	integrationsService.UseMailer(notifyService)
+	taxService.UseMailer(notifyService)
+	queues := []string{ingestion.QueueName, reports.QueueName, documents.QueueName, reconciliation.QueueName, integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName, notify.QueueName}
 	metricsRegistry := metrics.NewRegistry()
 	metrics.RegisterProcess(metricsRegistry, "hermes-worker", buildVersion)
 	metrics.RegisterPool(metricsRegistry, database.Pool())
@@ -194,6 +212,7 @@ func main() {
 	}()
 	ingestionService.RegisterJobs(runner)
 	documentService.RegisterJobs(runner)
+	notifyService.RegisterJobs(runner)
 	integrationsService.RegisterJobs(runner)
 	runner.Handle(ai.TaskType, func(ctx context.Context, job jobs.Job) error {
 		return aiService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
@@ -246,4 +265,11 @@ func main() {
 	<-expireDone
 	<-healthDone
 	logger.Info("hermes-worker encerrado")
+}
+
+func replyTo(address string) *mail.Address {
+	if strings.TrimSpace(address) == "" {
+		return nil
+	}
+	return &mail.Address{Email: address}
 }

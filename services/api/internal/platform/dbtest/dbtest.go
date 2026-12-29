@@ -182,13 +182,10 @@ func PurgeUser(t *testing.T, admin *pgxpool.Pool, userIDs ...uuid.UUID) {
 			`DELETE FROM tasks WHERE assigned_to_user_id = ANY($1)`,
 			`DELETE FROM activity_logs WHERE actor_user_id = ANY($1)`,
 			`DELETE FROM sessions WHERE user_id = ANY($1)`,
-			// Com session_replication_role = replica o ON DELETE CASCADE não dispara: sem esta linha os
-			// códigos ficam órfãos e o banco deixa de ser restaurável (a FK falha no pg_restore).
 			`DELETE FROM mfa_recovery_codes WHERE user_id = ANY($1)`,
 			`DELETE FROM legal_acceptances WHERE user_id = ANY($1)`,
 			`DELETE FROM cookie_consents WHERE user_id = ANY($1)`,
 			`DELETE FROM user_roles WHERE user_id = ANY($1)`,
-			`DELETE FROM users WHERE id = ANY($1)`,
 		}
 		for _, statement := range statements {
 			if _, err := tx.Exec(ctx, statement, userIDs); err != nil {
@@ -199,6 +196,10 @@ func PurgeUser(t *testing.T, admin *pgxpool.Pool, userIDs ...uuid.UUID) {
 	})
 	if err != nil {
 		t.Logf("limpeza de usuários não concluída: %v", err)
+		return
+	}
+	if _, err := admin.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, userIDs); err != nil {
+		t.Logf("remoção dos usuários de teste não concluída: %v", err)
 	}
 }
 

@@ -417,7 +417,7 @@ func TestCredencialRecusaEntradaInvalida(t *testing.T) {
 func TestCredencialCatalogoCobreDependenciasExternas(t *testing.T) {
 	esperadas := map[string]string{
 		CredentialAIAPIKey:     "HERMES_ANTHROPIC_API_KEY",
-		CredentialMailAPIKey:   "HERMES_RESEND_API_KEY",
+		CredentialMailAPIKey:   "HERMES_BREVO_API_KEY",
 		CredentialMetricsToken: "HERMES_METRICS_TOKEN",
 	}
 	if len(CredentialCatalog()) != len(esperadas) {

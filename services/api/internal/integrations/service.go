@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sylux/hermes/services/api/internal/integrations/provider"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
@@ -61,6 +62,7 @@ type Service struct {
 	registry *provider.Registry
 	settings Settings
 	logger   *slog.Logger
+	mailer   notify.Dispatcher
 
 	now func() time.Time
 	// retryWaits são as esperas entre tentativas de uma mesma página diante de falha transitória.
@@ -1293,4 +1295,10 @@ func secretKeys(secrets map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// UseMailer liga os avisos de integração por e-mail: sincronização falhada e registros a revisar.
+func (s *Service) UseMailer(m notify.Dispatcher) *Service {
+	s.mailer = m
+	return s
 }

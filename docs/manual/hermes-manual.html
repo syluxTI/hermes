@@ -1,0 +1,1735 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Hermes · Apresentação e guia de uso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #070708;
+  --ink-2: #0d0d0c;
+  --paper: #f0eee6;
+  --p2: #e7e4da;
+  --p3: #dcd8cc;
+  --ok: #1c7f4e;
+  --warn: #9a6b12;
+  --hot: #e8503a;
+  --cold: #6fb6ff;
+  --fg: var(--ink-2);
+  --fg-body: rgba(13, 13, 12, 0.62);
+  --fg-label: rgba(13, 13, 12, 0.34);
+  --line: rgba(13, 13, 12, 0.12);
+  --glass: rgba(255, 255, 255, 0.5);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --shadow: 0 24px 60px rgba(13, 13, 12, 0.09);
+  --r: 20px;
+  --r-grid: 9px;
+  --r-pill: 999px;
+}
+
+@page { size: A4; margin: 0; }
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  background: var(--paper);
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--fg);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 10pt;
+  font-weight: 400;
+  line-height: 1.62;
+}
+
+.page {
+  width: 210mm;
+  height: 297mm;
+  padding: 17mm 16mm 11mm;
+  background: var(--paper);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  break-after: page;
+  break-inside: avoid;
+}
+.page:last-child { break-after: auto; }
+
+.page-body { flex: 1 1 auto; min-height: 0; }
+
+.page-foot {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8mm;
+  border-top: 1px solid var(--line);
+  padding-top: 3.5mm;
+  margin-top: 6mm;
+}
+.page-foot .l {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 6.8pt;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--fg-label);
+}
+.page-foot .n {
+  font-family: 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 8pt;
+  color: var(--fg-label);
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 300; color: var(--fg); }
+
+p { margin: 0 0 10px; color: var(--fg-body); max-width: 142mm; }
+p:last-child { margin-bottom: 0; }
+strong { font-weight: 600; color: var(--fg); }
+
+.eyebrow {
+  font-family: 'Chakra Petch', 'Inter', sans-serif;
+  font-size: 7.4pt;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--fg-label);
+  margin: 0 0 7px;
+  max-width: none;
+}
+
+.mono { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; font-size: 8.6pt; }
+
+.cover { justify-content: space-between; }
+
+.cover-grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.cover-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 36%, rgba(13, 13, 12, 0.12) 100%);
+  pointer-events: none;
+}
+
+.cover-top, .cover-foot { position: relative; }
+
+.mark { width: 18mm; color: var(--ink-2); }
+.mark svg { display: block; width: 100%; height: auto; }
+
+.cover-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 30mm; }
+.cover-brand .wordmark {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 9pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+}
+
+h1 { font-size: 54pt; font-weight: 200; letter-spacing: -0.05em; line-height: 0.92; max-width: 150mm; }
+h1 b { font-weight: 600; }
+
+.cover-lead {
+  margin-top: 13mm;
+  font-size: 13pt;
+  line-height: 1.55;
+  color: var(--fg-body);
+  max-width: 118mm;
+  font-weight: 300;
+}
+
+.cover-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12mm;
+  padding-top: 8mm;
+  border-top: 1px solid var(--line);
+}
+
+.cover-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5mm 10mm; flex: 1; }
+.cover-meta div { min-width: 0; }
+.cover-meta .k {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7pt;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--fg-label);
+  display: block;
+  margin-bottom: 3px;
+}
+.cover-meta .v { font-family: 'IBM Plex Mono', monospace; font-size: 8.4pt; color: var(--fg); }
+
+.section-head { margin-bottom: 7mm; }
+.section-head h2 { font-size: 27pt; letter-spacing: -0.04em; line-height: 1.02; max-width: 150mm; }
+.section-head h2 b { font-weight: 600; }
+.section-head .lead {
+  margin-top: 5mm;
+  font-size: 11pt;
+  line-height: 1.58;
+  color: var(--fg-body);
+  max-width: 128mm;
+  font-weight: 300;
+}
+
+h3 { font-size: 14pt; letter-spacing: -0.03em; line-height: 1.12; margin: 6.5mm 0 3mm; }
+h3:first-child { margin-top: 0; }
+
+h4.cont { margin: 0 0 6mm; }
+
+h4 {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7.4pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--fg-label);
+  margin: 5mm 0 2mm;
+}
+
+.rule { height: 1px; background: var(--line); border: 0; margin: 4.5mm 0; }
+
+.card {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 6.5mm;
+}
+.card + .card { margin-top: 4mm; }
+.card h3 { margin-top: 0; }
+
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; }
+.grid-2 > *, .grid-3 > * { min-width: 0; }
+.grid-2 p, .grid-3 p { max-width: none; }
+
+.kpi {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-grid);
+  padding: 5mm;
+}
+.kpi .n {
+  font-family: 'IBM Plex Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 18pt;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  display: block;
+  line-height: 1;
+  color: var(--fg);
+}
+.kpi .l {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7pt;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--fg-label);
+  display: block;
+  margin-top: 3mm;
+}
+.kpi .d { font-size: 8.6pt; color: var(--fg-body); margin-top: 2mm; line-height: 1.45; }
+
+table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+caption {
+  text-align: left;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7.4pt;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: var(--fg-label);
+  padding: 4mm 0 3mm;
+}
+th {
+  text-align: left;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7pt;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--fg-label);
+  padding: 0 5mm 2.5mm 0;
+  border-bottom: 1px solid var(--line);
+}
+td {
+  padding: 2.6mm 5mm 2.6mm 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-body);
+  vertical-align: top;
+}
+td:last-child, th:last-child { padding-right: 0; }
+td.key { color: var(--fg); font-weight: 500; width: 36mm; }
+tbody tr:last-child td { border-bottom: 0; }
+
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: var(--fg-label);
+}
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.hot { background: var(--hot); }
+.dot.cold { background: var(--cold); }
+
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+ol.steps > li {
+  counter-increment: s;
+  position: relative;
+  padding-left: 13mm;
+  padding-bottom: 4.5mm;
+}
+ol.steps > li::before {
+  content: counter(s, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  top: 0.4mm;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 8.4pt;
+  color: var(--fg-label);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  padding: 1mm 2.6mm;
+}
+ol.steps > li .t { font-size: 11pt; font-weight: 300; letter-spacing: -0.02em; display: block; margin-bottom: 1.5mm; color: var(--fg); }
+ol.steps > li p { max-width: 136mm; }
+
+ul.plain { list-style: none; margin: 0; padding: 0; }
+ul.plain li {
+  position: relative;
+  padding-left: 6mm;
+  margin-bottom: 2.2mm;
+  color: var(--fg-body);
+  font-size: 9.4pt;
+  line-height: 1.5;
+}
+ul.plain li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2.6mm;
+  width: 3mm;
+  height: 1px;
+  background: var(--line);
+}
+ul.plain li b { color: var(--fg); font-weight: 500; }
+
+.pipeline { display: flex; align-items: stretch; margin: 5mm 0 4mm; }
+.pipeline .node {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-grid);
+  padding: 4mm 3mm;
+  background: rgba(255, 255, 255, 0.4);
+}
+.pipeline .node .s { font-family: 'IBM Plex Mono', monospace; font-size: 7.6pt; color: var(--fg-label); display: block; margin-bottom: 2mm; }
+.pipeline .node .n { font-size: 9.6pt; font-weight: 500; color: var(--fg); display: block; line-height: 1.25; }
+.pipeline .node .x { font-size: 8pt; color: var(--fg-body); display: block; margin-top: 1.5mm; line-height: 1.4; }
+.pipeline .link { width: 6mm; align-self: center; height: 1px; background: var(--line); flex: none; }
+
+.quote {
+  border-left: 3px solid var(--ink-2);
+  border-radius: 2px;
+  padding-left: 6mm;
+  margin: 4.5mm 0;
+  font-size: 12pt;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  color: var(--fg);
+  max-width: 120mm;
+}
+
+.note {
+  border: 1px solid var(--line);
+  border-radius: var(--r-grid);
+  padding: 5mm;
+  font-size: 9pt;
+  color: var(--fg-body);
+  margin: 4.5mm 0 0;
+}
+.note .h {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 7pt;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--fg-label);
+  display: block;
+  margin-bottom: 2mm;
+}
+.note p { max-width: none; }
+
+.toc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12mm; }
+.toc a { text-decoration: none; display: flex; gap: 5mm; padding: 2.8mm 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.toc .n { font-family: 'IBM Plex Mono', monospace; font-size: 8pt; color: var(--fg-label); flex: none; }
+.toc .t { font-size: 9.6pt; color: var(--fg); font-weight: 400; }
+
+.end { text-align: center; display: flex; flex-direction: column; justify-content: center; height: 100%; }
+.end .mark { width: 13mm; margin: 0 auto 7mm; }
+.end p { max-width: none; margin-left: auto; margin-right: auto; font-size: 9.4pt; }
+.end .c { font-family: 'Chakra Petch', sans-serif; font-size: 7.4pt; text-transform: uppercase; letter-spacing: 0.26em; color: var(--fg-label); margin-top: 7mm; }
+</style>
+</head>
+<body>
+
+<div class="page cover">
+  <div class="cover-grain"></div>
+  <div class="cover-vignette"></div>
+
+  <div class="cover-top">
+    <div class="cover-brand">
+      <div class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 901.67 1000" role="img" aria-label="Hermes"><path fill="currentColor" fill-rule="evenodd" d="M9.3 0 L380.3 0 L385 3.7 L385 14.8 L378.5 22.3 L317.3 22.3 L313.5 26 L313.5 372.9 L309.8 377.6 L83.5 377.6 L76.1 372.9 L76.1 24.1 L72.4 20.4 L9.3 20.4 L5.6 16.7 L5.6 3.7 Z M519.5 0 L890.5 0 L896.1 5.6 L896.1 14.8 L888.7 22.3 L827.5 22.3 L823.7 26 L823.7 372.9 L818.2 378.5 L593.7 378.5 L586.3 372.9 L586.3 24.1 L582.6 20.4 L519.5 20.4 L515.8 16.7 L515.8 3.7 Z M63.1 397 L846 397 L849.7 400.7 L849.7 591.8 L846 595.5 L63.1 595.5 L59.4 591.8 L59.4 400.7 Z M81.6 417.4 L77.9 421.2 L77.9 571.4 L83.5 577 L825.6 577 L831.2 571.4 L831.2 421.2 L827.5 417.4 Z M107.6 441.6 L122.4 445.3 L122.4 482.4 L126.2 485.2 L169.8 485.2 L169.8 445.3 L174.4 441.6 L189.2 445.3 L189.2 547.3 L185.5 551 L170.7 547.3 L170.7 515.8 L163.3 507.4 L123.4 507.4 L123.4 547.3 L118.7 551 L103.9 547.3 L103.9 445.3 Z M218.9 441.6 L296.8 441.6 L300.6 445.3 L300.6 502.8 L296.8 506.5 L261.6 506.5 L257.9 502.8 L257.9 489.8 L261.6 486.1 L276.4 486.1 L280.1 482.4 L280.1 465.7 L276.4 462 L237.5 462 L233.8 465.7 L233.8 526.9 L237.5 531.5 L296.8 531.5 L300.6 536.2 L296.8 551 L218.9 551 L215.2 547.3 L215.2 445.3 Z M330.2 441.6 L408.2 441.6 L411.9 445.3 L411.9 502.8 L389.6 510.2 L389.6 526.9 L411.9 534.3 L411.9 547.3 L408.2 551 L372.9 551 L369.2 547.3 L369.2 491.7 L390.5 486.1 L389.1 465.7 L389.1 462 L348.8 462 L345.1 465.7 L345.1 547.3 L341.4 551 L328.4 551 L324.7 547.3 L324.7 458.3 Z M439.7 441.6 L497.2 441.6 L500.9 445.3 L500.9 504.6 L504.6 508.3 L519.5 504.6 L519.5 445.3 L523.2 441.6 L580.7 441.6 L584.4 445.3 L584.4 547.3 L580.7 551 L567.7 551 L564 547.3 L564 465.7 L560.3 462 L543.6 462 L539.9 465.7 L539.9 525 L536.2 528.8 L484.2 528.8 L480.5 525 L480.5 465.7 L476.8 462 L460.1 462 L456.4 465.7 L456.4 547.3 L452.7 551 L439.7 551 L436 547.3 L436 445.3 Z M612.2 441.6 L690.2 441.6 L693.9 445.3 L693.9 502.8 L690.2 506.5 L656.8 506.5 L654 502.8 L654 487.9 L666 487.9 L675.3 482.4 L675.3 465.7 L671.6 462 L632.7 462 L628.9 465.7 L628.9 526.9 L632.7 530.6 L688.3 530.6 L693.9 536.2 L690.2 551 L612.2 551 L608.5 547.3 L608.5 445.3 Z M723.6 441.6 L801.5 441.6 L805.2 445.3 L805.2 458.3 L801.5 462 L742.1 462 L738.4 465.7 L738.4 480.5 L744 486.1 L801.5 486.1 L805.2 489.8 L805.2 547.3 L801.5 551 L723.6 551 L719.9 547.3 L723.6 531.5 L782.9 531.5 L786.6 526.9 L786.6 510.2 L782.9 506.5 L723.6 506.5 L719.9 502.8 L719.9 445.3 Z M77.9 621.5 L302.4 621.5 L309.8 627.1 L309.8 975.9 L313.5 979.6 L376.6 979.6 L380.3 983.3 L380.3 996.3 L376.6 1000 L5.6 1000 L0.9 996.3 L0.9 988.9 L7.4 977.7 L68.6 977.7 L72.4 974 L72.4 627.1 Z M599.3 621.5 L823.7 621.5 L831.2 627.1 L831.2 975.9 L834.9 979.6 L898 979.6 L901.7 983.3 L901.7 996.3 L898 1000 L526.9 1000 L521.3 994.4 L521.3 987 L528.8 977.7 L590 977.7 L593.7 974 L593.7 627.1 Z"/></svg></div>
+      <span class="wordmark">Sylux Technologies</span>
+    </div>
+    <p class="eyebrow">Plataforma de inteligência financeira · Apresentação e guia de uso</p>
+    <h1>Todo número<br>com <b>origem</b><br>rastreável.</h1>
+    <p class="cover-lead">
+      O Hermes reúne as movimentações financeiras de uma empresa vindas de bancos, gateways,
+      adquirentes e sistemas de gestão, concilia o que cada fonte afirma, audita cada cobrança
+      contra o contrato que a autoriza e transforma o que não fecha em evidência pronta para
+      contestação.
+    </p>
+  </div>
+
+  <div class="cover-foot">
+    <div class="cover-meta">
+      <div><span class="k">Documento</span><span class="v">Apresentação e uso · v1.0</span></div>
+      <div><span class="k">Data</span><span class="v">27 de dezembro de 2026</span></div>
+      <div><span class="k">Instância</span><span class="v">LF Gestão Financeira</span></div>
+      <div><span class="k">Ambiente</span><span class="v">hermes.sylux.com.br</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Índice</p>
+      <h2>O que está <b>neste</b> documento</h2>
+      <p class="lead">
+        As cinco primeiras seções explicam o produto. Da sexta à décima quarta está o roteiro de uso,
+        na ordem em que uma empresa percorre a plataforma. O fim do documento trata de governança,
+        rotina e limites declarados.
+      </p>
+    </div>
+
+    <div class="toc">
+      <a href="#s01"><span class="n">01</span><span class="t">O que é o Hermes</span></a>
+      <a href="#s02"><span class="n">02</span><span class="t">O problema que ele resolve</span></a>
+      <a href="#s03"><span class="n">03</span><span class="t">O caminho de um dado</span></a>
+      <a href="#s04"><span class="n">04</span><span class="t">Os dezenove módulos</span></a>
+      <a href="#s05"><span class="n">05</span><span class="t">O que o Hermes nunca faz</span></a>
+      <a href="#s06"><span class="n">06</span><span class="t">Primeiro acesso</span></a>
+      <a href="#s07"><span class="n">07</span><span class="t">Cliente, empresa e contas</span></a>
+      <a href="#s08"><span class="n">08</span><span class="t">Trazendo os dados</span></a>
+      <a href="#s09"><span class="n">09</span><span class="t">Conciliação</span></a>
+      <a href="#s10"><span class="n">10</span><span class="t">Auditoria por evidência</span></a>
+      <a href="#s11"><span class="n">11</span><span class="t">Vazamento de receita</span></a>
+      <a href="#s12"><span class="n">12</span><span class="t">Contratos, documentos e tributos</span></a>
+      <a href="#s13"><span class="n">13</span><span class="t">Contestação e recuperação</span></a>
+      <a href="#s14"><span class="n">14</span><span class="t">Relatórios e assistente</span></a>
+      <a href="#s15"><span class="n">15</span><span class="t">Papéis e permissões</span></a>
+      <a href="#s16"><span class="n">16</span><span class="t">Rotina operacional</span></a>
+      <a href="#s17"><span class="n">17</span><span class="t">Segurança e privacidade</span></a>
+      <a href="#s18"><span class="n">18</span><span class="t">Estado atual e limites</span></a>
+      <a href="#s19"><span class="n">19</span><span class="t">Glossário</span></a>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Hermes · Apresentação e uso</span><span class="n">02</span></div>
+</div>
+
+<div class="page" id="s01">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 01</p>
+      <h2>O que é <b>o Hermes</b></h2>
+      <p class="lead">
+        Uma central de inteligência financeira. Ela não substitui o banco, o ERP ou o contador:
+        ela coloca os três lado a lado, compara o que cada um afirma sobre o mesmo dinheiro e aponta
+        onde as versões não coincidem.
+      </p>
+    </div>
+
+    <p>
+      Uma empresa de porte médio opera com cinco a quinze fontes financeiras simultâneas: contas
+      bancárias, sistema de gestão, maquininhas, gateway, cobrança e contabilidade. Cada uma tem razão
+      sobre um pedaço da operação e nenhuma tem a visão inteira. A venda nasce no sistema de gestão, a
+      cobrança é criada no gateway, a taxa é descontada em algum ponto do percurso e o valor líquido
+      cai na conta bancária dias depois, com outro nome, outro valor e outra data.
+    </p>
+
+    <p>
+      O Hermes acompanha esse percurso inteiro. Ele guarda o registro bruto de cada fonte, cria a
+      ligação entre os registros que descrevem o mesmo fato financeiro, calcula a diferença entre o que
+      foi contratado e o que foi cobrado, e quando a diferença existe, monta o dossiê que a sustenta:
+      valor esperado, valor cobrado, regra aplicada, documento de referência, fonte do dado, grau de
+      confiança e limitações da análise.
+    </p>
+
+    <div class="quote">
+      Diferença não é irregularidade. O Hermes mostra a diferença, aponta o documento que deveria
+      explicá-la e espera a decisão de uma pessoa.
+    </div>
+
+    <h3>As quatro entregas da plataforma</h3>
+
+    <div class="grid-2">
+      <div class="kpi">
+        <span class="n">01</span>
+        <span class="l">Visibilidade</span>
+        <span class="d">
+          Toda movimentação de todas as fontes em um só lugar, padronizada, com o registro bruto de
+          origem sempre a um clique de distância.
+        </span>
+      </div>
+      <div class="kpi">
+        <span class="n">02</span>
+        <span class="l">Conciliação</span>
+        <span class="d">
+          A venda, a cobrança, a taxa e a liquidação bancária ligadas entre si, com pontuação de
+          confiança e justificativa registrada em cada ligação.
+        </span>
+      </div>
+      <div class="kpi">
+        <span class="n">03</span>
+        <span class="l">Auditoria</span>
+        <span class="d">
+          Cada cobrança verificada contra a cláusula contratual, a tabela de taxas ou a norma
+          tributária que a autoriza, e não contra uma média de mercado.
+        </span>
+      </div>
+      <div class="kpi">
+        <span class="n">04</span>
+        <span class="l">Recuperação</span>
+        <span class="d">
+          A contestação montada a partir da evidência reunida, autorizada por quem tem poder para
+          isso, e o valor recuperado registrado separado do valor estimado.
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">O que é o Hermes</span><span class="n">03</span></div>
+</div>
+
+<div class="page" id="s02">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 02</p>
+      <h2>O problema que <b>ele resolve</b></h2>
+      <p class="lead">
+        Perda financeira raramente chega como um evento grande. Ela chega como dois centavos a mais por
+        transação, uma tarifa que ninguém lembra de ter contratado, um estorno que nunca voltou.
+        Individualmente, cada uma passa despercebida. Somadas em doze meses, pagam um salário.
+      </p>
+    </div>
+
+    <h3>O que a plataforma procura</h3>
+
+    <div class="grid-2">
+      <div>
+        <h4>Na cobrança</h4>
+        <ul class="plain">
+          <li><b>Taxa acima do contratado</b>, comparada com a cláusula vigente na data do fato</li>
+          <li><b>Cobrança duplicada</b> no mesmo dia, na mesma conta, com o mesmo valor</li>
+          <li><b>Tarifa bancária inconsistente</b> com a tabela da conta</li>
+          <li><b>Multa sem fundamentação</b> documental localizada</li>
+          <li><b>Juros divergentes</b> do percentual previsto</li>
+          <li><b>Encargo não previsto</b> em contrato nenhum</li>
+        </ul>
+      </div>
+      <div>
+        <h4>No recebimento</h4>
+        <ul class="plain">
+          <li><b>Venda sem recebimento</b> correspondente</li>
+          <li><b>Recebimento parcial</b> sem justificativa de retenção</li>
+          <li><b>Estorno ausente</b> depois de um cancelamento</li>
+          <li><b>Pagamento não identificado</b> que entrou e ninguém reclamou</li>
+          <li><b>Valor retido</b> pela adquirente além do prazo</li>
+          <li><b>Contrato encerrado</b> com cobrança posterior ao encerramento</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Por que uma planilha não resolve</h3>
+
+    <p>
+      Porque a planilha não guarda a origem. Quando o gerente do banco pergunta de onde veio o número,
+      a planilha não responde. O Hermes responde: este valor veio da linha 418 do arquivo OFX enviado em
+      tal data, cujo resumo criptográfico é este, importado por tal pessoa, conciliado com a cobrança de
+      tal gateway sob a justificativa registrada por tal analista, e a taxa cobrada diverge da cláusula
+      quarta do contrato anexado como documento de referência.
+    </p>
+
+    <p>
+      Essa cadeia é o produto. A diferença de valor é fácil de calcular; o que torna a diferença
+      contestável é a prova de onde cada número nasceu.
+    </p>
+
+    <div class="note">
+      <span class="h">O ganho que aparece primeiro</span>
+      <p>
+        Antes de recuperar qualquer valor, a empresa ganha a resposta para uma pergunta que hoje custa
+        dias de trabalho: quanto entrou, quanto saiu, por qual fonte, com qual taxa, e o que ainda não
+        fecha. Essa resposta deixa de depender de uma pessoa específica e passa a ser consultável.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">O problema que ele resolve</span><span class="n">04</span></div>
+</div>
+
+<div class="page" id="s03">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 03</p>
+      <h2>O caminho de <b>um dado</b></h2>
+      <p class="lead">
+        Nada entra direto na base financeira. Todo arquivo e toda sincronização passam por uma área de
+        espera, são validados, e só então são promovidos por uma decisão humana explícita.
+      </p>
+    </div>
+
+    <div class="pipeline">
+      <div class="node">
+        <span class="s">01</span>
+        <span class="n">Origem</span>
+        <span class="x">Integração, arquivo ou lançamento manual</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">02</span>
+        <span class="n">Registro bruto</span>
+        <span class="x">Guardado como veio, nunca alterado</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">03</span>
+        <span class="n">Área de espera</span>
+        <span class="x">Leitura, mapeamento e validação linha a linha</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">04</span>
+        <span class="n">Núcleo</span>
+        <span class="x">Promoção transacional, com origem apontada</span>
+      </div>
+    </div>
+
+    <div class="pipeline">
+      <div class="node">
+        <span class="s">05</span>
+        <span class="n">Conciliação</span>
+        <span class="x">Ligação entre registros do mesmo fato</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">06</span>
+        <span class="n">Auditoria</span>
+        <span class="x">Comparação contra contrato, tabela e norma</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">07</span>
+        <span class="n">Contestação</span>
+        <span class="x">Dossiê montado, autorizado e enviado</span>
+      </div>
+      <div class="link"></div>
+      <div class="node">
+        <span class="s">08</span>
+        <span class="n">Recuperação</span>
+        <span class="x">Valor recebido, com comprovante vinculado</span>
+      </div>
+    </div>
+
+    <div class="note">
+      <span class="h">Regra de ouro do núcleo</span>
+      <p>
+        Toda movimentação no Hermes aponta para o registro bruto que a originou. Se um número não tem
+        origem identificável, ele não existe na plataforma. Valores monetários são guardados com seis
+        casas decimais em precisão exata, nunca em ponto flutuante, e trafegam como texto para que
+        nenhum arredondamento aconteça em trânsito.
+      </p>
+    </div>
+
+    <h3>Por que a área de espera importa</h3>
+
+    <p>
+      O arquivo que a adquirente exporta nem sempre é o arquivo que a adquirente documenta. Cabeçalho em
+      outra linha, data em outro formato, valor com vírgula de milhar, coluna renomeada sem aviso. Se
+      esse arquivo entrasse direto na base, cada relatório posterior herdaria o erro e ninguém saberia
+      qual relatório confiar.
+    </p>
+
+    <p>
+      Na área de espera, cada linha recebe uma situação própria: válida, inválida com motivo, duplicada
+      em relação a algo que já existe, ou com aviso. A promoção é transacional: ou todas as linhas
+      válidas entram, ou nenhuma entra. As rejeitadas ficam visíveis, com o motivo, para correção e
+      reprocessamento.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">O caminho de um dado</span><span class="n">05</span></div>
+</div>
+
+<div class="page" id="s04">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 04</p>
+      <h2>Os dezenove <b>módulos</b></h2>
+      <p class="lead">
+        Cinco grupos de trabalho. A barra de navegação mostra os módulos do dia a dia e o acesso
+        completo abre a lista inteira, já filtrada pelas permissões de quem está logado.
+      </p>
+    </div>
+
+    <table>
+      <caption>Operação</caption>
+      <tbody>
+        <tr><td class="key">Visão geral</td><td>Painel de abertura, com indicadores do período e atalhos para o que exige atenção. Sem registro real, mostra estado vazio em vez de número decorativo.</td></tr>
+        <tr><td class="key">Clientes</td><td>As empresas atendidas. É a fronteira de isolamento: todo dado pertence a um cliente e nenhum analista enxerga fora da sua carteira.</td></tr>
+        <tr><td class="key">Empresas</td><td>Os CNPJ de cada cliente, com regime tributário, atividade e vínculos.</td></tr>
+        <tr><td class="key">Tarefas</td><td>Processamentos em andamento: leituras, sincronizações e auditorias. Permite acompanhar, repetir ou cancelar.</td></tr>
+        <tr><td class="key">Notificações</td><td>Avisos dirigidos a quem precisa agir, inclusive inconsistência crítica detectada na conciliação.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="rule"></div>
+
+    <table>
+      <caption>Dados</caption>
+      <tbody>
+        <tr><td class="key">Contas financeiras</td><td>Contas bancárias, de gateway e carteiras, com as abas de transações, movimentações e extratos.</td></tr>
+        <tr><td class="key">Integrações</td><td>Conexões com bancos, gateways, adquirentes e sistemas de gestão. Uma integração só aparece como conectada depois de um teste real de comunicação.</td></tr>
+        <tr><td class="key">Importação de dados</td><td>Arquivos em OFX, CSV, XLSX, XLS e PDF, com leitura, mapeamento de colunas, validação e promoção controlada.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Como a navegação se comporta</h3>
+
+    <p>
+      Módulos para os quais o usuário não tem permissão não aparecem, e abrir a rota diretamente leva
+      à página de acesso negado: esconder nunca é o controle, a verificação acontece no servidor em
+      toda chamada. Contas, transações, movimentações e extratos são abas de um mesmo módulo, porque
+      descrevem o mesmo assunto em níveis diferentes de detalhe.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">Os dezenove módulos</span><span class="n">06</span></div>
+</div>
+
+<div class="page">
+  <div class="page-body">
+    <h4 class="cont">Continuação</h4>
+
+    <table>
+      <caption>Inteligência</caption>
+      <tbody>
+        <tr><td class="key">Conciliação</td><td>Execuções por cliente e período, fila de revisão e sugestões com confiança e critérios atendidos.</td></tr>
+        <tr><td class="key">Auditorias</td><td>Execução dos verificadores, achados classificados, evidências anexadas, aprovação e reprovação.</td></tr>
+        <tr><td class="key">Taxas e cobranças</td><td>Toda taxa cobrada, com o valor esperado ao lado quando há base documental e marcação explícita quando não há.</td></tr>
+        <tr><td class="key">Vazamento de receita</td><td>Perdas detectadas pelos indicadores, separadas por estágio de maturidade do valor.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="rule"></div>
+
+    <table>
+      <caption>Fundamentação</caption>
+      <tbody>
+        <tr><td class="key">Contratos</td><td>Contratos e aditivos com cláusulas extraídas, versionadas e validadas por pessoa.</td></tr>
+        <tr><td class="key">Documentos</td><td>Biblioteca documental com leitura de texto, reconhecimento óptico para digitalizações e download auditado.</td></tr>
+        <tr><td class="key">Inteligência tributária</td><td>Regras tributárias com vigência, histórico e verificação registrada. Nenhum cálculo usa regra sem conferir a data do fato gerador.</td></tr>
+        <tr><td class="key">Relatórios</td><td>Geração em PDF, XLSX e CSV, sempre com período, filtros, fontes, metodologia, responsável e limitações declaradas.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="rule"></div>
+
+    <table>
+      <caption>Administração</caption>
+      <tbody>
+        <tr><td class="key">Usuários e permissões</td><td>Papéis, escopo de carteira, exigência de segundo fator e sessões ativas.</td></tr>
+        <tr><td class="key">Logs</td><td>Trilha de atividade, somente acréscimo. Registra login, mudança de permissão, importação, classificação, aprovação, envio, download e toda ação da camada de inteligência artificial.</td></tr>
+        <tr><td class="key">Configurações</td><td>Parâmetros da instância, cofre de credenciais sem exposição de segredo, privacidade e cookies.</td></tr>
+      </tbody>
+    </table>
+
+  </div>
+  <div class="page-foot"><span class="l">Os dezenove módulos</span><span class="n">07</span></div>
+</div>
+
+<div class="page" id="s05">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 05</p>
+      <h2>O que o Hermes <b>nunca</b> faz</h2>
+      <p class="lead">
+        Estas restrições não são preferências de projeto. Elas são a razão pela qual um número saído
+        daqui pode ser apresentado a um banco, a uma adquirente ou a um auditor.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Dez proibições permanentes</h3>
+      <ul class="plain">
+        <li><b>Não inventa dado financeiro.</b> Nenhum valor aparece sem o registro bruto que o originou.</li>
+        <li><b>Não apresenta integração como conectada</b> sem autenticação e comunicação reais verificadas.</li>
+        <li><b>Não confunde diferença com irregularidade.</b> Taxa acima da média de mercado não é, por si, cobrança indevida.</li>
+        <li><b>Não confirma irregularidade sem evidência.</b> A classificação definitiva exige documento, regra com versão, revisão humana e aprovação.</li>
+        <li><b>Não soma valor estimado com valor recuperado.</b> Os estágios nunca aparecem agregados em um total único.</li>
+        <li><b>Não envia contestação sozinho.</b> Nenhum envio automático, em nenhuma hipótese.</li>
+        <li><b>Não deixa a inteligência artificial alterar registro financeiro</b> nem confirmar irregularidade.</li>
+        <li><b>Não aplica regra tributária retroativamente</b> salvo quando a própria norma determina, e isso fica registrado.</li>
+        <li><b>Não associa registros ambíguos automaticamente.</b> Confiança insuficiente vai para a fila de revisão humana.</li>
+        <li><b>Não esconde limitação atrás de tela bonita.</b> O que não foi verificado aparece marcado como não verificado.</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <span class="h">Consequência prática para quem usa</span>
+      <p>
+        A plataforma vai deixar coisas em aberto de propósito. Uma fila de revisão com itens
+        aguardando decisão não é falha do sistema: é o sistema se recusando a adivinhar. O trabalho do
+        analista é decidir, e cada decisão fica gravada com autor, data e justificativa.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">O que o Hermes nunca faz</span><span class="n">08</span></div>
+</div>
+
+<div class="page" id="s06">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 06 · Guia de uso</p>
+      <h2>Primeiro <b>acesso</b></h2>
+      <p class="lead">
+        A plataforma roda no navegador, sem instalação. O endereço de produção é
+        <span class="mono">hermes.sylux.com.br</span> e o Chrome é o navegador de referência.
+      </p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="t">Receba a credencial inicial</span>
+        <p>
+          Quem administra a instância cria o usuário com nome, e-mail e papel. A senha tem no mínimo
+          doze caracteres e é conferida contra listas públicas de senhas vazadas: senha reaproveitada
+          de outro serviço é recusada na criação.
+        </p>
+      </li>
+      <li>
+        <span class="t">Configure o segundo fator</span>
+        <p>
+          Os papéis de proprietário e administrador, e qualquer papel que possa autorizar o envio de
+          contestação, exigem segundo fator obrigatório. No primeiro login a plataforma conduz a
+          matrícula de um aplicativo autenticador e entrega códigos de recuperação de uso único.
+          Guarde esses códigos fora da plataforma.
+        </p>
+      </li>
+      <li>
+        <span class="t">Aceite os termos</span>
+        <p>
+          Antes de abrir qualquer módulo, a plataforma apresenta os termos de uso, a política de
+          privacidade e a política de cookies na versão vigente. O aceite fica registrado com data,
+          versão do documento e identificação de quem aceitou.
+        </p>
+      </li>
+      <li>
+        <span class="t">Escolha o tema</span>
+        <p>
+          Dois temas, claro e escuro, com a mesma forma de componentes e apenas as cores invertidas. A
+          escolha fica gravada por usuário. Na primeira visita, a plataforma segue a preferência
+          declarada pelo sistema operacional.
+        </p>
+      </li>
+      <li>
+        <span class="t">Confira suas sessões</span>
+        <p>
+          Em configurações, a lista de sessões ativas mostra endereço de origem, navegador e validade
+          de cada acesso, e permite encerrar qualquer uma delas. Sessão que você não reconhece deve ser
+          encerrada e comunicada ao administrador.
+        </p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <span class="h">Como a sessão funciona por dentro</span>
+      <p>
+        O token de acesso vale quinze minutos e vive apenas na memória da aba aberta, nunca no
+        armazenamento do navegador. A renovação usa um cookie que o script da página não consegue ler,
+        com rotação a cada uso: se alguém tentar reutilizar um token de renovação já gasto, a família
+        inteira de sessões é revogada na hora.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Primeiro acesso</span><span class="n">09</span></div>
+</div>
+
+<div class="page" id="s07">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 07 · Guia de uso</p>
+      <h2>Cliente, empresa <b>e contas</b></h2>
+      <p class="lead">
+        Esta é a base de tudo. Sem cliente não há isolamento, sem empresa não há regime tributário, e
+        sem conta financeira não há onde pendurar um extrato.
+      </p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="t">Cadastre o cliente</span>
+        <p>
+          Em Clientes, o registro identifica a empresa atendida e define a fronteira de visibilidade.
+          Todo dado financeiro, documento, achado e relatório nasce preso a um cliente. Analistas com
+          carteira restrita só enxergam os clientes atribuídos a eles, e isso é garantido em duas
+          camadas independentes: na aplicação e no próprio banco de dados.
+        </p>
+      </li>
+      <li>
+        <span class="t">Cadastre as empresas do cliente</span>
+        <p>
+          Um cliente pode ter vários CNPJ. Cada empresa guarda razão social, nome fantasia, inscrição,
+          regime tributário e atividade. O regime importa: é ele que determina quais regras tributárias
+          o módulo de tributação considera aplicáveis.
+        </p>
+      </li>
+      <li>
+        <span class="t">Cadastre as contas financeiras</span>
+        <p>
+          Conta bancária, conta de gateway, conta de adquirente ou carteira digital. Informe
+          instituição, agência, número, tipo e moeda. Cada conta é o endereço onde os extratos e as
+          movimentações vão pousar, e é por ela que a conciliação sabe o que comparar com o quê.
+        </p>
+      </li>
+      <li>
+        <span class="t">Anexe o que fundamenta as cobranças</span>
+        <p>
+          Antes de auditar, suba os contratos, aditivos e tabelas de taxas da empresa em Documentos.
+          Sem eles, a auditoria consegue apontar diferença entre fontes, mas não consegue dizer que uma
+          taxa está acima do contratado: ela marcará o achado como sem fundamentação documental
+          localizada, que é uma afirmação diferente e mais fraca.
+        </p>
+      </li>
+    </ol>
+
+    <div class="grid-3">
+      <div class="kpi">
+        <span class="n">1</span>
+        <span class="l">Cliente</span>
+        <span class="d">Fronteira de isolamento e de carteira</span>
+      </div>
+      <div class="kpi">
+        <span class="n">N</span>
+        <span class="l">Empresas</span>
+        <span class="d">Um CNPJ cada, com regime tributário próprio</span>
+      </div>
+      <div class="kpi">
+        <span class="n">N</span>
+        <span class="l">Contas</span>
+        <span class="d">Bancos, gateways, adquirentes e carteiras</span>
+      </div>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Cliente, empresa e contas</span><span class="n">10</span></div>
+</div>
+
+<div class="page" id="s08">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 08 · Guia de uso</p>
+      <h2>Trazendo <b>os dados</b></h2>
+      <p class="lead">
+        Há dois caminhos: conectar a fonte, quando ela oferece acesso programático, ou enviar o
+        arquivo que ela exporta. Os dois terminam no mesmo lugar, com a mesma validação.
+      </p>
+    </div>
+
+    <h3>Caminho A · Integração</h3>
+
+    <p>
+      Em Integrações, o catálogo lista os provedores preparados e o que cada um sabe fazer. O fluxo é
+      sempre o mesmo: criar a integração, autenticar, testar a conexão e só então sincronizar um
+      período. O estado conectado é concedido exclusivamente pelo teste de conexão, porque uma
+      credencial salva não prova que a comunicação funciona.
+    </p>
+
+    <table>
+      <caption>Provedores preparados na arquitetura</caption>
+      <tbody>
+        <tr><td class="key">Gestão empresarial</td><td>Conta Azul</td></tr>
+        <tr><td class="key">Cobrança e gateways</td><td>Asaas, Stripe, Mercado Pago, Pagar.me</td></tr>
+        <tr><td class="key">Agregadores bancários</td><td>Pluggy, Belvo</td></tr>
+        <tr><td class="key">Open Finance</td><td>Open Finance Brasil e instituições com API empresarial</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note">
+      <span class="h">Leia antes de prometer integração ao cliente</span>
+      <p>
+        A lista acima descreve adaptadores preparados e testados contra a suíte de contrato da
+        plataforma. Nenhuma delas foi validada contra o ambiente real do provedor, porque até a data
+        deste documento não havia credencial de produção disponível. Enquanto isso não acontecer, o
+        caminho operacional de produção é o envio de arquivos.
+      </p>
+    </div>
+
+    <h3>Caminho B · Importação de arquivos</h3>
+
+    <p>
+      Em Importação de dados, vários arquivos podem ser enviados de uma vez. A plataforma reconhece o
+      formato, lê o conteúdo, aplica reconhecimento óptico em documentos digitalizados e apresenta uma
+      amostra do que entendeu antes de qualquer gravação. Enviar o mesmo arquivo duas vezes não
+      duplica nada: a plataforma compara o resumo criptográfico do conteúdo, reconhece o reenvio e
+      leva você para a importação que já existia.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">Trazendo os dados</span><span class="n">11</span></div>
+</div>
+
+<div class="page">
+  <div class="page-body">
+    <h4 class="cont">Continuação</h4>
+
+    <table>
+      <caption>Situações de uma importação</caption>
+      <tbody>
+        <tr><td class="key"><span class="dot"></span>Na fila de leitura</td><td>O arquivo foi guardado e aguarda processamento. Nada foi gravado na base financeira.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Lendo o arquivo</td><td>A leitura está em andamento, com formato e separador sendo detectados.</td></tr>
+        <tr><td class="key"><span class="dot warn"></span>Aguardando mapeamento</td><td>A plataforma não reconheceu sozinha todas as colunas necessárias e espera que você aponte qual coluna é data, valor, descrição e identificador.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Validando as linhas</td><td>Cada linha está sendo conferida contra o formato esperado e contra o que já existe na base.</td></tr>
+        <tr><td class="key"><span class="dot cold"></span>Pronta para importar</td><td>Resultado disponível para conferência: linhas válidas, inválidas com motivo, duplicadas e com aviso.</td></tr>
+        <tr><td class="key"><span class="dot ok"></span>Importada</td><td>As linhas válidas foram promovidas ao núcleo financeiro, em uma única transação.</td></tr>
+        <tr><td class="key"><span class="dot hot"></span>Rejeitada ou com falha</td><td>O arquivo foi recusado ou a leitura falhou. O motivo fica registrado e o arquivo pode ser reprocessado depois da correção.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Conferência antes de promover</h3>
+
+    <p>
+      A tela de promoção exige duas decisões explícitas: se as linhas com aviso entram junto, e a
+      confirmação de que os valores foram conferidos contra o documento original. Extratos bancários
+      trazem ainda a comparação entre o saldo informado no arquivo e o saldo que resulta dos
+      lançamentos lidos. Quando os dois não batem, a importação para e mostra a diferença, em vez de
+      promover números que já nascem errados.
+    </p>
+
+    <p>
+      Depois da promoção, a tela informa quantas linhas entraram, quantas foram ignoradas por
+      duplicidade e quais links levam direto aos registros criados. Esse resumo fica no histórico da
+      importação e pode ser consultado meses depois, junto com o arquivo original e seu resumo
+      criptográfico.
+    </p>
+
+    <div class="note">
+      <span class="h">Formatos aceitos</span>
+      <p>
+        OFX, CSV, XLSX, XLS e PDF, cobrindo extratos bancários, relatórios de gateway, planilhas de
+        taxas, relatórios de vendas, documentos fiscais e contratos. Documentos digitalizados passam
+        por reconhecimento óptico antes da leitura dos campos.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Trazendo os dados</span><span class="n">12</span></div>
+</div>
+
+<div class="page" id="s09">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 09 · Guia de uso</p>
+      <h2>Conciliação</h2>
+      <p class="lead">
+        Conciliar é afirmar que dois ou mais registros, vindos de fontes diferentes, descrevem o mesmo
+        fato financeiro. No Hermes, toda afirmação dessas carrega justificativa e pode ser desfeita.
+      </p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="t">Abra uma execução</span>
+        <p>
+          Escolha o cliente, o período e o escopo. A execução processa os registros daquele recorte e
+          devolve os itens classificados, sem tocar em períodos anteriores já fechados.
+        </p>
+      </li>
+      <li>
+        <span class="t">Deixe o motor propor</span>
+        <p>
+          O motor compara identificador da transação, identificador da cobrança, valor bruto, valor
+          líquido, data, data de liquidação, descrição, parcela, taxa, instituição e referência
+          externa. Cada candidato recebe uma pontuação de confiança e a lista dos critérios atendidos.
+        </p>
+      </li>
+      <li>
+        <span class="t">Revise o que ficou em aberto</span>
+        <p>
+          A ligação automática só acontece quando a confiança é alta e existe um único candidato
+          plausível. Qualquer ambiguidade vai para a fila de revisão, com todos os candidatos à vista,
+          cada um com sua pontuação e seus critérios.
+        </p>
+      </li>
+      <li>
+        <span class="t">Decida e justifique</span>
+        <p>
+          Ao ligar manualmente dois registros, a justificativa é obrigatória e não pode ser vazia. Ao
+          desfazer uma ligação, o motivo também. As duas ações ficam no histórico do item, com autor e
+          data, e qualquer uma delas pode ser revista depois.
+        </p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <span class="h">O que é valor material</span>
+      <p>
+        O limite que separa uma diferença trivial de uma inconsistência crítica é um parâmetro da
+        instância, não uma constante escondida no código. Hoje ele está em cem reais e pode ser
+        ajustado em configurações, com o ajuste registrado na trilha.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Conciliação</span><span class="n">13</span></div>
+</div>
+
+<div class="page">
+  <div class="page-body">
+    <h4 class="cont">Continuação</h4>
+
+    <table>
+      <caption>Como cada item termina</caption>
+      <tbody>
+        <tr><td class="key"><span class="dot ok"></span>Conciliado automaticamente</td><td>Confiança alta e candidato único. A ligação ainda registra critérios e confiança.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Conciliado com ressalvas</td><td>A ligação é defensável, mas há um ponto divergente registrado, como data fora do prazo esperado.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Divergência</td><td>Os registros se correspondem, porém os valores não fecham. Vira entrada para a auditoria.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Duplicado</td><td>Dois registros descrevem o mesmo fato na mesma fonte.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Sem correspondência</td><td>Nada na outra ponta. Venda sem recebimento e recebimento sem origem caem aqui.</td></tr>
+        <tr><td class="key"><span class="dot"></span>Aguardando revisão</td><td>Candidatos existem, nenhum é conclusivo. Espera decisão humana.</td></tr>
+        <tr><td class="key"><span class="dot hot"></span>Inconsistência crítica</td><td>A divergência afeta saldo bancário já conciliado ou rompe a identidade contábil por valor material. Gera notificação imediata.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>O exemplo que o motor resolve</h3>
+
+    <p>
+      Uma venda é registrada no sistema de gestão. Uma cobrança correspondente é criada no gateway. O
+      pagamento é processado, a taxa é descontada, e o valor líquido é liquidado na conta bancária
+      três dias depois. São quatro registros, de três fontes, com três valores diferentes e duas datas
+      diferentes, descrevendo um único fato.
+    </p>
+
+    <p>
+      O motor liga os quatro, calcula a diferença entre o bruto e o líquido, identifica quanto dessa
+      diferença é taxa declarada e quanto não tem explicação, e entrega o resultado com o grau de
+      confiança da ligação. O que sobra sem explicação é exatamente o que a auditoria vai investigar
+      na seção seguinte.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">Conciliação</span><span class="n">14</span></div>
+</div>
+
+<div class="page" id="s10">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 10 · Guia de uso</p>
+      <h2>Auditoria por <b>evidência</b></h2>
+      <p class="lead">
+        A auditoria não procura valores diferentes. Ela verifica se cada cobrança está de acordo com a
+        condição contratual, documental ou normativa que deveria autorizá-la.
+      </p>
+    </div>
+
+    <h3>O que entra na verificação</h3>
+
+    <div class="grid-2">
+      <div>
+        <h4>Fontes de validação</h4>
+        <ul class="plain">
+          <li>Contratos e aditivos com cláusulas extraídas</li>
+          <li>Tabelas de taxas vigentes na data do fato</li>
+          <li>Comprovantes, extratos e notas fiscais</li>
+          <li>Documentação do provedor</li>
+          <li>Legislação aplicável, com vigência conferida</li>
+          <li>Histórico de transações da própria conta</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Categorias auditáveis</h4>
+        <ul class="plain">
+          <li>Taxas bancárias, de adquirência e de gateway</li>
+          <li>Antecipações e parcelamentos</li>
+          <li>Juros, multas e encargos</li>
+          <li>Cancelamentos, encerramentos e quebras</li>
+          <li>Impostos e despesas operacionais</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Como ler um achado</h3>
+
+    <p>
+      Cada achado é um bloco de doze informações, e nenhuma delas é opcional: valor esperado, valor
+      cobrado, diferença, origem do dado, regra utilizada com a versão aplicada, documento de
+      referência, fonte, grau de confiança, impacto financeiro, fundamentação, limitações da análise e
+      se há necessidade de validação adicional.
+    </p>
+
+    <div class="note">
+      <span class="h">Separação obrigatória de responsabilidade</span>
+      <p>
+        Quem classifica um achado não é quem aprova a auditoria. A plataforma verifica isso no
+        servidor, em toda rota, independentemente do que a tela mostra ou esconde.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Auditoria por evidência</span><span class="n">15</span></div>
+</div>
+
+<div class="page">
+  <div class="page-body">
+    <h4 class="cont">Continuação</h4>
+
+    <table>
+      <caption>Classificações possíveis</caption>
+      <tbody>
+        <tr><td class="key">Regular</td><td>A cobrança bate com a condição que a autoriza.</td></tr>
+        <tr><td class="key">Divergência identificada</td><td>Há diferença apurada, sem conclusão sobre quem está certo.</td></tr>
+        <tr><td class="key">Possivelmente indevida</td><td>A diferença tem indício de erro na cobrança, mas falta fechamento probatório.</td></tr>
+        <tr><td class="key">Duplicada</td><td>A mesma cobrança aparece duas vezes.</td></tr>
+        <tr><td class="key">Acima da taxa contratada</td><td>A taxa cobrada excede a cláusula vigente na data do fato gerador.</td></tr>
+        <tr><td class="key">Sem fundamentação localizada</td><td>Nenhum documento disponível autoriza a cobrança. Não é o mesmo que indevida.</td></tr>
+        <tr><td class="key">Possível inconsistência tributária</td><td>O tratamento tributário parece divergir da norma vigente.</td></tr>
+        <tr><td class="key">Necessita revisão especializada</td><td>O caso exige conhecimento específico antes de qualquer classificação.</td></tr>
+        <tr><td class="key">Irregularidade confirmada</td><td>Só com documento, regra versionada, revisão humana e auditoria aprovada. A plataforma recusa esta classificação se faltar qualquer um dos quatro.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="quote">
+      Uma taxa superior à média de mercado não é automaticamente indevida. O que torna uma cobrança
+      contestável é a condição que ela deveria respeitar, não a comparação com o vizinho.
+    </div>
+
+    <h3>O ciclo de uma auditoria</h3>
+
+    <p>
+      Criar a auditoria sobre um cliente, um período e um escopo. Executar os verificadores. Revisar os
+      achados um a um, anexando a evidência antes de classificar. Submeter à aprovação, que é feita por
+      outra pessoa. Auditoria aprovada é o que habilita a montagem de uma contestação, e auditoria
+      reprovada volta com o motivo registrado.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">Auditoria por evidência</span><span class="n">16</span></div>
+</div>
+
+<div class="page" id="s11">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 11 · Guia de uso</p>
+      <h2>Vazamento <b>de receita</b></h2>
+      <p class="lead">
+        O módulo procura perdas que não aparecem em nenhum relatório porque ninguém as registrou como
+        perda. Ele existe para encontrar o dinheiro que saiu sem ser notado.
+      </p>
+    </div>
+
+    <h3>Os estágios de um valor</h3>
+
+    <p>
+      Esta é a parte mais importante do módulo e a mais fácil de usar errado. Um valor percorre
+      estágios, e a plataforma nunca os soma em um total único: isso produziria dupla contagem.
+    </p>
+
+    <table>
+      <caption>Da suspeita ao caixa</caption>
+      <tbody>
+        <tr><td class="key">Identificado</td><td>A perda foi detectada por um indicador, com o registro de origem apontado.</td></tr>
+        <tr><td class="key">Estimado</td><td>O valor foi calculado por projeção ou amostra, e está marcado como estimativa.</td></tr>
+        <tr><td class="key">Em análise</td><td>Alguém está apurando, e a conclusão ainda não existe.</td></tr>
+        <tr><td class="key">Validado</td><td>A apuração fechou com evidência suficiente.</td></tr>
+        <tr><td class="key">Contestado</td><td>A reclamação foi autorizada e enviada à contraparte.</td></tr>
+        <tr><td class="key">Recuperado</td><td>O dinheiro voltou, com comprovante vinculado ao achado.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="quote">
+      Valor estimado nunca é exibido como valor recuperado. Promover um estágio exige justificativa.
+    </div>
+
+    <h3>Os indicadores</h3>
+
+    <div class="grid-2">
+      <div>
+        <ul class="plain">
+          <li>Receita potencialmente perdida</li>
+          <li>Valores em análise</li>
+          <li>Valores contestados</li>
+          <li>Valores aprovados para recuperação</li>
+          <li>Valores efetivamente recuperados</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="plain">
+          <li>Taxas excedentes identificadas</li>
+          <li>Divergências pendentes</li>
+          <li>Perdas recorrentes</li>
+          <li>Economia comprovada</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="note">
+      <span class="h">Sem achado duplicado</span>
+      <p>
+        Um mesmo fato financeiro não gera dois achados independentes em detectores diferentes. Quando
+        dois indicadores apontam para o mesmo evento, eles se agrupam em um único achado com várias
+        evidências, para que o impacto não seja contado duas vezes.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Vazamento de receita</span><span class="n">17</span></div>
+</div>
+
+<div class="page" id="s12">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 12 · Guia de uso</p>
+      <h2>Contratos, documentos <b>e tributos</b></h2>
+      <p class="lead">
+        Sem base documental, a auditoria vira opinião. Estes três módulos são onde a opinião vira
+        fundamentação.
+      </p>
+    </div>
+
+    <h3>Documentos</h3>
+
+    <p>
+      A biblioteca aceita contratos, aditivos, termos de encerramento, notas fiscais, comprovantes,
+      recibos, documentos bancários, tabelas de taxas e documentos tributários. O arquivo original é
+      preservado como foi recebido e nunca é alterado. Digitalizações passam por reconhecimento óptico
+      de texto, e o texto extraído fica consultável ao lado do original. Todo download é registrado na
+      trilha, com quem baixou, quando e de qual documento.
+    </p>
+
+    <h3>Contratos</h3>
+
+    <p>
+      O contrato é mais do que um arquivo: é um conjunto de cláusulas. A plataforma extrai valores,
+      percentuais, multas, prazos, juros, condições de cancelamento, regras de reajuste, obrigações e
+      condições de encerramento, mantendo a referência ao documento e ao trecho de origem sempre que
+      tecnicamente possível.
+    </p>
+
+    <p>
+      Cada cláusula pode ser corrigida, e a correção gera versão no histórico em vez de sobrescrever o
+      que havia antes. Cláusula validada por pessoa recebe a marcação de validação humana, e é essa
+      marcação que a auditoria procura quando precisa afirmar que uma taxa está acima do contratado.
+    </p>
+
+    <h3>Inteligência tributária</h3>
+
+    <p>
+      Regras tributárias têm vigência, e vigência tem data. Toda consulta que alimenta cálculo informa
+      obrigatoriamente a data do fato gerador, e a plataforma devolve a regra que valia naquele dia,
+      não a que vale hoje. Aplicação retroativa é proibida, salvo quando a própria norma determina, e
+      esse caso fica registrado de forma explícita.
+    </p>
+
+    <div class="note">
+      <span class="h">Estado da base tributária</span>
+      <p>
+        O módulo está implementado e a base de regras está deliberadamente vazia. Nenhuma norma foi
+        cadastrada sem conferência de fonte oficial e de vigência, porque uma regra errada aqui
+        contamina todo cálculo que dependa dela. O cadastro é feito regra a regra, com verificação
+        registrada e histórico de alterações.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Contratos, documentos e tributos</span><span class="n">18</span></div>
+</div>
+
+<div class="page" id="s13">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 13 · Guia de uso</p>
+      <h2>Contestação <b>e recuperação</b></h2>
+      <p class="lead">
+        É aqui que o trabalho vira dinheiro de volta. E é aqui que a plataforma é mais rígida, porque
+        um envio malfundamentado custa credibilidade com a contraparte.
+      </p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="t">Reúna os achados</span>
+        <p>
+          Uma contestação agrupa achados aprovados sobre o mesmo contrato, a mesma conta ou a mesma
+          contraparte. Achado sem auditoria aprovada não entra.
+        </p>
+      </li>
+      <li>
+        <span class="t">Monte a fundamentação</span>
+        <p>
+          O dossiê reúne o valor pretendido, as evidências documentais anexadas, as regras aplicadas
+          com versão e o percurso do dado desde o arquivo original. A plataforma recusa a montagem
+          quando falta evidência obrigatória.
+        </p>
+      </li>
+      <li>
+        <span class="t">Obtenha a autorização</span>
+        <p>
+          Quem monta não autoriza. A autorização exige permissão específica e segundo fator no momento
+          da ação. Sem autorização registrada, o envio não acontece.
+        </p>
+      </li>
+      <li>
+        <span class="t">Registre o envio e acompanhe</span>
+        <p>
+          O envio é sempre um ato humano: não existe envio automático em hipótese alguma. A partir
+          daí, cada resposta, prazo e tratativa da contraparte é registrada como evento no histórico.
+        </p>
+      </li>
+      <li>
+        <span class="t">Registre a recuperação</span>
+        <p>
+          Valor recuperado só entra vinculado ao comprovante que o demonstra. É esse vínculo que
+          permite dizer ao cliente, com documento na mão, quanto a operação devolveu ao caixa.
+        </p>
+      </li>
+    </ol>
+
+    <div class="grid-3">
+      <div class="kpi">
+        <span class="n">1</span>
+        <span class="l">Classifica</span>
+        <span class="d">O analista ou o auditor marca e fundamenta o achado</span>
+      </div>
+      <div class="kpi">
+        <span class="n">2</span>
+        <span class="l">Aprova</span>
+        <span class="d">Outra pessoa aprova a auditoria que contém o achado</span>
+      </div>
+      <div class="kpi">
+        <span class="n">3</span>
+        <span class="l">Autoriza</span>
+        <span class="d">Uma terceira pessoa autoriza o envio, com segundo fator</span>
+      </div>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Contestação e recuperação</span><span class="n">19</span></div>
+</div>
+
+<div class="page" id="s14">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 14 · Guia de uso</p>
+      <h2>Relatórios <b>e assistente</b></h2>
+      <p class="lead">
+        O relatório é o que chega às mãos do cliente. Por isso ele carrega não só o resultado, mas as
+        condições em que o resultado foi produzido.
+      </p>
+    </div>
+
+    <h3>O que todo relatório declara</h3>
+
+    <div class="grid-2">
+      <div>
+        <ul class="plain">
+          <li><b>Período</b> coberto pela análise</li>
+          <li><b>Cliente</b> e empresas incluídas</li>
+          <li><b>Filtros</b> aplicados na seleção</li>
+          <li><b>Fontes</b> dos dados utilizados</li>
+          <li><b>Metodologia</b> de apuração</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="plain">
+          <li><b>Data</b> de geração</li>
+          <li><b>Responsável</b> pela emissão</li>
+          <li><b>Evidências</b> que sustentam os números</li>
+          <li><b>Observações</b> do analista</li>
+          <li><b>Limitações</b> conhecidas da análise</li>
+        </ul>
+      </div>
+    </div>
+
+    <p>
+      Os tipos disponíveis cobrem auditorias, conciliações, taxas, cobranças divergentes, vazamento de
+      receita, recuperação financeira, tributos, contratos, movimentações e despesas, em PDF, XLSX e
+      CSV. A geração acontece em segundo plano e o download usa endereço assinado de validade curta,
+      com registro na trilha.
+    </p>
+
+    <h3>O assistente</h3>
+
+    <p>
+      A camada de inteligência artificial é auxiliar e opera sobre o núcleo, nunca no lugar dele. Ela
+      interpreta documentos, classifica transações, aponta anomalias, sugere correspondências de
+      conciliação, resume auditorias, organiza evidências e ajuda a redigir fundamentação.
+    </p>
+
+    <p>
+      Cálculo financeiro, conciliação determinística e aplicação de regra contratual não passam por
+      ela: isso é feito por mecanismos que dão o mesmo resultado toda vez que são executados sobre os
+      mesmos dados. Toda resposta do assistente apresenta origem, evidências, critérios, confiança e
+      limitações, e toda interação fica registrada na trilha com entrada e saída.
+    </p>
+
+    <div class="note">
+      <span class="h">Limites rígidos do assistente</span>
+      <p>
+        Ele não altera registro financeiro, não confirma irregularidade e não executa operação
+        sensível. Se a sugestão dele for aceita, quem responde pela decisão é a pessoa que a aceitou,
+        e é o nome dela que fica no histórico.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Relatórios e assistente</span><span class="n">20</span></div>
+</div>
+
+<div class="page" id="s15">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 15 · Governança</p>
+      <h2>Papéis <b>e permissões</b></h2>
+      <p class="lead">
+        As permissões são granulares por módulo e por verbo. Os papéis abaixo são combinações prontas,
+        e cada uma existe para sustentar uma separação de responsabilidade específica.
+      </p>
+    </div>
+
+    <table>
+      <caption>Papéis da plataforma</caption>
+      <thead>
+        <tr><th>Papel</th><th>Alcance</th><th>Segundo fator</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="key">Proprietário</td><td>Tudo, incluindo gestão de usuários e parâmetros da instância</td><td>Obrigatório</td></tr>
+        <tr><td class="key">Administrador</td><td>Configuração, integrações e usuários. Não autoriza contestação</td><td>Obrigatório</td></tr>
+        <tr><td class="key">Analista</td><td>Operação diária: importar, conciliar, analisar. Não aprova nem autoriza</td><td>Recomendado</td></tr>
+        <tr><td class="key">Auditor</td><td>Classifica achados, aprova auditorias e monta contestação. Não autoriza o envio</td><td>Recomendado</td></tr>
+        <tr><td class="key">Leitor</td><td>Somente leitura</td><td>Recomendado</td></tr>
+        <tr><td class="key">Portal do cliente</td><td>Acesso restrito aos dados do próprio cliente</td><td>Recomendado</td></tr>
+      </tbody>
+    </table>
+
+    <h3>As três separações obrigatórias</h3>
+
+    <ul class="plain">
+      <li><b>Classificar e aprovar</b> são de pessoas diferentes. Quem marca o achado não aprova a auditoria.</li>
+      <li><b>Montar e autorizar</b> são de pessoas diferentes. Quem reúne a contestação não autoriza o envio.</li>
+      <li><b>Conectar e aprovar escrita externa</b> são de pessoas diferentes. Quem configura a integração não aprova operação que escreve fora da plataforma.</li>
+    </ul>
+
+    <h3>Carteira de clientes</h3>
+
+    <p>
+      Um usuário pode ter a visão restrita a determinados clientes. A restrição não é só de tela: ela
+      desce até o banco de dados, onde cada consulta recebe o escopo do usuário autenticado. Uma
+      consulta mal escrita devolve zero linhas em vez de devolver dado de outro cliente, e esse
+      comportamento é verificado por testes automáticos que bloqueiam a publicação quando falham.
+    </p>
+  </div>
+  <div class="page-foot"><span class="l">Papéis e permissões</span><span class="n">21</span></div>
+</div>
+
+<div class="page" id="s16">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 16 · Governança</p>
+      <h2>Rotina <b>operacional</b></h2>
+      <p class="lead">
+        A plataforma funciona melhor como hábito do que como mutirão. Abaixo, uma cadência de
+        referência para uma empresa com três a cinco fontes financeiras.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Diário</h3>
+      <ul class="plain">
+        <li>Abrir a visão geral e checar as notificações de inconsistência crítica</li>
+        <li>Enviar os arquivos do dia anterior, ou conferir se a sincronização automática concluiu</li>
+        <li>Conferir as tarefas: nenhuma leitura ou sincronização deve ficar presa</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>Semanal</h3>
+      <ul class="plain">
+        <li>Executar a conciliação do período e zerar a fila de revisão, decidindo item a item</li>
+        <li>Classificar os achados novos, anexando a evidência antes de classificar</li>
+        <li>Revisar as linhas rejeitadas nas importações e reprocessar o que foi corrigido</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>Mensal</h3>
+      <ul class="plain">
+        <li>Fechar o período: aprovar as auditorias e consolidar os achados do mês</li>
+        <li>Montar e autorizar as contestações do que ficou validado</li>
+        <li>Emitir o relatório do cliente, com limitações declaradas</li>
+        <li>Conferir o módulo de vazamento: o que foi recuperado, o que segue em análise</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>Trimestral</h3>
+      <ul class="plain">
+        <li>Revisar usuários, papéis e carteiras: quem saiu da empresa não deve ter sessão ativa</li>
+        <li>Conferir a validade das credenciais de integração e renovar o que vence</li>
+        <li>Revisar as regras tributárias cadastradas e registrar nova verificação de vigência</li>
+      </ul>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Rotina operacional</span><span class="n">22</span></div>
+</div>
+
+<div class="page" id="s17">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 17 · Governança</p>
+      <h2>Segurança <b>e privacidade</b></h2>
+      <p class="lead">
+        O Hermes guarda dado financeiro de terceiros, credencial de acesso a instituição financeira e
+        contrato comercial. O modelo de ameaça parte do pressuposto de que o prejuízo de um vazamento
+        aqui não é da plataforma: é do cliente atendido.
+      </p>
+    </div>
+
+    <table>
+      <caption>Controles em vigor</caption>
+      <tbody>
+        <tr><td class="key">Senha</td><td>Algoritmo moderno de derivação com custo de memória, mínimo de doze caracteres e verificação contra listas de senhas vazadas</td></tr>
+        <tr><td class="key">Segundo fator</td><td>Aplicativo autenticador conforme padrão aberto, segredo guardado cifrado, códigos de recuperação de uso único</td></tr>
+        <tr><td class="key">Sessão</td><td>Token de acesso curto em memória, renovação por cookie inacessível ao script da página, rotação a cada uso e revogação em cadeia ao detectar reuso</td></tr>
+        <tr><td class="key">Isolamento</td><td>Duas camadas independentes: escopo de cliente na aplicação e segurança em nível de linha no banco de dados</td></tr>
+        <tr><td class="key">Credenciais</td><td>Guardadas cifradas e jamais devolvidas por nenhuma rota da interface</td></tr>
+        <tr><td class="key">Trilha</td><td>Registro somente acréscimo de login, falha de login, mudança de permissão, conexão e revogação de integração, importação, promoção, classificação, aprovação, autorização, envio, geração e download de relatório, acesso a documento e ação do assistente</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Privacidade</h3>
+
+    <p>
+      A coleta é limitada ao necessário para conciliar e auditar. Identificação de contraparte, como
+      CPF ou CNPJ de terceiro, só é usada como critério de correspondência quando houver autorização
+      para isso. A plataforma mantém páginas públicas de termos, privacidade e cookies, exige aceite
+      versionado antes do uso e oferece, em configurações, a área de privacidade onde o usuário vê o
+      que foi registrado sobre ele.
+    </p>
+
+    <div class="note">
+      <span class="h">O que isso significa na prática</span>
+      <p>
+        Qualquer pergunta sobre quem viu, quem mudou e quando, tem resposta consultável na própria
+        plataforma. Essa é a condição para usar o Hermes como fonte em uma discussão com banco,
+        adquirente ou fisco.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Segurança e privacidade</span><span class="n">23</span></div>
+</div>
+
+<div class="page" id="s18">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 18 · Transparência</p>
+      <h2>Estado atual <b>e limites</b></h2>
+      <p class="lead">
+        Esta seção existe porque a plataforma proíbe esconder limitação atrás de interface. O que vale
+        para o produto vale para este documento.
+      </p>
+    </div>
+
+    <table>
+      <caption>Situação por fase de construção</caption>
+      <tbody>
+        <tr><td class="key">Fundação e design</td><td>Concluídas. Biblioteca de componentes, dois temas e catálogo visual de revisão</td></tr>
+        <tr><td class="key">Núcleo financeiro</td><td>Implementado e verificado, incluindo leitura óptica de documentos</td></tr>
+        <tr><td class="key">Integrações</td><td>Implementadas, porém não validadas contra ambiente real de provedor</td></tr>
+        <tr><td class="key">Conciliação</td><td>Implementada e verificada no servidor</td></tr>
+        <tr><td class="key">Auditoria e vazamento</td><td>Implementados e verificados no servidor</td></tr>
+        <tr><td class="key">Documentos e tributação</td><td>Implementados. Base de regras tributárias vazia por decisão</td></tr>
+        <tr><td class="key">Assistente</td><td>Implementado e revisado, operando sobre modelo da família Claude</td></tr>
+        <tr><td class="key">Produção</td><td>No ar e verificada externamente em dezembro de 2026</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Limitações declaradas</h3>
+
+    <ul class="plain">
+      <li><b>Nenhuma integração foi validada com provedor real</b> por falta de credencial de produção. Até lá, o caminho operacional é o envio de arquivos.</li>
+      <li><b>A base de regras tributárias está vazia</b> por decisão: nenhuma norma entra sem conferência de fonte oficial e de vigência.</li>
+      <li><b>A chave de criptografia de produção ainda é a de desenvolvimento</b> e precisa ser trocada.</li>
+      <li><b>A rotina de backup foi dispensada por decisão de produto</b> no ambiente atual. Sem ela, perda de volume é definitiva.</li>
+      <li><b>O acervo de documentos não tem segunda cópia nem versionamento:</b> apagar um objeto é definitivo.</li>
+      <li><b>O painel inicial não exibe indicador sem dado real.</b> Isso é proposital e não é tela quebrada.</li>
+    </ul>
+
+    <div class="note">
+      <span class="h">Como interpretar esta seção</span>
+      <p>
+        Nenhum item acima impede conciliar, auditar e fundamentar contestação a partir de arquivos.
+        Todos são pré-requisitos para ampliar o uso: conectar provedores, cadastrar regras tributárias
+        e custodiar credencial de cliente em produção.
+      </p>
+    </div>
+  </div>
+  <div class="page-foot"><span class="l">Estado atual e limites</span><span class="n">24</span></div>
+</div>
+
+<div class="page" id="s19">
+  <div class="page-body">
+    <div class="section-head">
+      <p class="eyebrow">Seção 19</p>
+      <h2>Glossário</h2>
+      <p class="lead">
+        Os termos abaixo aparecem na interface com significado preciso. Usá-los com o sentido certo
+        evita a maior parte dos mal-entendidos entre a equipe e o cliente.
+      </p>
+    </div>
+
+    <table>
+      <tbody>
+        <tr><td class="key">Registro bruto</td><td>O dado exatamente como a fonte entregou, preservado sem alteração. É a prova de origem de toda movimentação.</td></tr>
+        <tr><td class="key">Área de espera</td><td>Zona intermediária onde o dado importado é lido e validado antes de qualquer gravação na base financeira.</td></tr>
+        <tr><td class="key">Promoção</td><td>Ato de mover linhas válidas da área de espera para o núcleo financeiro, em uma única transação.</td></tr>
+        <tr><td class="key">Correspondência</td><td>Ligação declarada entre registros de fontes diferentes que descrevem o mesmo fato financeiro.</td></tr>
+        <tr><td class="key">Confiança</td><td>Pontuação que mede quanto os critérios de correspondência foram atendidos. Confiança alta com candidato único permite ligação automática.</td></tr>
+        <tr><td class="key">Achado</td><td>Ocorrência apurada pela auditoria ou pelos detectores de vazamento, com valor, origem, regra, evidência e limitações.</td></tr>
+        <tr><td class="key">Evidência</td><td>Documento ou registro anexado que sustenta um achado. Sem ela, não existe irregularidade confirmada.</td></tr>
+        <tr><td class="key">Valor material</td><td>Limite, configurável na instância, acima do qual uma divergência passa a ser tratada como inconsistência crítica.</td></tr>
+        <tr><td class="key">Contestação</td><td>Reclamação formal montada a partir de achados aprovados, autorizada por pessoa com poder específico.</td></tr>
+        <tr><td class="key">Trilha de atividade</td><td>Registro somente acréscimo de tudo que foi feito na plataforma, com autor, data e contexto.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="page-foot"><span class="l">Glossário</span><span class="n">25</span></div>
+</div>
+
+<div class="page">
+  <div class="page-body end">
+    <div class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 901.67 1000" role="img" aria-label="Hermes"><path fill="currentColor" fill-rule="evenodd" d="M9.3 0 L380.3 0 L385 3.7 L385 14.8 L378.5 22.3 L317.3 22.3 L313.5 26 L313.5 372.9 L309.8 377.6 L83.5 377.6 L76.1 372.9 L76.1 24.1 L72.4 20.4 L9.3 20.4 L5.6 16.7 L5.6 3.7 Z M519.5 0 L890.5 0 L896.1 5.6 L896.1 14.8 L888.7 22.3 L827.5 22.3 L823.7 26 L823.7 372.9 L818.2 378.5 L593.7 378.5 L586.3 372.9 L586.3 24.1 L582.6 20.4 L519.5 20.4 L515.8 16.7 L515.8 3.7 Z M63.1 397 L846 397 L849.7 400.7 L849.7 591.8 L846 595.5 L63.1 595.5 L59.4 591.8 L59.4 400.7 Z M81.6 417.4 L77.9 421.2 L77.9 571.4 L83.5 577 L825.6 577 L831.2 571.4 L831.2 421.2 L827.5 417.4 Z M107.6 441.6 L122.4 445.3 L122.4 482.4 L126.2 485.2 L169.8 485.2 L169.8 445.3 L174.4 441.6 L189.2 445.3 L189.2 547.3 L185.5 551 L170.7 547.3 L170.7 515.8 L163.3 507.4 L123.4 507.4 L123.4 547.3 L118.7 551 L103.9 547.3 L103.9 445.3 Z M218.9 441.6 L296.8 441.6 L300.6 445.3 L300.6 502.8 L296.8 506.5 L261.6 506.5 L257.9 502.8 L257.9 489.8 L261.6 486.1 L276.4 486.1 L280.1 482.4 L280.1 465.7 L276.4 462 L237.5 462 L233.8 465.7 L233.8 526.9 L237.5 531.5 L296.8 531.5 L300.6 536.2 L296.8 551 L218.9 551 L215.2 547.3 L215.2 445.3 Z M330.2 441.6 L408.2 441.6 L411.9 445.3 L411.9 502.8 L389.6 510.2 L389.6 526.9 L411.9 534.3 L411.9 547.3 L408.2 551 L372.9 551 L369.2 547.3 L369.2 491.7 L390.5 486.1 L389.1 465.7 L389.1 462 L348.8 462 L345.1 465.7 L345.1 547.3 L341.4 551 L328.4 551 L324.7 547.3 L324.7 458.3 Z M439.7 441.6 L497.2 441.6 L500.9 445.3 L500.9 504.6 L504.6 508.3 L519.5 504.6 L519.5 445.3 L523.2 441.6 L580.7 441.6 L584.4 445.3 L584.4 547.3 L580.7 551 L567.7 551 L564 547.3 L564 465.7 L560.3 462 L543.6 462 L539.9 465.7 L539.9 525 L536.2 528.8 L484.2 528.8 L480.5 525 L480.5 465.7 L476.8 462 L460.1 462 L456.4 465.7 L456.4 547.3 L452.7 551 L439.7 551 L436 547.3 L436 445.3 Z M612.2 441.6 L690.2 441.6 L693.9 445.3 L693.9 502.8 L690.2 506.5 L656.8 506.5 L654 502.8 L654 487.9 L666 487.9 L675.3 482.4 L675.3 465.7 L671.6 462 L632.7 462 L628.9 465.7 L628.9 526.9 L632.7 530.6 L688.3 530.6 L693.9 536.2 L690.2 551 L612.2 551 L608.5 547.3 L608.5 445.3 Z M723.6 441.6 L801.5 441.6 L805.2 445.3 L805.2 458.3 L801.5 462 L742.1 462 L738.4 465.7 L738.4 480.5 L744 486.1 L801.5 486.1 L805.2 489.8 L805.2 547.3 L801.5 551 L723.6 551 L719.9 547.3 L723.6 531.5 L782.9 531.5 L786.6 526.9 L786.6 510.2 L782.9 506.5 L723.6 506.5 L719.9 502.8 L719.9 445.3 Z M77.9 621.5 L302.4 621.5 L309.8 627.1 L309.8 975.9 L313.5 979.6 L376.6 979.6 L380.3 983.3 L380.3 996.3 L376.6 1000 L5.6 1000 L0.9 996.3 L0.9 988.9 L7.4 977.7 L68.6 977.7 L72.4 974 L72.4 627.1 Z M599.3 621.5 L823.7 621.5 L831.2 627.1 L831.2 975.9 L834.9 979.6 L898 979.6 L901.7 983.3 L901.7 996.3 L898 1000 L526.9 1000 L521.3 994.4 L521.3 987 L528.8 977.7 L590 977.7 L593.7 974 L593.7 627.1 Z"/></svg></div>
+    <p>Hermes</p>
+    <p>Plataforma de gestão, inteligência, auditoria, conciliação e recuperação financeira</p>
+    <p class="mono">Apresentação e uso · v1.0 · 27 de dezembro de 2026</p>
+    <p class="c">© 2026 Sylux Technologies</p>
+  </div>
+</div>
+
+</body>
+</html>

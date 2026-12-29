@@ -85,7 +85,7 @@ go run ./cmd/hermesctl migrate up     -dir ../../db/migrations
 | `HERMES_JWT_SEED` | API | tokens de acesso em circulação deixam de valer |
 | `HERMES_ENCRYPTION_KEY` | API, worker | **tudo o que foi cifrado com a chave anterior fica ilegível** (ver 3.3) |
 | `HERMES_METRICS_TOKEN` | API, worker, Prometheus | a coleta falha até o coletor receber o token novo |
-| `HERMES_RESEND_API_KEY`, `HERMES_ANTHROPIC_API_KEY` | API, worker | envio de e-mail / IA indisponíveis até atualizar |
+| `HERMES_BREVO_API_KEY`, `HERMES_ANTHROPIC_API_KEY` | API, worker | envio de e-mail / IA indisponíveis até atualizar |
 | Credenciais de integração (por cliente) | cofre no banco | giradas pela tela de integrações, não por variável |
 
 Nenhum segredo vai para o repositório, para log, para resposta de API nem para o build do frontend

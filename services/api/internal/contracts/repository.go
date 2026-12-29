@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
@@ -31,10 +32,17 @@ const (
 // Service concentra as regras de contratos e cláusulas sobre o PostgreSQL, sempre sob o escopo do chamador.
 type Service struct {
 	database *db.DB
+	mailer   notify.Dispatcher
 }
 
 func NewService(database *db.DB) *Service {
 	return &Service{database: database}
+}
+
+// UseMailer liga o aviso de cláusula alterada por e-mail.
+func (s *Service) UseMailer(m notify.Dispatcher) *Service {
+	s.mailer = m
+	return s
 }
 
 func logTx(ctx context.Context, tx pgx.Tx, clientID uuid.UUID, actor Actor, action, entityType string,
@@ -668,7 +676,7 @@ func (s *Service) Terminate(ctx context.Context, scope db.Scope, id uuid.UUID, i
 		if err != nil {
 			return err
 		}
-		if err := flagUsagesTx(ctx, tx, before, actor, nil,
+		if err := flagUsagesTx(ctx, tx, s.mailer, before, actor, nil,
 			"Contrato encerrado em "+date+": o uso se refere a data posterior ao encerramento",
 			`x.contract_id = $1 AND u.used_for_date > $2::date`, id, date); err != nil {
 			return err

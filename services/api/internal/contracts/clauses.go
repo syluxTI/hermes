@@ -646,7 +646,7 @@ func (s *Service) NewVersion(ctx context.Context, scope db.Scope, clauseID uuid.
 		if err := logTx(ctx, tx, contract.ClientID, actor, action, "contract_clause", id, current, clause); err != nil {
 			return err
 		}
-		return flagUsagesTx(ctx, tx, contract, actor, &id, staleReason, staleWhere, staleArgs...)
+		return flagUsagesTx(ctx, tx, s.mailer, contract, actor, &id, staleReason, staleWhere, staleArgs...)
 	})
 	if err != nil {
 		return nil, err
@@ -718,7 +718,7 @@ func (s *Service) ValidateClause(ctx context.Context, scope db.Scope, clauseID u
 		if decision != "reject" {
 			return nil
 		}
-		return flagUsagesTx(ctx, tx, contract, actor, nil,
+		return flagUsagesTx(ctx, tx, s.mailer, contract, actor, nil,
 			fmt.Sprintf("A cláusula (versão %d) foi rejeitada na validação: %s", before.Version, note),
 			`u.clause_id = $1`, clauseID)
 	})

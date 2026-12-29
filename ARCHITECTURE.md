@@ -192,6 +192,8 @@ Conversão de formato não produz dado legível por máquina: para auditar uma t
 Todo documento é guardado duas vezes: o arquivo original byte a byte, que nunca é alterado, e uma renderização PNG de 300 DPI por página, usada para OCR e para exibir evidência na tela sem reabrir o original. A exportação de evidência remonta as páginas no formato pedido (PDF por padrão) a partir da renderização, preservando o original intacto como âncora de autenticidade.
 
 ### ADR-011 — E-mail transacional pela Resend, remetente único
+> **Superado em 27/12/2026 por [ADR-019](#adr-019--e-mail-transacional-pelo-brevo-com-catálogo-de-modelos-e-registro-de-envio).** O provedor passou a ser o Brevo e a camada de e-mail saiu do papel para o código. O remetente único e a exigência de registro continuam valendo.
+
 Envio por `no-reply@sylux.com.br` através da Resend, domínio verificado em 28/11/2026 na região `sa-east-1`. Todo disparo passa por uma interface `Mailer`, registra `activity_log` e respeita o escopo do destinatário. Em `development` a ausência de chave degrada para log, nunca para envio silencioso; em `production` a chave é obrigatória e a partida falha sem ela.
 
 ### ADR-012 — Anthropic como provedor de IA, modelo configurável
@@ -454,3 +456,56 @@ biblioteca pronto`, com a raiz no R2. **Não verificado:** nenhum upload real pa
 depende do primeiro login.
 
 **O bucket da Railway.** `files-production` não existe mais no projeto.
+
+### ADR-019 — E-mail transacional pelo Brevo, com catálogo de modelos e registro de envio
+
+**Contexto.** ADR-011 escolheu a Resend e, até 27/12/2026, a decisão existia só no papel: a chave era
+lida pela configuração, aparecia no cofre de credenciais e **nenhuma linha do sistema enviava e-mail**.
+O próprio catálogo de credenciais dizia isso. Em 27/12/2026 o produto decidiu trocar o provedor pelo
+**Brevo** e construir a camada que faltava.
+
+**Decisão.** Provedor Brevo pela API transacional (`POST /v3/smtp/email`, cabeçalho `api-key`), com a
+assinatura HTTP escrita no repositório, sem SDK. Remetente `Hermes <no-reply@sylux.com.br>`, criado e
+verificado na conta em 27/12/2026 sobre o domínio `sylux.com.br`, que já estava autenticado com DKIM e
+DMARC. A chave vem do cofre da instância (`mail.api_key`) e cai para `HERMES_BREVO_API_KEY` apenas como
+reserva, do mesmo modo que a chave da Anthropic.
+
+| Variável | Valor |
+|---|---|
+| `HERMES_MAIL_PROVIDER` | `brevo` (ou `none` para desligar) |
+| `HERMES_BREVO_API_KEY` | reserva da credencial `mail.api_key` do cofre |
+| `HERMES_MAIL_FROM` | `no-reply@sylux.com.br` |
+| `HERMES_MAIL_FROM_NAME` | `Hermes` |
+| `HERMES_MAIL_REPLY_TO` | vazio, ou um endereço que receba resposta |
+| `HERMES_MAIL_ENABLED` | `true`; `false` registra o envio como suprimido em vez de mandar |
+| `HERMES_APP_BASE_URL` | base dos links do corpo; exigida em https fora de `development` |
+
+**Como o envio acontece.** Nenhum e-mail sai da requisição que o originou. O fato grava
+`email_messages` na **mesma transação** do que aconteceu e enfileira `mail.send`; o worker renderiza,
+chama o provedor e fecha o registro. Repetir o job não duplica mensagem: `idempotency_key` é derivada
+do modelo, do destinatário e da entidade, com índice único.
+
+**O que o registro guarda, e o que não guarda.** Guarda modelo, destinatário, assunto, resultado,
+identificador do provedor, tipo da falha e número de tentativas. **Não guarda o corpo**: ele é
+reproduzível pelo modelo mais a entidade de origem, e gravar o texto duplicaria a exposição de dado
+financeiro em mais uma tabela.
+
+**Catálogo em vez de arquivos soltos.** Os 22 corpos vivem em um catálogo tipado
+(`internal/notify/catalog.go`), e um único layout aplica o Design System. Cada modelo declara as
+variáveis que usa, e um teste recusa modelo que use variável não declarada — sem isso, um corpo sairia
+com buraco no texto para o cliente. Outro teste confere a paleta, os raios, as famílias tipográficas e
+a regra de **um acento de estado por corpo**.
+
+**Preferência do destinatário.** `users.email_opt_out` desliga o e-mail operacional de uma pessoa.
+E-mail de segurança da conta ignora a marca, por decisão explícita: quem teve a senha trocada precisa
+saber, mesmo tendo dispensado avisos.
+
+**Limites conhecidos do corpo em e-mail.** Vidro, blur, grão e vinheta não existem em cliente de
+e-mail: a superfície vira cor sólida equivalente à mesma opacidade sobre Paper. A hierarquia por
+opacidade é mantida por cores pré-calculadas (`#63625F` para 62%, `#A3A29C` para 34%, `#D5D4CC` para
+12%), não por alfa, que vários clientes descartam. O cliente em modo escuro pode inverter tudo; o
+layout declara `color-scheme: light only`, que resolve na maioria e não em todos.
+
+**O que esta decisão não resolve.** O Brevo gratuito entrega 300 e-mails por dia, e nada no sistema
+conta esse limite hoje. A chave criada expira em 27/12/2027 **ou após 90 dias sem uso**, o que em uma
+instância ainda sem tráfego de e-mail é prazo real: sem rotina de rotação, o envio morre sozinho.

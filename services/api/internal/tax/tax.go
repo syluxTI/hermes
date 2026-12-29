@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"regexp"
 	"strings"
 	"time"
@@ -130,8 +131,15 @@ func NewRepository(database *db.DB) *Repository {
 
 // Service expõe as operações do módulo; now é substituível nos testes de borda de data.
 type Service struct {
-	repo *Repository
-	now  func() time.Time
+	repo   *Repository
+	now    func() time.Time
+	mailer notify.Dispatcher
+}
+
+// UseMailer liga o aviso de regra tributária alterada por e-mail.
+func (s *Service) UseMailer(m notify.Dispatcher) *Service {
+	s.mailer = m
+	return s
 }
 
 func NewService(repo *Repository) *Service {

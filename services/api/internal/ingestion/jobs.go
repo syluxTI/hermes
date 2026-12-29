@@ -21,6 +21,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsed"
 	"github.com/sylux/hermes/services/api/internal/ingestion/parsers"
 	"github.com/sylux/hermes/services/api/internal/ingestion/pdfocr"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
@@ -157,9 +158,42 @@ func (s *Service) record(ctx context.Context, tx pgx.Tx, rec *record, action, be
 	if rec.UploadedBy == nil || title == "" {
 		return nil
 	}
-	return ops.NotifyTx(ctx, tx, ops.Notification{
+	if err := ops.NotifyTx(ctx, tx, ops.Notification{
 		ClientID: &rec.ClientID, UserID: &rec.UploadedBy.ID, Kind: action, Severity: severity,
 		Title: title, Body: body, EntityType: "ingestion", EntityID: rec.ID.String(),
+	}); err != nil {
+		return err
+	}
+	return s.mailOutcome(ctx, tx, rec, action, body)
+}
+
+// mailOutcome avisa por e-mail quem enviou o arquivo, e só nos dois desfechos definitivos: o que
+// entrou na base e o que não entrou. Estado intermediário não vira e-mail.
+func (s *Service) mailOutcome(ctx context.Context, tx pgx.Tx, rec *record, action, reason string) error {
+	if s.mailer == nil || rec.UploadedBy == nil {
+		return nil
+	}
+	var template string
+	switch action {
+	case "ingestion.imported":
+		template = "ingestion.completed"
+	case "ingestion.failed", "ingestion.rejected":
+		template = "ingestion.failed"
+	default:
+		return nil
+	}
+	facts := []notify.Fact{{Label: "Arquivo", Value: rec.FileName, Mono: true}}
+	if reason != "" {
+		facts = append(facts, notify.Fact{Label: "Motivo", Value: reason})
+	}
+	return s.mailer.EnqueueToUserTx(ctx, tx, rec.UploadedBy.ID, notify.Request{
+		Template:   template,
+		ClientID:   &rec.ClientID,
+		EntityType: "ingestion",
+		EntityID:   rec.ID.String(),
+		Vars:       map[string]string{"file_name": rec.FileName},
+		Facts:      facts,
+		ActionPath: "/importacao/" + rec.ID.String(),
 	})
 }
 

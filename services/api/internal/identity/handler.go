@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -9,7 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
+	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
 )
@@ -30,6 +34,11 @@ type HandlerOptions struct {
 type Handler struct {
 	service *Service
 	opts    HandlerOptions
+	mailer  Mailer
+}
+
+type Mailer interface {
+	Enqueue(ctx context.Context, scope db.Scope, req notify.Request) error
 }
 
 func NewHandler(service *Service, opts HandlerOptions) *Handler {
@@ -38,6 +47,8 @@ func NewHandler(service *Service, opts HandlerOptions) *Handler {
 	}
 	return &Handler{service: service, opts: opts}
 }
+
+func (h *Handler) SetMailer(m Mailer) { h.mailer = m }
 
 // maxAuthBody é o teto do corpo das rotas públicas de autenticação: são alcançáveis sem credencial
 // e recebem só e-mail, senha, token e código.
@@ -384,6 +395,7 @@ func (h *Handler) createUser(c *gin.Context) {
 	meta := h.meta(c)
 	_ = h.service.Repository().LogActivity(c.Request.Context(), &actor.UserID, "user", "users.created",
 		"user", user.ID.String(), meta.IP, meta.UserAgent, meta.RequestID)
+	h.sendWelcome(c, user, actor)
 	c.JSON(http.StatusCreated, user)
 }
 
@@ -418,6 +430,7 @@ func (h *Handler) grantRole(c *gin.Context) {
 	meta := h.meta(c)
 	_ = h.service.Repository().LogActivity(c.Request.Context(), &actor.UserID, "user", "users.role_granted",
 		"user", userID.String(), meta.IP, meta.UserAgent, meta.RequestID)
+	h.notifyRoleChange(c, userID, actor, "Papel concedido", req.RoleKey)
 	c.Status(http.StatusNoContent)
 }
 
@@ -444,6 +457,7 @@ func (h *Handler) revokeRole(c *gin.Context) {
 	meta := h.meta(c)
 	_ = h.service.Repository().LogActivity(c.Request.Context(), &actor.UserID, "user", "users.role_revoked",
 		"user", userID.String(), meta.IP, meta.UserAgent, meta.RequestID)
+	h.notifyRoleChange(c, userID, actor, "Papel revogado", c.Param("role"))
 	c.Status(http.StatusNoContent)
 }
 
@@ -474,4 +488,83 @@ func (h *Handler) setStatus(c *gin.Context) {
 	_ = h.service.Repository().LogActivity(c.Request.Context(), &actor.UserID, "user", "users.status_changed",
 		"user", userID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) sendWelcome(c *gin.Context, user *User, actor *Principal) {
+	if h.mailer == nil {
+		return
+	}
+	if actor == nil {
+		return
+	}
+	actorName := strings.TrimSpace(actor.FullName)
+	if actorName == "" {
+		actorName = "quem administra a instância"
+	}
+	req := notify.Request{
+		Template:   "account.welcome",
+		To:         notify.Recipient{Name: user.FullName, Email: user.Email},
+		UserID:     &user.ID,
+		EntityType: "user",
+		EntityID:   user.ID.String(),
+		Vars: map[string]string{
+			"first_name": firstName(user.FullName),
+			"actor":      actorName,
+		},
+		Facts: []notify.Fact{
+			{Label: "Conta", Value: user.Email, Mono: true},
+			{Label: "Criada por", Value: actorName},
+			{Label: "Criada em", Value: user.CreatedAt.Format("02/01/2006 15:04")},
+		},
+		ActionPath: "/entrar",
+	}
+	if err := h.mailer.Enqueue(c.Request.Context(), db.UnrestrictedScope(&actor.UserID), req); err != nil {
+		slog.Default().Warn("boas-vindas não enfileiradas",
+			slog.String("usuario", user.ID.String()), slog.String("erro", err.Error()))
+	}
+}
+
+func firstName(full string) string {
+	full = strings.TrimSpace(full)
+	if full == "" {
+		return "você"
+	}
+	if i := strings.IndexByte(full, ' '); i > 0 {
+		return full[:i]
+	}
+	return full
+}
+
+// notifyRoleChange avisa a própria pessoa que o alcance da conta dela mudou. É aviso de segurança:
+// vai mesmo para quem dispensou os demais e-mails.
+func (h *Handler) notifyRoleChange(c *gin.Context, userID uuid.UUID, actor *Principal, what, role string) {
+	if h.mailer == nil || actor == nil {
+		return
+	}
+	user, err := h.service.Repository().UserByID(c.Request.Context(), userID)
+	if err != nil || user == nil {
+		return
+	}
+	actorName := strings.TrimSpace(actor.FullName)
+	if actorName == "" {
+		actorName = "quem administra a instância"
+	}
+	req := notify.Request{
+		Template:   "account.role_changed",
+		To:         notify.Recipient{Name: user.FullName, Email: user.Email},
+		UserID:     &userID,
+		EntityType: "user",
+		EntityID:   userID.String(),
+		Vars:       map[string]string{"actor": actorName},
+		Facts: []notify.Fact{
+			{Label: "Mudança", Value: what},
+			{Label: "Papel", Value: role},
+			{Label: "Quando", Value: time.Now().Format("02/01/2006 15:04")},
+		},
+		ActionPath:     "/visao-geral",
+		IdempotencyKey: "account.role_changed:" + userID.String() + ":" + role + ":" + what + ":" + time.Now().UTC().Format("20060102150405.000"),
+	}
+	if err := h.mailer.Enqueue(c.Request.Context(), db.UnrestrictedScope(&actor.UserID), req); err != nil {
+		slog.Default().Warn("aviso de mudança de papel não enfileirado", slog.String("erro", err.Error()))
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/sylux/hermes/services/api/internal/ledger/txfilter"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
@@ -31,6 +32,7 @@ type Service struct {
 	settings Settings
 	queue    Queue
 	now      func() time.Time
+	mailer   notify.Dispatcher
 }
 
 func NewService(database *db.DB, settings Settings, queue Queue) *Service {
@@ -1074,4 +1076,10 @@ func (s *Service) DetectorsSummary(ctx context.Context, scope db.Scope, f Filter
 		return nil
 	})
 	return out, err
+}
+
+// UseMailer liga o envio de e-mail. Sem ele, o módulo continua notificando só dentro da plataforma.
+func (s *Service) UseMailer(m notify.Dispatcher) *Service {
+	s.mailer = m
+	return s
 }

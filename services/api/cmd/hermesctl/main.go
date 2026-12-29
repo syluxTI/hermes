@@ -42,6 +42,10 @@ func main() {
 		err = runRotateKey(ctx, os.Args[2:])
 	case "copy-storage":
 		err = runCopyStorage(ctx, os.Args[2:])
+	case "mail-preview":
+		err = runMailPreview(ctx, os.Args[2:])
+	case "mail-test":
+		err = runMailTest(ctx, os.Args[2:])
 	default:
 		usage()
 		os.Exit(2)
@@ -76,7 +80,13 @@ func usage() {
   copy-storage [-from volume] [-to bucket] [-realm all] [-root ...] [-workers 4]
                [-dry-run] [-verify] [-compare] [-limit N] [-max-mb N]
       Copia o acervo de originais entre o volume e o bucket, endereco por endereco,
-      conferindo cada objeto antes e depois. Nunca remove nada da origem.`)
+      conferindo cada objeto antes e depois. Nunca remove nada da origem.
+  mail-preview [-out tmp/mail-preview] [-base-url https://hermes.sylux.com.br] [-only termo]
+      Escreve em disco o HTML de cada corpo de e-mail do catalogo, com dados de exemplo,
+      para revisao visual. Nao envia nada e nao toca no banco.
+  mail-test -to x@y.z [-name "Nome"] [-template account.welcome] [-base-url ...]
+      Envia um e-mail real pelo Brevo usando HERMES_BREVO_API_KEY do ambiente, para
+      provar credencial e entrega. Nao grava em email_messages.`)
 }
 
 func adminURL(flagValue string) (string, error) {

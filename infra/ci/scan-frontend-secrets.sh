@@ -27,7 +27,7 @@ files="$(find "$DIST" -type f | wc -l | tr -d ' ')"
 # Variáveis cujo nome ou valor nunca pode aparecer no cliente.
 SENSITIVE_NAMES=(
   HERMES_JWT_SEED HERMES_ENCRYPTION_KEY HERMES_DB_APP_PASSWORD HERMES_DATABASE_URL HERMES_MIGRATION_URL
-  HERMES_REDIS_URL HERMES_RESEND_API_KEY HERMES_ANTHROPIC_API_KEY HERMES_METRICS_TOKEN
+  HERMES_REDIS_URL HERMES_BREVO_API_KEY HERMES_ANTHROPIC_API_KEY HERMES_METRICS_TOKEN
   HERMES_TEST_DATABASE_URL POSTGRES_PASSWORD DATABASE_URL REDIS_URL RAILWAY_TOKEN
 )
 # Qualquer outra variável HERMES_* cujo nome termine como segredo também conta.
@@ -50,7 +50,8 @@ declare -A PATTERNS=(
   ["chave privada PEM"]='-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
   ["chave de API Anthropic"]='sk-ant-[A-Za-z0-9_-]{20,}'
   ["chave de API no formato sk-"]='(^|[^A-Za-z0-9])sk-[A-Za-z0-9]{32,}'
-  ["chave de API Resend"]='(^|[^A-Za-z0-9_])re_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}'
+  ["chave de API Brevo"]='xkeysib-[A-Za-z0-9]{32,}'
+  ["chave SMTP Brevo"]='xsmtpsib-[A-Za-z0-9]{32,}'
   ["chave de API Asaas"]='\$aact_[A-Za-z0-9_=:-]{20,}'
   ["chave de acesso AWS"]='(^|[^A-Z0-9])AKIA[0-9A-Z]{16}([^A-Z0-9]|$)'
   ["token GitHub"]='gh[pousr]_[A-Za-z0-9]{36,}'

@@ -15,11 +15,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
 )
 
 type Repository struct {
+	mailer   notify.Dispatcher
 	database *db.DB
 }
 
@@ -437,11 +439,28 @@ func (r *Repository) markReady(ctx context.Context, report *Report, file readyFi
 		}
 		done = true
 		actor := report.RequestedBy.ID
-		return writeLog(ctx, tx, logEntry{
+		if err := writeLog(ctx, tx, logEntry{
 			ClientID: report.ClientID, ActorID: &actor, ActorType: "worker", Action: "reports.generated",
 			ReportID: report.ID,
 			After: map[string]any{"row_count": file.Rows, "file_size": file.Size,
 				"checksum_sha256": file.Checksum, "format": report.Format},
+		}); err != nil {
+			return err
+		}
+		if r.mailer == nil {
+			return nil
+		}
+		return r.mailer.EnqueueToUserTx(ctx, tx, actor, notify.Request{
+			Template:   "report.ready",
+			ClientID:   report.ClientID,
+			EntityType: "report",
+			EntityID:   report.ID.String(),
+			Facts: []notify.Fact{
+				{Label: "Arquivo", Value: file.FileName, Mono: true},
+				{Label: "Linhas", Value: strconv.FormatInt(int64(file.Rows), 10), Mono: true},
+				{Label: "Disponível até", Value: file.ExpiresAt.Format("02/01/2006 15:04"), Mono: true},
+			},
+			ActionPath: "/relatorios",
 		})
 	})
 	return done, err
@@ -587,4 +606,10 @@ func (r *Repository) expireDue(ctx context.Context, now time.Time, limit int) ([
 		return nil
 	})
 	return out, err
+}
+
+// UseMailer liga o aviso de relatório pronto. Sem ele, a geração só aparece dentro da plataforma.
+func (r *Repository) UseMailer(m notify.Dispatcher) *Repository {
+	r.mailer = m
+	return r
 }

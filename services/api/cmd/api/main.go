@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ledger"
 	"github.com/sylux/hermes/services/api/internal/legal"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/config"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
@@ -38,6 +40,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
 	"github.com/sylux/hermes/services/api/internal/platform/logx"
+	"github.com/sylux/hermes/services/api/internal/platform/mail"
 	"github.com/sylux/hermes/services/api/internal/platform/metrics"
 	"github.com/sylux/hermes/services/api/internal/platform/migrate"
 	"github.com/sylux/hermes/services/api/internal/platform/redisx"
@@ -149,7 +152,8 @@ func main() {
 	opsHandler.SetWaker(queue)
 	accountHandler := accounts.NewHandler(accounts.NewRepository(database), cipher)
 	ledgerHandler := ledger.NewHandler(ledger.NewRepository(database))
-	reportService := reports.NewService(reports.NewRepository(database), store, queue)
+	reportRepo := reports.NewRepository(database)
+	reportService := reports.NewService(reportRepo, store, queue)
 	reportHandler := reports.NewHandler(reportService)
 	dashboardHandler := dashboard.NewHandler(dashboard.NewRepository(database))
 
@@ -182,7 +186,8 @@ func main() {
 		documentStore, queue, ingestionParser)
 	taxService := tax.NewService(tax.NewRepository(database))
 	documentHandler := documents.NewHandler(documentService, cfg.StorageMaxSize)
-	contractHandler := contracts.NewHandler(contracts.NewService(database))
+	contractsService := contracts.NewService(database)
+	contractHandler := contracts.NewHandler(contractsService)
 	taxHandler := tax.NewHandler(taxService)
 	reconciliationService := reconciliation.NewService(reconciliation.NewRepository(database), settings, queue)
 	reconciliationHandler := reconciliation.NewHandler(reconciliationService)
@@ -194,8 +199,26 @@ func main() {
 
 	aiService := ai.NewService(database, settings, queue, ai.NewVaultProvider(vault, ai.AnthropicOptions{}),
 		ai.Options{Model: cfg.AIModel, Documents: documentService, Reconciliation: reconciliationService})
+	mailSender := mail.NewVaultSender(vault, mail.BrevoOptions{})
+	notifyService := notify.NewService(database, queue, mailSender, notify.Options{
+		From:    mail.Address{Name: cfg.MailFromName, Email: cfg.MailFrom},
+		ReplyTo: replyTo(cfg.MailReplyTo),
+		BaseURL: cfg.AppBaseURL,
+		Enabled: cfg.MailEnabled && cfg.MailProvider != "none",
+	}, logger)
+	identityHandler.SetMailer(notifyService)
+	identityService.UseMailer(notifyService)
+	ingestionService.UseMailer(notifyService)
+	reportRepo.UseMailer(notifyService)
+	reconciliationService.UseMailer(notifyService)
+	auditsService.UseMailer(notifyService)
+	leakageService.UseMailer(notifyService)
+	integrationsService.UseMailer(notifyService)
+	disputesService.UseMailer(notifyService)
+	taxService.UseMailer(notifyService)
+	contractsService.UseMailer(notifyService)
 	allQueues := []string{reports.QueueName, ingestion.QueueName, documents.QueueName, reconciliation.QueueName,
-		integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName}
+		integrations.QueueName, audits.QueueName, leakage.QueueName, ai.QueueName, notify.QueueName}
 	metricsRegistry := metrics.NewRegistry()
 	metrics.RegisterProcess(metricsRegistry, "hermes-api", buildVersion)
 	metrics.RegisterPool(metricsRegistry, database.Pool())
@@ -212,6 +235,7 @@ func main() {
 		runner.Handle(reports.TaskType, func(ctx context.Context, job jobs.Job) error {
 			return reportService.HandleJob(ctx, job.Payload, job.Attempt, job.MaxAttempts)
 		})
+		notifyService.RegisterJobs(runner)
 		ingestionService.RegisterJobs(runner)
 		documentService.RegisterJobs(runner)
 		integrationsService.RegisterJobs(runner)
@@ -387,4 +411,11 @@ func main() {
 	}
 	// O worker devolve à fila o que não terminou usando o banco: só depois disso o pool pode fechar.
 	<-workerDone
+}
+
+func replyTo(address string) *mail.Address {
+	if strings.TrimSpace(address) == "" {
+		return nil
+	}
+	return &mail.Address{Email: address}
 }

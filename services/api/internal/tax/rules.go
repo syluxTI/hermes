@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
@@ -610,7 +612,7 @@ func (s *Service) AddRuleVersion(ctx context.Context, targetID uuid.UUID, in Rul
 			summary = fmt.Sprintf("A versão %d da regra %s (%s) foi corrigida pela versão %d. Motivo: %s",
 				target.Version, created.RuleKey, created.Title, created.Version, in.ChangeReason)
 		}
-		return registerUpdate(ctx, tx, target.ID, created, changeType, summary, staleFrom)
+		return registerUpdate(ctx, tx, s.mailer, target.ID, created, changeType, summary, staleFrom)
 	})
 	if err != nil {
 		return nil, translateWrite(err)
@@ -673,7 +675,7 @@ func (s *Service) VerifyRule(ctx context.Context, id uuid.UUID, status, note str
 		}
 		summary := fmt.Sprintf("A verificação da regra %s (%s), versão %d, mudou de %s para %s.",
 			updated.RuleKey, updated.Title, updated.Version, current.VerificationStatus, status)
-		return registerUpdate(ctx, tx, id, updated, "verification_changed", summary, nil)
+		return registerUpdate(ctx, tx, s.mailer, id, updated, "verification_changed", summary, nil)
 	})
 	if err != nil {
 		return nil, translateWrite(err)
@@ -686,7 +688,7 @@ func (s *Service) VerifyRule(ctx context.Context, id uuid.UUID, status, note str
 // registerUpdate grava a alteração legislativa (BR-084): marca como desatualizadas as análises que
 // usaram usedRuleID — todas, ou só as cujo período alcança staleFrom quando a mudança vale a partir
 // de uma data —, registra tax_updates e notifica. Exige transação sem restrição de carteira.
-func registerUpdate(ctx context.Context, tx pgx.Tx, usedRuleID uuid.UUID, current *Rule, changeType, summary string, staleFrom *string) error {
+func registerUpdate(ctx context.Context, tx pgx.Tx, mailer notify.Dispatcher, usedRuleID uuid.UUID, current *Rule, changeType, summary string, staleFrom *string) error {
 	reason := summary + " Refaça a análise para aplicar a versão vigente."
 	rows, err := tx.Query(ctx,
 		`UPDATE tax_analyses a SET stale = true, stale_at = now(), stale_reason = $2
@@ -729,10 +731,10 @@ func registerUpdate(ctx context.Context, tx pgx.Tx, usedRuleID uuid.UUID, curren
 		current.ID, current.RuleKey, changeType, summary, companies, count).Scan(&updateID); err != nil {
 		return err
 	}
-	return notifyRuleChange(ctx, tx, current, summary, clients, count)
+	return notifyRuleChange(ctx, tx, mailer, current, summary, clients, count)
 }
 
-func notifyRuleChange(ctx context.Context, tx pgx.Tx, rule *Rule, summary string, clients []uuid.UUID, analyses int) error {
+func notifyRuleChange(ctx context.Context, tx pgx.Tx, mailer notify.Dispatcher, rule *Rule, summary string, clients []uuid.UUID, analyses int) error {
 	link := "/tributacao/regras/" + rule.ID.String()
 	body := summary
 	if analyses > 0 {
@@ -749,6 +751,22 @@ func notifyRuleChange(ctx context.Context, tx pgx.Tx, rule *Rule, summary string
 			Title: "Análise tributária desatualizada: " + rule.Title,
 			Body:  summary + " Há análise deste cliente que usou a regra e precisa ser refeita.", Link: link,
 			EntityType: "tax_rule", EntityID: rule.ID.String()}); err != nil {
+			return err
+		}
+		if mailer == nil {
+			continue
+		}
+		if err := mailer.EnqueueToClientTx(ctx, tx, id, "tax.read", notify.Request{
+			Template:   "tax.rule_changed",
+			EntityType: "tax_rule",
+			EntityID:   rule.ID.String(),
+			Facts: []notify.Fact{
+				{Label: "Regra", Value: rule.Title},
+				{Label: "Versão", Value: strconv.Itoa(rule.Version), Mono: true},
+				{Label: "Análises a refazer", Value: strconv.Itoa(analyses), Mono: true},
+			},
+			ActionPath: link,
+		}); err != nil {
 			return err
 		}
 	}
@@ -825,7 +843,7 @@ func (s *Service) DetectExpired(ctx context.Context) (int, error) {
 				return err
 			}
 			// Expiração não invalida análises de períodos cobertos pela vigência: só avisa.
-			if err := notifyRuleChange(ctx, tx, rule, summary, clients, 0); err != nil {
+			if err := notifyRuleChange(ctx, tx, s.mailer, rule, summary, clients, 0); err != nil {
 				return err
 			}
 			created++

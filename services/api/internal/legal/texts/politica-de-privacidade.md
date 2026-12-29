@@ -51,7 +51,7 @@ operadores subcontratados, cada um com finalidade restrita:
 |---|---|---|
 | **Railway** | Hospedagem da aplicação, do banco e do acervo de documentos | Tudo que o sistema armazena, em repouso na infraestrutura |
 | **Anthropic** | Análise assistida por inteligência artificial | Apenas o conteúdo da análise solicitada, apenas com consentimento ativo para aquele cliente e finalidade, e registrado integralmente na trilha |
-| **Resend** | Envio de e-mail transacional | Endereço de e-mail e conteúdo da mensagem. Ainda não há cliente de e-mail em operação nesta instância |
+| **Brevo** | Envio de e-mail transacional | Nome e endereço de e-mail do destinatário e o conteúdo da mensagem. O Hermes não guarda o corpo enviado, apenas o registro de que enviou: modelo, destinatário, resultado e identificador do provedor |
 
 Plataformas financeiras externas (como Conta Azul e Asaas) só são acessadas quando a própria LF
 fornece credenciais autorizadas, e o Hermes **apenas lê** delas.

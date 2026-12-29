@@ -6,6 +6,125 @@ Exigido pela Seção 26 da especificação. Atualizado continuamente, nunca apen
 
 ---
 
+## Sessão de 27 de dezembro de 2026 · e-mail transacional sai do papel, agora pelo Brevo
+
+ADR-011 escolhera a Resend em novembro e, até hoje, a decisão **existia só na configuração**: a chave
+era lida, aparecia no cofre e nenhuma linha do sistema enviava e-mail. O catálogo de credenciais
+dizia isso com todas as letras. O produto trocou o provedor pelo **Brevo** e a camada foi construída.
+
+### O que foi feito na conta do Brevo, pelo navegador
+
+| Item | Estado |
+|---|---|
+| Domínio `sylux.com.br` | Já estava autenticado, com DKIM e DMARC configurados e subdomínio de marca `em` |
+| Remetente `Hermes <no-reply@sylux.com.br>` | **Criado em 27/12**, verificado na hora por herdar a autenticação do domínio |
+| Chave `hermes-transacional-producao` | **Criada em 27/12**, acesso restrito a e-mails transacionais, validade até 27/12/2027 |
+
+A emissão da chave exigiu confirmação de identidade por código, feita pelo usuário. **O valor da chave
+não passou pelo agente**: nem lido, nem colado em variável, nem registrado em arquivo.
+
+### O que foi construído
+
+- `internal/platform/mail`: cliente do Brevo com assinatura própria, sem SDK. Repete em 429 e 5xx,
+  respeita `retry-after`, não repete credencial recusada e **remove a chave de qualquer mensagem de
+  erro** antes de ela chegar ao log.
+- `internal/notify`: catálogo de **22 corpos** em quatro famílias (conta e acesso, operação, análise e
+  fundamentação, contestação), um layout único aplicando o Design System e render com alternativa em
+  texto.
+- Migração `0032`: `email_messages` com `idempotency_key` única, RLS no desenho de `notifications`, e
+  `users.email_opt_out`. Aplicada, revertida e reaplicada no PostgreSQL local.
+- Disparos ligados: **boas-vindas** na criação de usuário e os dois desfechos definitivos da
+  importação (promovida e não promovida).
+
+### Dois defeitos encontrados pelos próprios testes
+
+1. `ingestion.completed` e `ingestion.failed` usavam `{{.file_name}}` **sem declarar a variável**. A
+   validação não exigia o valor e o corpo sairia com buraco no texto. Corrigido, e agora um teste
+   recusa qualquer modelo que use variável não declarada.
+2. O `<title>` do e-mail saía com os asteriscos da ênfase (`Bem-vindo ao **Hermes**`), visível na aba
+   do cliente. Apareceu na revisão visual no navegador, não nos testes. Corrigido, com teste.
+
+### Decisões de produto registradas
+
+- **E-mail de segurança da conta ignora o opt-out.** Quem teve a senha trocada precisa saber, mesmo
+  tendo dispensado os demais avisos.
+- **O corpo enviado não é gravado.** Só o registro de que foi enviado. O conteúdo é reproduzível pelo
+  modelo mais a entidade, e gravá-lo espalharia dado financeiro por mais uma tabela.
+- **Nada sai na requisição que originou o fato.** O registro entra na mesma transação do fato e o
+  envio é job: e-mail não pode travar a resposta nem sair sem o fato ter acontecido.
+
+### Verificação com envio real · 27/12/2026
+
+A chave foi registrada no `.env` local pelo usuário e o caminho inteiro foi exercitado contra o Brevo
+de verdade, não contra simulador:
+
+| Verificação | Resultado |
+|---|---|
+| `hermesctl mail-test` com o modelo de boas-vindas | aceito e **entregue**, identificador `<202612271625.57634469978@smtp-relay.mailin.fr>` |
+| Fluxo completo da aplicação (`reconciliation.critical`) | fato grava o registro na transação, job entra na fila, worker entrega, registro fecha em `sent` com o identificador do provedor |
+| Eventos na API do Brevo (`/v3/smtp/statistics/events`) | `requests` seguido de `delivered` para os dois, pelo remetente `no-reply@sylux.com.br` |
+
+**Um defeito de desenho que só o envio real revelou:** a variável `client` dos modelos era preenchida
+apenas no caminho de audiência (`EnqueueToClientTx`). Um disparo dirigido a uma pessoa, usando modelo
+que cita o cliente, falharia na validação. A resolução subiu para `EnqueueTx`, onde vale para todos os
+caminhos.
+
+**E uma fragilidade no próprio teste:** a contagem por modelo somava execuções anteriores da suíte,
+porque o registro de e-mail sobrevive de propósito à remoção do cliente e do usuário
+(`ON DELETE SET NULL`): a trilha de que um e-mail foi enviado não pode sumir junto com o destinatário.
+O teste passou a filtrar pela entidade de origem.
+
+### Limitações declaradas desta frente
+
+- **A chave usada no teste foi exposta em texto no chat da sessão** e precisa ser rotacionada no Brevo.
+  Enquanto não for, trate-a como comprometida.
+- **Nada foi configurado em produção.** O envio real foi local. A Railway segue sem
+  `HERMES_BREVO_API_KEY`, e o cofre da instância também: por lá o registro nasce `suppressed`.
+- **O limite de 300 e-mails por dia do plano gratuito não é contado pelo sistema.** Estourado, o
+  provedor recusa e o registro fica `failed`.
+- **A chave expira após 90 dias sem uso**, além do vencimento em 2027. Em instância sem tráfego de
+  e-mail, isso vence antes do prazo nominal e ninguém é avisado.
+### Segunda etapa do mesmo dia · audiência resolvida e disparos ligados
+
+A pendência declarada acima foi fechada. `EnqueueToClientTx` resolve **quem recebe** um e-mail dirigido
+a um cliente: todo usuário ativo, sem opt-out, que enxergue aquele cliente (carteira restrita por
+`scope_client_id`, ou escopo irrestrito) **e** tenha a permissão exigida pelo assunto. Cada
+destinatário recebe uma chave de idempotência própria, de modo que a repetição do job não duplica nem
+a mensagem nem o registro.
+
+| Disparo | Onde foi ligado | Quem recebe |
+|---|---|---|
+| Boas-vindas | criação de usuário | a própria pessoa |
+| Importação concluída / não concluída | desfechos definitivos da ingestão | quem enviou o arquivo |
+| Inconsistência crítica | execução da conciliação | audiência com `reconciliation.read` |
+| Auditoria concluída | execução da auditoria | audiência com `audits.read` |
+| Vazamento detectado | execução da detecção, só com achado novo | audiência com `leakage.read` |
+| Relatório pronto | conclusão da geração | quem pediu |
+| Integração falhou / com registros a revisar | sincronização | audiência com `integrations.read` |
+| Cláusula alterada | sinalização de dependentes | audiência com `contracts.read` |
+| Regra tributária alterada | registro da alteração | audiência com `tax.read`, por cliente afetado |
+| Contestação autorizada / enviada / respondida | transição da contestação | audiência com `disputes.read` |
+| Valor recuperado | registro da recuperação | audiência com `disputes.read` |
+| Segundo fator ativado / desativado | serviço de identidade | a própria pessoa, ignorando opt-out |
+| Papel concedido / revogado | gestão de usuários | a própria pessoa, ignorando opt-out |
+
+**Um modelo novo nasceu da revisão:** eu havia reaproveitado `integration.sync_failed` para o caso de
+"registros a revisar", e o corpo afirmava que a integração tinha parado, o que não era verdade. Virou
+`integration.sync_review`, com texto próprio. São 23 modelos.
+
+**Quatro testes de integração contra o PostgreSQL real** cobrem o que o teste de unidade não alcança:
+o registro nasce na mesma transação do fato; o mesmo fato não gera dois registros; repetir o job não
+reenvia porque a reserva do registro falha; envio desligado grava `suppressed` sem tocar no provedor;
+e o opt-out vale para o operacional e **não** vale para o aviso de segurança.
+
+**O que segue sem disparo, e por quê:** `task.dead_letter` e `integration.credential_expiring` não
+têm ponto de chamada porque não existe hoje quem detecte essas duas condições de forma dirigida a uma
+pessoa, e `account.password_changed`, `account.new_session` e `account.recovery_code_used` dependem de
+fluxos que a instância ainda não expõe (troca de senha pela interface e marcação de dispositivo
+conhecido). Os corpos existem e estão testados; o gatilho é que não existe.
+
+---
+
 ## Estado geral
 
 | Fase | Situação | Observação |
