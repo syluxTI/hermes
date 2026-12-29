@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/reconciliation/engine"
@@ -148,6 +149,20 @@ func (s *Service) Execute(ctx context.Context, runID uuid.UUID) error {
 				EntityType: "reconciliation_run", EntityID: run.id.String(),
 			}); err != nil {
 				return err
+			}
+			if s.mailer != nil {
+				if err := s.mailer.EnqueueToClientTx(ctx, tx, run.clientID, "reconciliation.read", notify.Request{
+					Template:   "reconciliation.critical",
+					EntityType: "reconciliation_run",
+					EntityID:   run.id.String(),
+					Facts: []notify.Fact{
+						{Label: "Inconsistências", Value: strconv.Itoa(counts.CriticalInconsistency), Mono: true},
+						{Label: "Período", Value: run.periodStart + " a " + run.periodEnd, Mono: true},
+					},
+					ActionPath: "/conciliacao/execucoes/" + run.id.String() + "?status=critical_inconsistency",
+				}); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

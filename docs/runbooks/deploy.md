@@ -131,7 +131,7 @@ Além das de [`railway.md`](railway.md#variáveis-do-hermes-api), por ambiente:
 | `HERMES_COOKIE_SECURE` | `true` | — | |
 | `HERMES_TRUSTED_PROXIES` | ✔ | — | faixa do proxy da Railway |
 | `HERMES_MFA_ENFORCED` | `true` | — | |
-| `HERMES_RESEND_API_KEY` | ✔ | ✔ | obrigatória em `production` |
+| `HERMES_BREVO_API_KEY` | ✔ | ✔ | chave da API do Brevo, restrita a e-mails transacionais. Pode ficar só no cofre da instância |
 | `HERMES_RETENTION_*` | ✔ | ✔ | iguais nos dois |
 
 ## Roteiro

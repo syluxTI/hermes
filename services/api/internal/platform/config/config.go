@@ -220,10 +220,6 @@ func (c Config) IsDevelopment() bool {
 	return c.Env == "development"
 }
 
-func (c Config) MailEnabled() bool {
-	return c.MailAPIKey != "" && c.MailFrom != ""
-}
-
 func (c Config) AIEnabled() bool {
 	return c.AIAPIKey != ""
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/sylux/hermes/services/api/internal/ledger/txfilter"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
@@ -558,12 +560,27 @@ func (s *Service) Execute(ctx context.Context, runID uuid.UUID) error {
 		if created+updated+cleared == 0 {
 			return nil
 		}
-		return ops.NotifyTx(ctx, tx, ops.Notification{
+		if err := ops.NotifyTx(ctx, tx, ops.Notification{
 			ClientID: &clientID, Kind: "leakage.run_completed", Severity: "info",
 			Title: "Detecção de vazamento concluída",
 			Body: fmt.Sprintf("%d achado(s) novo(s), %d atualizado(s), %d com condição que deixou de existir.",
 				created, updated, cleared),
 			Link: "/vazamento", EntityType: "leakage_run", EntityID: runID.String(),
+		}); err != nil {
+			return err
+		}
+		if s.mailer == nil || created == 0 {
+			return nil
+		}
+		return s.mailer.EnqueueToClientTx(ctx, tx, clientID, "leakage.read", notify.Request{
+			Template:   "leakage.detected",
+			EntityType: "leakage_run",
+			EntityID:   runID.String(),
+			Facts: []notify.Fact{
+				{Label: "Achados novos", Value: strconv.Itoa(created), Mono: true},
+				{Label: "Atualizados", Value: strconv.Itoa(updated), Mono: true},
+			},
+			ActionPath: "/vazamento",
 		})
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/audits/engine"
 	"github.com/sylux/hermes/services/api/internal/contracts"
 	"github.com/sylux/hermes/services/api/internal/ledger/txfilter"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
@@ -800,12 +802,29 @@ func (s *Service) Execute(ctx context.Context, auditID uuid.UUID) error {
 		if stats.Created+stats.Updated+stats.Flagged == 0 {
 			return nil
 		}
-		return ops.NotifyTx(ctx, tx, ops.Notification{
+		if err := ops.NotifyTx(ctx, tx, ops.Notification{
 			ClientID: &clientID, Kind: "audits.run_completed", Severity: "info",
 			Title: "Auditoria " + audit.code + " executada",
 			Body: fmt.Sprintf("%d cobrança(s) analisada(s): %d achado(s) novo(s), %d atualizado(s), %d sinalizado(s) para reavaliação.",
 				stats.Facts, stats.Created, stats.Updated, stats.Flagged),
 			Link: "/auditorias?audit_id=" + auditID.String(), EntityType: "audit", EntityID: auditID.String(),
+		}); err != nil {
+			return err
+		}
+		if s.mailer == nil {
+			return nil
+		}
+		return s.mailer.EnqueueToClientTx(ctx, tx, clientID, "audits.read", notify.Request{
+			Template:   "audit.completed",
+			EntityType: "audit",
+			EntityID:   auditID.String(),
+			Vars:       map[string]string{"audit": audit.code},
+			Facts: []notify.Fact{
+				{Label: "Cobranças analisadas", Value: strconv.Itoa(stats.Facts), Mono: true},
+				{Label: "Achados novos", Value: strconv.Itoa(stats.Created), Mono: true},
+				{Label: "Reavaliar", Value: strconv.Itoa(stats.Flagged), Mono: true},
+			},
+			ActionPath: "/auditorias?audit_id=" + auditID.String(),
 		})
 	})
 }

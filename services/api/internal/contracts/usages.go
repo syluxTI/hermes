@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
@@ -121,8 +123,8 @@ func ResolveStaleUseTx(ctx context.Context, tx pgx.Tx, usageID uuid.UUID, by *uu
 
 // flagUsagesTx marca como desatualizados os usos que casam com where (aliases: u = uso, x = cláusula)
 // e, se houver algum, grava a trilha e notifica — na mesma transação da mudança que os afetou.
-func flagUsagesTx(ctx context.Context, tx pgx.Tx, contract *Contract, actor Actor, cause *uuid.UUID,
-	reason, where string, args ...any) error {
+func flagUsagesTx(ctx context.Context, tx pgx.Tx, mailer notify.Dispatcher, contract *Contract, actor Actor,
+	cause *uuid.UUID, reason, where string, args ...any) error {
 	n := len(args)
 	query := fmt.Sprintf(
 		`UPDATE contract_clause_usages t
@@ -159,7 +161,7 @@ func flagUsagesTx(ctx context.Context, tx pgx.Tx, contract *Contract, actor Acto
 		return err
 	}
 	clientID := contract.ClientID
-	return ops.NotifyTx(ctx, tx, ops.Notification{
+	if err := ops.NotifyTx(ctx, tx, ops.Notification{
 		ClientID: &clientID,
 		Kind:     "contracts.clause_changed",
 		Severity: "warning",
@@ -169,6 +171,22 @@ func flagUsagesTx(ctx context.Context, tx pgx.Tx, contract *Contract, actor Acto
 		Link:       "/contratos/" + contract.ID.String(),
 		EntityType: "contract",
 		EntityID:   contract.ID.String(),
+	}); err != nil {
+		return err
+	}
+	if mailer == nil {
+		return nil
+	}
+	return mailer.EnqueueToClientTx(ctx, tx, clientID, "contracts.read", notify.Request{
+		Template:   "contract.clause_changed",
+		EntityType: "contract",
+		EntityID:   contract.ID.String(),
+		Vars:       map[string]string{"contract": contract.Title},
+		Facts: []notify.Fact{
+			{Label: "Registros a reavaliar", Value: strconv.Itoa(len(flagged)), Mono: true},
+			{Label: "Motivo", Value: reason},
+		},
+		ActionPath: "/contratos/" + contract.ID.String(),
 	})
 }
 

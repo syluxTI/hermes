@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sylux/hermes/services/api/internal/integrations/provider"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/jobs"
@@ -616,12 +618,28 @@ func (s *Service) completeRun(ctx context.Context, scope db.Scope, conn *Connect
 		if final.RecordsConflict+final.RecordsRejected == 0 {
 			return nil
 		}
-		return ops.NotifyTx(ctx, tx, ops.Notification{
+		if err := ops.NotifyTx(ctx, tx, ops.Notification{
 			ClientID: &c.ClientID, Kind: "integrations.sync_review", Severity: "warning",
 			Title: "Sincronização com registros para revisar: " + c.DisplayName,
 			Body: fmt.Sprintf("%d registro(s) em conflito e %d rejeitado(s). Nada foi alterado no financeiro para esses registros.",
 				final.RecordsConflict, final.RecordsRejected),
 			Link: "/integracoes/" + c.ID.String(), EntityType: "integration", EntityID: c.ID.String(),
+		}); err != nil {
+			return err
+		}
+		if s.mailer == nil {
+			return nil
+		}
+		return s.mailer.EnqueueToClientTx(ctx, tx, c.ClientID, "integrations.read", notify.Request{
+			Template:   "integration.sync_review",
+			EntityType: "integration",
+			EntityID:   c.ID.String(),
+			Vars:       map[string]string{"provider": c.DisplayName},
+			Facts: []notify.Fact{
+				{Label: "Em conflito", Value: strconv.Itoa(final.RecordsConflict), Mono: true},
+				{Label: "Rejeitados", Value: strconv.Itoa(final.RecordsRejected), Mono: true},
+			},
+			ActionPath: "/integracoes/" + c.ID.String(),
 		})
 	})
 }
@@ -677,9 +695,25 @@ func (s *Service) failRun(ctx context.Context, scope db.Scope, conn *Connection,
 		if status == StatusAuthExpired {
 			title = "Integração precisa de nova autorização: " + c.DisplayName
 		}
-		return ops.NotifyTx(ctx, tx, ops.Notification{
+		if err := ops.NotifyTx(ctx, tx, ops.Notification{
 			ClientID: &c.ClientID, Kind: "integrations.sync_failed", Severity: "warning", Title: title, Body: message,
 			Link: "/integracoes/" + c.ID.String(), EntityType: "integration", EntityID: c.ID.String(),
+		}); err != nil {
+			return err
+		}
+		if s.mailer == nil {
+			return nil
+		}
+		return s.mailer.EnqueueToClientTx(ctx, tx, c.ClientID, "integrations.read", notify.Request{
+			Template:   "integration.sync_failed",
+			EntityType: "integration",
+			EntityID:   c.ID.String(),
+			Vars:       map[string]string{"provider": c.DisplayName},
+			Facts: []notify.Fact{
+				{Label: "Situação", Value: status},
+				{Label: "Motivo", Value: message},
+			},
+			ActionPath: "/integracoes/" + c.ID.String(),
 		})
 	})
 	if err != nil {

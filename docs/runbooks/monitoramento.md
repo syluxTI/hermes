@@ -340,9 +340,9 @@ receivers:
 ```
 
 O `_file` nas duas é obrigatório pela mesma razão do token de `/metrics`: segredo não entra em YAML
-versionado. O Resend, que o sistema já usa para e-mail, **não** fala SMTP por padrão; apontar o
-Alertmanager para ele exige habilitar SMTP na conta ou um receptor `webhook` que chame a API do
-Resend. Nada disso foi testado.
+versionado. O Brevo, que o sistema usa para e-mail, oferece SMTP além da API; apontar o
+Alertmanager para ele exige as credenciais SMTP da conta ou um receptor `webhook` que chame a API
+do Brevo. Nada disso foi testado.
 
 ## Evidência do alerta de ponta a ponta (24/12/2026)
 

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -10,7 +11,9 @@ import (
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/platform/crypto"
+	"github.com/sylux/hermes/services/api/internal/platform/db"
 )
 
 const recoveryCodeQty = 8
@@ -29,6 +32,39 @@ type Service struct {
 	cipher      *crypto.Cipher
 	refreshTTL  time.Duration
 	mfaEnforced bool
+	mailer      Mailer
+}
+
+// UseMailer liga os avisos de segurança da conta. Eles são enviados mesmo a quem dispensou os demais
+// e-mails: quem teve a senha ou o segundo fator alterado precisa saber.
+func (s *Service) UseMailer(m Mailer) { s.mailer = m }
+
+// notifySecurity nunca derruba a operação que a originou: o aviso é consequência do fato, não
+// condição dele. A falha é registrada no log do processo.
+func (s *Service) notifySecurity(ctx context.Context, userID uuid.UUID, template string, facts []notify.Fact,
+	vars map[string]string, actionPath string) {
+	if s.mailer == nil {
+		return
+	}
+	user, err := s.repo.UserByID(ctx, userID)
+	if err != nil || user == nil {
+		return
+	}
+	req := notify.Request{
+		Template:       template,
+		To:             notify.Recipient{Name: user.FullName, Email: user.Email},
+		UserID:         &userID,
+		EntityType:     "user",
+		EntityID:       userID.String(),
+		Vars:           vars,
+		Facts:          facts,
+		ActionPath:     actionPath,
+		IdempotencyKey: template + ":" + userID.String() + ":" + time.Now().UTC().Format("20060102150405.000"),
+	}
+	if err := s.mailer.Enqueue(ctx, db.UnrestrictedScope(&userID), req); err != nil {
+		slog.Default().Warn("aviso de segurança não enfileirado",
+			slog.String("modelo", template), slog.String("erro", err.Error()))
+	}
 }
 
 func NewService(repo *Repository, tokens *TokenIssuer, cipher *crypto.Cipher, refreshTTL time.Duration) *Service {
@@ -299,6 +335,8 @@ func (s *Service) ActivateMFA(ctx context.Context, userID uuid.UUID, code string
 	if err := s.repo.ActivateMFA(ctx, userID); err != nil {
 		return err
 	}
+	s.notifySecurity(ctx, userID, "account.mfa_enrolled",
+		[]notify.Fact{{Label: "Quando", Value: time.Now().Format("02/01/2006 15:04")}}, nil, "")
 	return s.repo.LogActivity(ctx, &userID, "user", "auth.mfa_enabled", "user", userID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 }
 
@@ -328,6 +366,8 @@ func (s *Service) DisableMFA(ctx context.Context, userID uuid.UUID, password, co
 	if err := s.repo.DisableMFA(ctx, userID); err != nil {
 		return err
 	}
+	s.notifySecurity(ctx, userID, "account.mfa_disabled",
+		[]notify.Fact{{Label: "Quando", Value: time.Now().Format("02/01/2006 15:04")}}, nil, "/configuracoes")
 	return s.repo.LogActivity(ctx, &userID, "user", "auth.mfa_disabled", "user", userID.String(), meta.IP, meta.UserAgent, meta.RequestID)
 }
 

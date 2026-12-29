@@ -18,6 +18,7 @@ import (
 	"github.com/sylux/hermes/services/api/internal/audits"
 	"github.com/sylux/hermes/services/api/internal/leakage"
 	"github.com/sylux/hermes/services/api/internal/ledger/txfilter"
+	"github.com/sylux/hermes/services/api/internal/notify"
 	"github.com/sylux/hermes/services/api/internal/ops"
 	"github.com/sylux/hermes/services/api/internal/platform/db"
 	"github.com/sylux/hermes/services/api/internal/platform/httpx"
@@ -31,6 +32,13 @@ const (
 type Service struct {
 	database *db.DB
 	now      func() time.Time
+	mailer   notify.Dispatcher
+}
+
+// UseMailer liga os avisos de contestação por e-mail.
+func (s *Service) UseMailer(m notify.Dispatcher) *Service {
+	s.mailer = m
+	return s
 }
 
 func NewService(database *db.DB) *Service {
@@ -830,10 +838,53 @@ func (s *Service) transition(ctx context.Context, scope db.Scope, id uuid.UUID, 
 		if err != nil {
 			return err
 		}
-		return ops.LogTx(ctx, tx, s.entry(scope, info, d.ClientID, action, id,
-			map[string]any{"status": d.Status}, map[string]any{"status": out.Status, "details": payload}))
+		if err := ops.LogTx(ctx, tx, s.entry(scope, info, d.ClientID, action, id,
+			map[string]any{"status": d.Status}, map[string]any{"status": out.Status, "details": payload})); err != nil {
+			return err
+		}
+		return s.mailTransition(ctx, tx, d, out, action, scope)
 	})
 	return out, err
+}
+
+// mailTransition manda e-mail só nas três transições que mudam o que a contraparte sabe: autorização,
+// envio e resposta registrada. As demais ficam na notificação interna, para não transformar o fluxo
+// de uma contestação em enxurrada de e-mail.
+func (s *Service) mailTransition(ctx context.Context, tx pgx.Tx, d *Dispute, out *Detail, action string, scope db.Scope) error {
+	if s.mailer == nil {
+		return nil
+	}
+	var template string
+	switch action {
+	case "disputes.authorized":
+		template = "dispute.authorized"
+	case "disputes.submitted":
+		template = "dispute.submitted"
+	case "disputes.response_recorded":
+		template = "dispute.event"
+	default:
+		return nil
+	}
+	actor := "a equipe"
+	if scope.UserID != nil {
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT full_name FROM users WHERE id = $1`, *scope.UserID).Scan(&name); err == nil {
+			actor = name
+		}
+	}
+	return s.mailer.EnqueueToClientTx(ctx, tx, d.ClientID, "disputes.read", notify.Request{
+		Template:   template,
+		EntityType: "dispute",
+		EntityID:   d.ID.String(),
+		Vars:       map[string]string{"counterparty": d.Counterparty, "actor": actor},
+		Facts: []notify.Fact{
+			{Label: "Contestação", Value: out.Code, Mono: true},
+			{Label: "Contraparte", Value: d.Counterparty},
+			{Label: "Situação", Value: out.Status},
+		},
+		ActionPath:     "/auditorias/contestacoes/" + d.ID.String(),
+		IdempotencyKey: template + ":" + d.ID.String() + ":" + out.Status,
+	})
 }
 
 // SendToReview leva o rascunho à revisão interna.
@@ -1367,9 +1418,27 @@ func (s *Service) RecordRecovery(ctx context.Context, scope db.Scope, id uuid.UU
 		if err != nil {
 			return err
 		}
-		return ops.LogTx(ctx, tx, s.entry(scope, info, d.ClientID, "disputes.recovery_recorded", id,
+		if err := ops.LogTx(ctx, tx, s.entry(scope, info, d.ClientID, "disputes.recovery_recorded", id,
 			map[string]any{"status": d.Status, "recovered_amount": d.RecoveredAmount},
-			map[string]any{"status": out.Status, "recovered_amount": out.RecoveredAmount, "recovery": payload}))
+			map[string]any{"status": out.Status, "recovered_amount": out.RecoveredAmount, "recovery": payload})); err != nil {
+			return err
+		}
+		if s.mailer == nil {
+			return nil
+		}
+		return s.mailer.EnqueueToClientTx(ctx, tx, d.ClientID, "disputes.read", notify.Request{
+			Template:   "dispute.recovered",
+			EntityType: "dispute_recovery",
+			EntityID:   recoveryID.String(),
+			Vars:       map[string]string{"amount": d.Currency + " " + amount.String()},
+			Facts: []notify.Fact{
+				{Label: "Valor", Value: d.Currency + " " + amount.String(), Mono: true},
+				{Label: "Contraparte", Value: d.Counterparty},
+				{Label: "Recebido em", Value: *receivedOn, Mono: true},
+				{Label: "Contestação", Value: out.Code, Mono: true},
+			},
+			ActionPath: "/auditorias/contestacoes/" + id.String(),
+		})
 	})
 	if fields, err := fieldsOf(err); len(fields) > 0 || err != nil {
 		return nil, fields, err

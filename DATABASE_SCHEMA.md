@@ -392,3 +392,34 @@ Trilha append-only das rotações. Restrições amarram o estado: `running` exig
 `failed` exige motivo preenchido, e `to_version` tem de ser maior que `from_version`. Índice único
 parcial permite **uma única rotação em andamento** por vez. O gatilho recusa `DELETE` e só deixa
 preencher `status`, `finished_at`, `counts` e `failure`.
+
+## Adendo de 27/12/2026 · registro de e-mail transacional (migração 0032)
+
+Migração `0032`. A camada de e-mail de ADR-019 precisa responder três perguntas depois do fato:
+o e-mail saiu, para quem, e se não saiu, por quê.
+
+### `email_messages`
+
+| Coluna | Para quê |
+|---|---|
+| `client_id`, `user_id` | Escopo e destinatário. Os dois aceitam nulo: e-mail de conta não pertence a cliente nenhum |
+| `template` | Chave do modelo no catálogo (`account.welcome`, `ingestion.failed`, …) |
+| `recipient`, `recipient_name`, `subject` | O que foi endereçado, em minúsculas no endereço |
+| `status` | `queued`, `sent`, `failed` ou `suppressed` |
+| `provider`, `provider_id` | Provedor e o identificador que ele devolveu, que é o que permite rastrear a entrega do lado dele |
+| `failure_type`, `failure_detail` | Classificação e detalhe da recusa, com a chave da API removida do texto |
+| `attempts` | Quantas vezes o worker tentou |
+| `entity_type`, `entity_id` | O fato que originou o e-mail |
+| `idempotency_key` | Índice **único**. Derivada de modelo, destinatário e entidade: repetir o job não manda duas vezes |
+
+**O corpo não é gravado.** Ele é reproduzível pelo modelo mais a entidade, e gravá-lo espalharia dado
+financeiro por mais uma tabela sem necessidade probatória.
+
+RLS no mesmo desenho de `notifications`: o destinatário vê o próprio e-mail; linha sem `client_id` só
+aparece para escopo irrestrito; o resto segue `app_client_scope_allows(client_id)`.
+
+### `users.email_opt_out`
+
+Marca booleana, falsa por padrão. Desliga o e-mail **operacional** daquela pessoa. Os modelos marcados
+como de segurança da conta ignoram a marca por decisão registrada em ADR-019: trocar a senha de alguém
+precisa avisar essa pessoa, mesmo que ela tenha dispensado os demais e-mails.
